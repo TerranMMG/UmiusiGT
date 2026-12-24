@@ -1,0 +1,134 @@
+{
+  "project": "UMIUSI GT: The Proxima Grand Tour",
+  "style": "1982-1999 retro-futuristic flat cel-shaded print comic with Ben-Day halftone dots",
+  "guidelines": {
+    "archDesign": "Copyright-safe SINGLE golden arch (#FFC928 arch, #E8353E crimson base, #F4ECD8 sign plate) — NO trademarked double-arch M.",
+    "characterDesign": "Strictly real-prototype, non-humanoid, bright and cute creatures — NO human arms, shoulders, torsos, or abs."
+  },
+  "basePath": "assets/art/",
+  "readyCount": 12,
+  "totalPlanned": 12,
+  "totalBytes": 2622152,
+  "assets": [
+    {
+      "id": "title-keyart",
+      "path": "assets/art/title-keyart.jpg",
+      "status": "ready",
+      "role": "Title screen vertical arcade key art poster (top 22% open sky for logo)",
+      "aspectRatio": "3:4",
+      "width": 810,
+      "height": 1080,
+      "bytes": 335357
+    },
+    {
+      "id": "portrait-umiusi",
+      "path": "assets/art/portrait-umiusi.jpg",
+      "status": "ready",
+      "role": "Protagonist portrait: Great Sea Slug (伟大海蛞蝓)",
+      "aspectRatio": "1:1",
+      "width": 512,
+      "height": 512,
+      "bytes": 142616
+    },
+    {
+      "id": "portrait-pigeon",
+      "path": "assets/art/portrait-pigeon.jpg",
+      "status": "ready",
+      "role": "Crew #1 portrait: The Finest Pigeon (最优质的鸽子)",
+      "aspectRatio": "1:1",
+      "width": 512,
+      "height": 512,
+      "bytes": 139413
+    },
+    {
+      "id": "portrait-jellyfish",
+      "path": "assets/art/portrait-jellyfish.jpg",
+      "status": "ready",
+      "role": "Crew #2 portrait: Moon Jellyfish (海月水母, replaces Blue Dragon)",
+      "aspectRatio": "1:1",
+      "width": 512,
+      "height": 512,
+      "bytes": 142940
+    },
+    {
+      "id": "portrait-pufferfish",
+      "path": "assets/art/portrait-pufferfish.jpg",
+      "status": "ready",
+      "role": "Crew #3 portrait: Pufferfish (小河豚, replaces Sea Bunny)",
+      "aspectRatio": "1:1",
+      "width": 512,
+      "height": 512,
+      "bytes": 143489
+    },
+    {
+      "id": "portrait-mantis",
+      "path": "assets/art/portrait-mantis.jpg",
+      "status": "ready",
+      "role": "Crew #4 portrait: Mantis Shrimp Gunner (皮皮虾炮手)",
+      "aspectRatio": "1:1",
+      "width": 512,
+      "height": 512,
+      "bytes": 166417
+    },
+    {
+      "id": "portrait-slug-boss",
+      "path": "assets/art/portrait-slug-boss.jpg",
+      "status": "ready",
+      "role": "Boss portrait: Evil Land Slug Emperor (邪恶陆蛞蝓大帝)",
+      "aspectRatio": "1:1",
+      "width": 512,
+      "height": 512,
+      "bytes": 141458
+    },
+    {
+      "id": "cutin-ipo",
+      "path": "assets/art/cutin-ipo.jpg",
+      "status": "ready",
+      "role": "Ultimate move comic cut-in banner (Ring 'Em Up! / 让他们上市)",
+      "aspectRatio": "16:9",
+      "width": 1024,
+      "height": 576,
+      "bytes": 345675
+    },
+    {
+      "id": "card-stage1",
+      "path": "assets/art/card-stage1.jpg",
+      "status": "ready",
+      "role": "Stage 1 GT travel postcard: Earth Departure (0.00-1.20 LY)",
+      "aspectRatio": "16:9",
+      "width": 1024,
+      "height": 576,
+      "bytes": 258141
+    },
+    {
+      "id": "card-stage2",
+      "path": "assets/art/card-stage2.jpg",
+      "status": "ready",
+      "role": "Stage 2 GT travel postcard: Fryer Nebula (1.20-3.00 LY)",
+      "aspectRatio": "16:9",
+      "width": 1024,
+      "height": 576,
+      "bytes": 261215
+    },
+    {
+      "id": "card-stage3",
+      "path": "assets/art/card-stage3.jpg",
+      "status": "ready",
+      "role": "Stage 3 GT travel postcard: Proxima Centauri (3.00-4.24 LY)",
+      "aspectRatio": "16:9",
+      "width": 1024,
+      "height": 576,
+      "bytes": 270757
+    },
+    {
+      "id": "ending-victory",
+      "path": "assets/art/ending-victory.jpg",
+      "status": "ready",
+      "role": "Ending victory comic illustration: Beach celebration & returning single arches",
+      "aspectRatio": "16:9",
+      "width": 1024,
+      "height": 576,
+      "bytes": 274674
+    }
+  ]
+}

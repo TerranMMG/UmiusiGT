@@ -1,0 +1,75 @@
+# UMIUSI GT Documentation Index / 文档索引
+
+<p>
+  <strong>English</strong> &nbsp;·&nbsp; <a href="#中文">简体中文</a>
+  &nbsp;&nbsp;|&nbsp;&nbsp;
+  <a href="../README.md#english">README</a> &nbsp;·&nbsp;
+  <a href="DESIGN.md#english">Design &amp; Architecture</a> &nbsp;·&nbsp;
+  <a href="../NOTICE.md#english">Notices</a>
+</p>
+
+## English
+
+Index of all public documentation for **UMIUSI GT: The Proxima Grand Tour**.
+
+### Documents
+
+| Document | Description |
+| --- | --- |
+| [`../README.md`](../README.md#english) | Project overview, live demo, controls, local development, and GitHub Pages deployment |
+| [`DESIGN.md`](DESIGN.md#english) | Full bilingual design & technical specification: lore, crew roster, visual pipeline, tuning parameters, stages, audio, storage, and deployment |
+| [`../NOTICE.md`](../NOTICE.md#english) | Independence disclaimer, dependency licenses, artwork & audio asset declarations |
+| [`../LICENSE`](../LICENSE) | MIT License text |
+
+### Quick Facts
+
+| Item | Value |
+| --- | --- |
+| Live Demo | <https://terranmmg.github.io/UmiusiGT/> |
+| Genre | 1982–1999 retro-comic vertical arcade shoot-'em-up (shmup) |
+| Tech Stack | Vite 6 + TypeScript 5 + HTML5 Canvas 2D + Web Audio API |
+| Runtime Dependencies | Zero (no backend, no external fonts, no CDN requests) |
+| Logical Playfield | `540 × 760 px` at fixed `60 Hz` timestep (`dt = 1/60 s`) |
+| Modes | 3-Stage Campaign (`0.00 → 4.24 LY`) + Endless GT |
+| Audio | Real-time Web Audio synthesizer (6 BGM tracks, 20 SFX) |
+| Languages | English / 简体中文 (runtime toggle) |
+| Persistence | Browser `localStorage` with in-memory fallback (settings + top-8 leaderboards) |
+| License | MIT |
+
+---
+
+<p>
+  <a href="#english">English</a> &nbsp;·&nbsp; <strong>简体中文</strong>
+  &nbsp;&nbsp;|&nbsp;&nbsp;
+  <a href="../README.md#中文">首页说明</a> &nbsp;·&nbsp;
+  <a href="DESIGN.md#中文">策划与技术方案</a> &nbsp;·&nbsp;
+  <a href="../NOTICE.md#中文">第三方声明</a>
+</p>
+
+## 中文
+
+**《海蛞蝓大冒险 GT：比邻星远航》（UMIUSI GT）** 公开文档索引。
+
+### 文档清单
+
+| 文档 | 内容说明 |
+| --- | --- |
+| [`../README.md`](../README.md#中文) | 项目简介、在线试玩、按键操作、本地开发与 GitHub Pages 部署 |
+| [`DESIGN.md`](DESIGN.md#中文) | 完整中英文策划与技术方案：世界观、伙伴编队、美术管线、数值参数、关卡流程、音频、存档与部署 |
+| [`../NOTICE.md`](../NOTICE.md#中文) | 独立声明、依赖协议、美术与音频资产来源说明 |
+| [`../LICENSE`](../LICENSE) | MIT 开源协议全文 |
+
+### 快速概览
+
+| 项目 | 参数 / 说明 |
+| --- | --- |
+| 在线试玩 | <https://terranmmg.github.io/UmiusiGT/> |
+| 游戏类型 | 1982–1999 复古漫画风纵版街机弹幕射击（Shmup） |
+| 技术栈 | Vite 6 + TypeScript 5 + HTML5 Canvas 2D + Web Audio API |
+| 运行时依赖 | 零依赖（无后端、无外部字体、无 CDN 请求） |
+| 逻辑战区 | `540 × 760 px`，固定 `60 Hz` 物理步长（`dt = 1/60 s`） |
+| 游戏模式 | 三关远航战役（`0.00 → 4.24 LY`）+ 无限大冒险模式（Endless GT） |
+| 音频系统 | 纯 Web Audio 实时合成（6 首 BGM + 20 种音效） |
+| 界面语言 | English / 简体中文（游戏内实时切换） |
+| 本地存档 | 浏览器 `localStorage` + 内存兜底（偏好设置 + 前 8 名高分榜） |
+| 开源协议 | MIT |

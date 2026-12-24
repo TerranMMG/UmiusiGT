@@ -1,0 +1,206 @@
+export type Lang = 'zh' | 'en';
+
+export type SpeakerId =
+  | 'umiusi'
+  | 'pigeon'
+  | 'jellyfish'
+  | 'pufferfish'
+  | 'mantis'
+  | 'slug-boss';
+
+export type CrewId = 'pigeon' | 'jellyfish' | 'pufferfish' | 'mantis';
+
+export type DialogueKey =
+  | 's1_start'
+  | 's1_enemy'
+  | 's1_boss'
+  | 's1_clear'
+  | 'midboss_1'
+  | 'recruit_jellyfish'
+  | 'recruit_pufferfish'
+  | 'recruit_mantis'
+  | 's2_start'
+  | 's2_fryer'
+  | 's2_boss'
+  | 's2_clear'
+  | 'midboss_2'
+  | 's3_start'
+  | 's3_heatwave'
+  | 's3_boss'
+  | 's3_boss_p3'
+  | 'midboss_3'
+  | 'ipo_cast'
+  | 'graze_high'
+  | 'pickup_arch'
+  | 'hurt_ice'
+  | 'victory_normal'
+  | 'victory_s'
+  | 'endless_start';
+
+export type RankGrade = 'D' | 'C' | 'B' | 'A' | 'S' | 'SSS';
+
+export interface DialogueLine {
+  speaker: SpeakerId;
+  text: string;
+}
+
+export interface ControlBinding {
+  key: string;
+  desc: string;
+}
+
+export interface CrewProfile {
+  name: string;
+  weapon: string;
+  tag: string;
+}
+
+export interface StageCopy {
+  code: string;
+  name: string;
+  lyRange: string;
+  blurb: string;
+  bossName: string;
+  bossTitle: string;
+}
+
+export interface I18nDict {
+  brand: {
+    title: string;
+    zhSub: string;
+    enSub: string;
+    tagline: string;
+  };
+  nav: {
+    langToggle: string;
+    kbMode: string;
+    mouseMode: string;
+    crt: string;
+    mute: string;
+    unmute: string;
+    pause: string;
+    resume: string;
+    volume: string;
+  };
+  title: {
+    startCampaign: string;
+    startEndless: string;
+    leaderboard: string;
+    controlsHint: string;
+  };
+  hud: {
+    score: string;
+    hiScore: string;
+    combo: string;
+    multiplier: string;
+    ly: string;
+    stage: string;
+    ice: string;
+    heat: string;
+    coolOk: string;
+    heatWarn: string;
+    fizz: string;
+    fizzReady: string;
+    arches: string;
+    weaponLv: string;
+    continues: string;
+    formation: string;
+    wide: string;
+    focus: string;
+    crewDeck: string;
+    locked: string;
+    boss: string;
+    ipoChart: string;
+    comms: string;
+    pressDash: string;
+    pressIpo: string;
+    controlsTitle: string;
+    fryMedal: string;
+    skillWide: string;
+    skillFocus: string;
+    skillDashSub: string;
+    skillSuperBanner: string;
+    skillRecruitSuffix: string;
+    skillLevelUp: string;
+  };
+  controls: ControlBinding[];
+  crew: Record<CrewId | 'umiusi', CrewProfile>;
+  stages: [StageCopy, StageCopy, StageCopy];
+  endless: {
+    code: string;
+    name: string;
+    blurb: string;
+  };
+  overlays: {
+    pausedTitle: string;
+    resumeBtn: string;
+    restartBtn: string;
+    titleBtn: string;
+    launchBtn: string;
+    skipHint: string;
+    stageClearStamp: string;
+    continueTitle: string;
+    continuePrompt: string;
+    continueBtn: string;
+    giveUpBtn: string;
+    victoryTitle: string;
+    victorySub: string;
+    gameOverTitle: string;
+    gameOverSub: string;
+    rankLabel: string;
+    oneCCBadge: string;
+    finalScore: string;
+    archesClaimed: string;
+    saveScoreLabel: string;
+    initialsPlaceholder: string;
+    saveBtn: string;
+    savedMsg: string;
+    leaderboardTitle: string;
+    campaignTab: string;
+    endlessTab: string;
+    closeBtn: string;
+    emptyBoard: string;
+    noName: string;
+    pressStartHint: string;
+  };
+  ranks: Record<RankGrade, string>;
+  popups: {
+    fizz: string;
+    bonk: string;
+    pow: string;
+    listed: string;
+    listedForced: string;
+    delisted: string;
+    arch: string;
+    ice: string;
+    cool: string;
+    shieldBreak: string;
+    graze: string;
+    turretDown: string;
+  };
+  arcade: {
+    insertCoin: string;
+    credit: string;
+    pushStart: string;
+    demoPlay: string;
+    warningTitle: string;
+    warningSub: string;
+    armorLabel: string;
+    extendBanner: string;
+    formationWipe: string;
+    secretCrown: string;
+    medalMax: string;
+    chainLabel: string;
+    pointBlank: string;
+    midBossAlert: string;
+    tallyStage: string;
+    tallyArch: string;
+    tallyIce: string;
+    tallyNoMiss: string;
+    tallyTotal: string;
+    nameEntryTitle: string;
+    nameEntryHint: string;
+    confirmBtn: string;
+  };
+  dialogues: Record<DialogueKey, DialogueLine>;
+}

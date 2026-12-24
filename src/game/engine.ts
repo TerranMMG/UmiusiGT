@@ -1,0 +1,2885 @@
+import { ArcadeAudio } from './audio/synth.ts';
+import {
+  ATTRACT_IDLE_DELAY,
+  AUTO_COLLECT_Y,
+  BASE_MAGNET_R,
+  BOSS_WARNING_TIME,
+  CONTINUE_SECONDS,
+  EXTEND_THRESHOLDS,
+  FIXED_DT,
+  FIZZ_DASH_COST,
+  FIZZ_DASH_DURATION,
+  FIZZ_DASH_SPEED,
+  FIZZ_GRAZE_GAIN,
+  FIZZ_MAX,
+  FIZZ_SODA_GAIN,
+  FOAM_WAKE_LIFE,
+  FOAM_WAKE_R,
+  GAME_H,
+  GAME_W,
+  IPO_ACTIVE_TIME,
+  IPO_CUTIN_TIME,
+  MAX_CONTINUES,
+  MAX_FRAME_DT,
+  MAX_WEAPON_LV,
+  MEDAL_VALUES,
+  PALETTE,
+  PLAYER_FOCUS_SPEED,
+  PLAYER_GRAZE_R,
+  PLAYER_HITBOX_R,
+  PLAYER_HURT_CLEAR_R,
+  PLAYER_IFRAMES,
+  PLAYER_MAX_ICE,
+  PLAYER_SPEED,
+  PLAYER_START_ICE,
+  PLAYER_START_X,
+  PLAYER_START_Y,
+  POINT_BLANK_R,
+  STAGE_CLEAR_TALLY_TIME,
+  TOTAL_LY,
+} from './constants.ts';
+import { ComicRenderer } from './render/sprites.ts';
+import {
+  type ControlMode,
+  loadLeaderboard,
+  loadSettings,
+  saveSettings,
+} from './storage.ts';
+import { CREW_ORDER, createBoss, ENEMY_STATS, STAGES } from './systems/stages.ts';
+import type {
+  BgProp,
+  BossState,
+  Bullet,
+  ComicPopup,
+  DialogueEvent,
+  DialogueKey,
+  Enemy,
+  EnemySpec,
+  FoamZone,
+  GameMode,
+  GameState,
+  HudSnapshot,
+  Lang,
+  MuzzleFlash,
+  Particle,
+  Pickup,
+  PickupKind,
+  PlayerState,
+  RankGrade,
+  ScoreFloat,
+  SkillBanner,
+  StarSpec,
+  TallyBreakdown,
+  WaveEvent,
+} from './types.ts';
+import { getDialogue, getDict } from '../i18n/index.ts';
+
+function clamp(v: number, lo: number, hi: number): number {
+  return v < lo ? lo : v > hi ? hi : v;
+}
+
+function distSq(ax: number, ay: number, bx: number, by: number): number {
+  const dx = ax - bx;
+  const dy = ay - by;
+  return dx * dx + dy * dy;
+}
+
+interface FormationTracker {
+  total: number;
+  killed: number;
+  remaining: number;
+}
+
+export class UmiusiEngine {
+  private canvas: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D;
+  private renderer = new ComicRenderer();
+  public audio = new ArcadeAudio();
+
+  private onHud: (snap: HudSnapshot) => void;
+  private rafId = 0;
+  private destroyed = false;
+  private lastTimestamp = 0;
+  private accumulator = 0;
+  private time = 0;
+  private hudEmitTimer = 0;
+
+  private state: GameState = 'title';
+  private mode: GameMode = 'campaign';
+  private lang: Lang;
+  private controlMode: ControlMode;
+  private crt: boolean;
+
+  private stageIndex = 0;
+  private stageTime = 0;
+  private endlessLoop = 0;
+  private waves: WaveEvent[] = [];
+  private bossSpawned = false;
+  private boss: BossState | null = null;
+  private introTimer = 0;
+  private warningTimer = 0;
+  private warningSirenStep = 0;
+  private warningBossArmor = 0;
+  private clearTimer = 0;
+  private clearElapsed = 0;
+  private tally: TallyBreakdown | null = null;
+  private cutinTimer = 0;
+  private ipoActiveTimer = 0;
+  private hitstopTimer = 0;
+  private bossSlowmoTimer = 0;
+  private screenFlash = 0;
+  private shakeMag = 0;
+
+  private score = 0;
+  private hiScore = 0;
+  private combo = 0;
+  private maxCombo = 0;
+  private comboTimer = 0;
+  private multiplier = 1;
+  private comboHistory: number[] = Array(32).fill(1);
+  private historyTick = 0;
+
+  // Pack C: Medal chain & formation wipe tracking
+  private medalStep = 0;
+  private formations = new Map<number, FormationTracker>();
+
+  // Pack B: Stage no-miss, arches per stage & score EXTEND!!
+  private stageArches = 0;
+  private stageNoMiss = true;
+  private nextExtendIdx = 0;
+  private extendBannerTimer = 0;
+
+  // Pack A: Coin-op credits & Attract-Mode Demo
+  private credits = 3;
+  private attractIdleTimer = 0;
+  private attractDemo = false;
+  private leaderboardOpen = false;
+
+  private arches = 0;
+  private enemiesListed = 0;
+  private continuesLeft = MAX_CONTINUES;
+  private continuesUsed = 0;
+  private continueTimer = CONTINUE_SECONDS;
+  private stageClearBonus = 0;
+  private nextEnemyId = 1;
+  private nextDialogueId = 1;
+  private dialogue: DialogueEvent | null = null;
+  private lastDialogueKey: DialogueKey | null = null;
+  private spokeEnemyHint = false;
+  private spokeHeatwave = false;
+  private spokeHighGraze = false;
+  private heatwaveTimer = 0;
+  private heatwaveActive = false;
+
+  private player: PlayerState;
+  private enemies: Enemy[] = [];
+  private bullets: Bullet[] = [];
+  private pickups: Pickup[] = [];
+  private foams: FoamZone[] = [];
+  private particles: Particle[] = [];
+  private muzzleFlashes: MuzzleFlash[] = [];
+  private scoreFloats: ScoreFloat[] = [];
+  private popups: ComicPopup[] = [];
+  private skillBanner: SkillBanner | null = null;
+  private stars: StarSpec[] = [];
+  private bgProps: BgProp[] = [];
+  private propSpawnTimer = 0.6;
+
+  private keys = new Set<string>();
+  private pointerActive = false;
+  private pointerX = PLAYER_START_X;
+  private pointerY = PLAYER_START_Y;
+  private lastClickTime = 0;
+
+  constructor(canvas: HTMLCanvasElement, onHud: (snap: HudSnapshot) => void) {
+    this.canvas = canvas;
+    const context = canvas.getContext('2d');
+    if (!context) {
+      throw new Error('2D canvas context unavailable');
+    }
+    this.ctx = context;
+    this.onHud = onHud;
+
+    const settings = loadSettings();
+    this.lang = settings.lang;
+    this.controlMode = settings.controlMode;
+    this.crt = settings.crt;
+    this.audio.setMuted(settings.muted);
+    this.audio.setVolume(settings.volume);
+    this.hiScore = this.readHiScore('campaign');
+
+    this.player = this.makeInitialPlayer();
+    this.initStars();
+    this.resizeCanvas();
+    this.bindEvents();
+
+    this.audio.playBgm('title');
+    this.emitHud();
+    this.lastTimestamp = performance.now();
+    this.rafId = requestAnimationFrame(this.loop);
+  }
+
+  private readHiScore(mode: GameMode): number {
+    const board = loadLeaderboard(mode);
+    return board.length > 0 ? board[0].score : 0;
+  }
+
+  private makeInitialPlayer(): PlayerState {
+    return {
+      x: PLAYER_START_X,
+      y: PLAYER_START_Y,
+      vx: 0,
+      vy: 0,
+      ice: PLAYER_START_ICE,
+      maxIce: PLAYER_MAX_ICE,
+      fizz: 30,
+      heat: 0,
+      weaponLv: 1,
+      crew: ['pigeon'],
+      formation: 'wide',
+      focusing: false,
+      iframeTimer: 1.2,
+      dashTimer: 0,
+      dashCooldown: 0,
+      dashDirX: 0,
+      dashDirY: -1,
+      fireCooldown: 0,
+      pigeonCooldown: 0,
+      jellyCooldown: 0,
+      pufferCooldown: 0,
+      pufferPuffTimer: 0,
+      mantisCooldown: 0,
+      mantisPunchTimer: 0,
+      bank: 0,
+      wobble: 0,
+      crackSeed: 1,
+    };
+  }
+
+  private initStars(): void {
+    this.stars = [];
+    for (let i = 0; i < 72; i++) {
+      const layer = (i % 3) as 0 | 1 | 2;
+      this.stars.push({
+        x: Math.random() * GAME_W,
+        y: Math.random() * GAME_H,
+        size: layer === 0 ? 1.5 : layer === 1 ? 2.4 : 3.2,
+        speed: layer === 0 ? 32 : layer === 1 ? 74 : 138,
+        layer,
+        color:
+          i % 7 === 0 ? PALETTE.iceCyan : i % 11 === 0 ? PALETTE.archYellow : PALETTE.cream,
+        twinkle: Math.random() * Math.PI * 2,
+      });
+    }
+  }
+
+  private resizeCanvas(): void {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.canvas.width = GAME_W * dpr;
+    this.canvas.height = GAME_H * dpr;
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  private handleResize = (): void => {
+    this.resizeCanvas();
+  };
+
+  private handleKeyDown = (e: KeyboardEvent): void => {
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+    this.audio.unlock();
+    const code = e.code;
+
+    // Coin-op insert coin key [5] works everywhere!
+    if (code === 'Digit5') {
+      this.insertCoin();
+      return;
+    }
+
+    // Wake up cleanly from Attract-Mode Demo
+    if (this.attractDemo) {
+      this.stopAttractDemo();
+      return;
+    }
+
+    if (this.state === 'title') {
+      this.attractIdleTimer = 0;
+      if (code === 'Enter' || code === 'Space') {
+        e.preventDefault();
+        this.startGame('campaign');
+      }
+      return;
+    }
+
+    if (
+      this.state === 'playing' ||
+      this.state === 'warning' ||
+      this.state === 'stage_intro' ||
+      this.state === 'cutin' ||
+      this.state === 'continue' ||
+      this.state === 'stage_clear'
+    ) {
+      if (
+        code === 'ArrowUp' ||
+        code === 'ArrowDown' ||
+        code === 'ArrowLeft' ||
+        code === 'ArrowRight' ||
+        code === 'Space'
+      ) {
+        e.preventDefault();
+        if (code === 'Space' && (e.target as HTMLElement | null)?.tagName === 'BUTTON') {
+          (e.target as HTMLElement).blur();
+        }
+      }
+    }
+
+    if (e.repeat) {
+      this.keys.add(code);
+      return;
+    }
+
+    this.keys.add(code);
+
+    if (this.state === 'stage_intro' && (code === 'Space' || code === 'Enter')) {
+      this.skipPostcard();
+      return;
+    }
+
+    if (this.state === 'stage_clear' && this.clearElapsed >= 1.2 && (code === 'Space' || code === 'Enter')) {
+      this.advanceAfterStageClear();
+      return;
+    }
+
+    if (code === 'KeyP' || code === 'Escape') {
+      if (this.state === 'playing' || this.state === 'paused' || this.state === 'warning') {
+        this.togglePause();
+      }
+      return;
+    }
+
+    if (this.state === 'playing' || this.state === 'warning') {
+      if (code === 'KeyQ' || code === 'KeyE') {
+        this.toggleFormation();
+      } else if (code === 'Space' || code === 'KeyC') {
+        this.tryFizzDash();
+      } else if (code === 'KeyX' || code === 'KeyK') {
+        this.triggerIpo();
+      }
+    } else if (this.state === 'continue' && (code === 'Space' || code === 'Enter')) {
+      this.useContinue();
+    }
+  };
+
+  private handleKeyUp = (e: KeyboardEvent): void => {
+    this.keys.delete(e.code);
+  };
+
+  private handleBlur = (): void => {
+    this.keys.clear();
+  };
+
+  private mapClientToLogical(clientX: number, clientY: number): { x: number; y: number } {
+    const rect = this.canvas.getBoundingClientRect();
+    const sx = GAME_W / Math.max(1, rect.width);
+    const sy = GAME_H / Math.max(1, rect.height);
+    return {
+      x: clamp((clientX - rect.left) * sx, 24, GAME_W - 24),
+      y: clamp((clientY - rect.top) * sy, 36, GAME_H - 36),
+    };
+  }
+
+  private handlePointerMove = (e: PointerEvent): void => {
+    const pt = this.mapClientToLogical(e.clientX, e.clientY);
+    this.pointerX = pt.x;
+    this.pointerY = pt.y;
+    this.pointerActive = true;
+    if (this.state === 'title' && !this.attractDemo) this.attractIdleTimer = 0;
+  };
+
+  private handlePointerDown = (e: PointerEvent): void => {
+    this.audio.unlock();
+    if (this.attractDemo) {
+      this.stopAttractDemo();
+      return;
+    }
+    if (this.state === 'stage_intro') {
+      this.skipPostcard();
+      return;
+    }
+    if (this.state === 'stage_clear' && this.clearElapsed >= 1.2) {
+      this.advanceAfterStageClear();
+      return;
+    }
+    if (this.state !== 'playing' && this.state !== 'warning') return;
+    if (e.button === 2) {
+      e.preventDefault();
+      this.tryFizzDash();
+      return;
+    }
+    const pt = this.mapClientToLogical(e.clientX, e.clientY);
+    this.pointerX = pt.x;
+    this.pointerY = pt.y;
+    this.pointerActive = true;
+
+    const now = performance.now();
+    if (now - this.lastClickTime < 280) {
+      this.triggerIpo();
+    }
+    this.lastClickTime = now;
+  };
+
+  private handleContextMenu = (e: MouseEvent): void => {
+    if (this.state === 'playing' || this.state === 'warning') e.preventDefault();
+  };
+
+  private bindEvents(): void {
+    window.addEventListener('resize', this.handleResize);
+    window.addEventListener('keydown', this.handleKeyDown);
+    window.addEventListener('keyup', this.handleKeyUp);
+    window.addEventListener('blur', this.handleBlur);
+    this.canvas.addEventListener('pointermove', this.handlePointerMove);
+    this.canvas.addEventListener('pointerdown', this.handlePointerDown);
+    this.canvas.addEventListener('contextmenu', this.handleContextMenu);
+  }
+
+  public destroy(): void {
+    this.destroyed = true;
+    cancelAnimationFrame(this.rafId);
+    this.audio.stop();
+    window.removeEventListener('resize', this.handleResize);
+    window.removeEventListener('keydown', this.handleKeyDown);
+    window.removeEventListener('keyup', this.handleKeyUp);
+    window.removeEventListener('blur', this.handleBlur);
+    this.canvas.removeEventListener('pointermove', this.handlePointerMove);
+    this.canvas.removeEventListener('pointerdown', this.handlePointerDown);
+    this.canvas.removeEventListener('contextmenu', this.handleContextMenu);
+  }
+
+  // ---------- Public UI Commands ----------
+
+  public setLeaderboardOpen(open: boolean): void {
+    this.leaderboardOpen = open;
+    this.attractIdleTimer = 0;
+  }
+
+  public insertCoin(): void {
+    this.audio.unlock();
+    this.audio.playSfx('coin');
+    this.credits = Math.min(9, this.credits + 1);
+    this.attractIdleTimer = 0;
+    this.emitHud();
+  }
+
+  private startAttractDemo(): void {
+    this.attractDemo = true;
+    this.stageIndex = 0;
+    this.stageTime = 0;
+    this.endlessLoop = 0;
+    this.score = 0;
+    this.combo = 0;
+    this.multiplier = 1;
+    this.medalStep = 0;
+    this.arches = 0;
+    this.player = this.makeInitialPlayer();
+    this.player.crew = ['pigeon', 'jellyfish'];
+    this.player.weaponLv = 2;
+    this.clearArenaEntities();
+    this.waves = STAGES[0].waves();
+    this.state = 'playing';
+    this.emitHud();
+  }
+
+  private stopAttractDemo(): void {
+    this.attractDemo = false;
+    this.attractIdleTimer = 0;
+    this.returnToTitle();
+  }
+
+  public startGame(mode: GameMode): void {
+    this.audio.unlock();
+    if (this.attractDemo) this.attractDemo = false;
+    this.attractIdleTimer = 0;
+    if (this.credits <= 0) {
+      this.credits = 1;
+    }
+    this.credits = Math.max(0, this.credits - 1);
+    this.audio.playSfx('coin');
+    this.mode = mode;
+    this.hiScore = Math.max(this.hiScore, this.readHiScore(mode));
+    this.stageIndex = 0;
+    this.endlessLoop = 0;
+    this.score = 0;
+    this.combo = 0;
+    this.maxCombo = 0;
+    this.comboTimer = 0;
+    this.multiplier = 1;
+    this.comboHistory = Array(32).fill(1);
+    this.medalStep = 0;
+    this.nextExtendIdx = 0;
+    this.extendBannerTimer = 0;
+    this.arches = 0;
+    this.enemiesListed = 0;
+    this.continuesLeft = MAX_CONTINUES;
+    this.continuesUsed = 0;
+    this.stageClearBonus = 0;
+    this.tally = null;
+    this.spokeEnemyHint = false;
+    this.spokeHeatwave = false;
+    this.spokeHighGraze = false;
+    this.player = this.makeInitialPlayer();
+    if (mode === 'endless') {
+      this.player.crew = ['pigeon', 'jellyfish', 'pufferfish', 'mantis'];
+      this.player.weaponLv = 2;
+    }
+    this.clearArenaEntities();
+    this.beginStage(0);
+  }
+
+  private clearArenaEntities(): void {
+    this.enemies = [];
+    this.bullets = [];
+    this.pickups = [];
+    this.foams = [];
+    this.particles = [];
+    this.muzzleFlashes = [];
+    this.scoreFloats = [];
+    this.popups = [];
+    this.skillBanner = null;
+    this.bgProps = [];
+    this.formations.clear();
+    this.boss = null;
+    this.bossSpawned = false;
+    this.ipoActiveTimer = 0;
+    this.cutinTimer = 0;
+    this.warningTimer = 0;
+    this.bossSlowmoTimer = 0;
+    this.screenFlash = 0;
+    this.heatwaveActive = false;
+    this.heatwaveTimer = 0;
+  }
+
+  private beginStage(index: number): void {
+    this.stageIndex = index;
+    this.stageTime = 0;
+    this.stageArches = 0;
+    this.stageNoMiss = true;
+    this.enemies = [];
+    this.bullets = [];
+    this.foams = [];
+    this.muzzleFlashes = [];
+    this.formations.clear();
+    this.boss = null;
+    this.bossSpawned = false;
+    this.warningTimer = 0;
+    this.tally = null;
+    this.waves = STAGES[index].waves();
+    this.heatwaveActive = false;
+    this.heatwaveTimer = 7;
+    this.player.heat = 0;
+    this.state = 'stage_intro';
+    this.introTimer = 3.2;
+    this.audio.playBgm(STAGES[index].bgm);
+    if (this.mode === 'endless' && index === 0 && this.endlessLoop === 0) {
+      this.speak('endless_start', 4.5);
+    } else if (index === 0) {
+      this.speak('s1_start', 4.5);
+    } else if (index === 1) {
+      this.speak('s2_start', 4.5);
+    } else {
+      this.speak('s3_start', 4.5);
+    }
+    this.emitHud();
+  }
+
+  public skipPostcard(): void {
+    if (this.state !== 'stage_intro') return;
+    this.audio.unlock();
+    this.audio.playSfx('ui');
+    this.state = 'playing';
+    this.introTimer = 0;
+    this.emitHud();
+  }
+
+  public togglePause(): void {
+    if (this.state === 'playing' || this.state === 'warning') {
+      this.state = 'paused';
+      this.audio.playSfx('ui');
+      this.emitHud();
+    } else if (this.state === 'paused') {
+      this.state = this.warningTimer > 0 ? 'warning' : 'playing';
+      this.audio.playSfx('ui');
+      this.emitHud();
+    }
+  }
+
+  public resume(): void {
+    if (this.state === 'paused') {
+      this.state = this.warningTimer > 0 ? 'warning' : 'playing';
+      this.audio.playSfx('ui');
+      this.emitHud();
+    }
+  }
+
+  public toggleFormation(): void {
+    if (this.state !== 'playing' && this.state !== 'warning') return;
+    this.player.formation = this.player.formation === 'wide' ? 'focus' : 'wide';
+    this.audio.playSfx('ui');
+    const dict = getDict(this.lang);
+    const isWide = this.player.formation === 'wide';
+    this.showSkillBanner(
+      isWide ? dict.hud.skillWide : dict.hud.skillFocus,
+      '',
+      isWide ? PALETTE.slugBlue : PALETTE.slugCoral,
+      1.4,
+    );
+    this.emitHud();
+  }
+
+  public useContinue(): void {
+    if (this.state !== 'continue' || this.continuesLeft <= 0) return;
+    this.audio.unlock();
+    this.audio.playSfx('coin');
+    this.audio.playSfx('powerup');
+    this.continuesLeft -= 1;
+    this.continuesUsed += 1;
+    if (this.credits > 0) this.credits -= 1;
+    this.player.ice = PLAYER_START_ICE;
+    this.player.fizz = 75;
+    this.player.heat = 0;
+    this.player.iframeTimer = 2.8;
+    this.clearEnemyBulletsToFries(this.player.x, this.player.y, 900, false);
+    this.compactBullets();
+    this.state = this.warningTimer > 0 ? 'warning' : 'playing';
+    this.emitHud();
+  }
+
+  public giveUpContinue(): void {
+    if (this.state !== 'continue') return;
+    this.state = 'gameover';
+    this.audio.playBgm('none');
+    this.emitHud();
+  }
+
+  public returnToTitle(): void {
+    this.audio.playSfx('ui');
+    this.attractDemo = false;
+    this.attractIdleTimer = 0;
+    this.clearArenaEntities();
+    this.state = 'title';
+    this.stageIndex = 0;
+    this.stageTime = 0;
+    this.endlessLoop = 0;
+    this.score = 0;
+    this.combo = 0;
+    this.maxCombo = 0;
+    this.comboTimer = 0;
+    this.multiplier = 1;
+    this.comboHistory = Array(32).fill(1);
+    this.medalStep = 0;
+    this.nextExtendIdx = 0;
+    this.extendBannerTimer = 0;
+    this.arches = 0;
+    this.enemiesListed = 0;
+    this.continuesLeft = MAX_CONTINUES;
+    this.continuesUsed = 0;
+    this.stageClearBonus = 0;
+    this.tally = null;
+    this.player = this.makeInitialPlayer();
+    this.dialogue = null;
+    this.lastDialogueKey = null;
+    this.audio.playBgm('title');
+    this.emitHud();
+  }
+
+  public setLang(lang: Lang): void {
+    this.lang = lang;
+    saveSettings({ lang });
+    if (this.dialogue && this.lastDialogueKey) {
+      const updated = getDialogue(this.lang, this.lastDialogueKey);
+      this.dialogue = {
+        ...this.dialogue,
+        speaker: updated.speaker,
+        text: updated.text,
+      };
+    }
+    this.emitHud();
+  }
+
+  public setControlMode(mode: ControlMode): void {
+    this.controlMode = mode;
+    saveSettings({ controlMode: mode });
+    this.emitHud();
+  }
+
+  public setCrt(crt: boolean): void {
+    this.crt = crt;
+    saveSettings({ crt });
+    this.emitHud();
+  }
+
+  public setMuted(muted: boolean): void {
+    this.audio.setMuted(muted);
+    saveSettings({ muted });
+    this.emitHud();
+  }
+
+  public setVolume(volume: number): void {
+    const v = clamp(volume, 0, 1);
+    this.audio.setVolume(v);
+    saveSettings({ volume: v });
+    this.emitHud();
+  }
+
+  public triggerIpo(): void {
+    if (this.attractDemo) return;
+    if ((this.state !== 'playing' && this.state !== 'warning') || this.player.fizz < FIZZ_MAX || this.ipoActiveTimer > 0) {
+      return;
+    }
+    this.player.fizz = 0;
+    this.player.heat = Math.max(0, this.player.heat - 60);
+    this.player.iframeTimer = Math.max(this.player.iframeTimer, IPO_ACTIVE_TIME + 0.7);
+    this.cutinTimer = IPO_CUTIN_TIME;
+    this.state = 'cutin';
+    this.screenFlash = 0.55;
+    this.audio.playSfx('ipo');
+    this.speak('ipo_cast', 4.2);
+    this.emitHud();
+  }
+
+  private showSkillBanner(text: string, sub: string, accent: string, duration = 1.75): void {
+    if (this.attractDemo) return;
+    this.skillBanner = {
+      text,
+      sub,
+      accent,
+      life: duration,
+      maxLife: duration,
+    };
+  }
+
+  private speak(key: DialogueKey, duration = 4.2): void {
+    if (this.attractDemo) return;
+    this.lastDialogueKey = key;
+    const line = getDialogue(this.lang, key);
+    this.dialogue = {
+      id: this.nextDialogueId++,
+      speaker: line.speaker,
+      text: line.text,
+      timer: duration,
+    };
+  }
+
+  // ---------- Main Fixed-Step Loop ----------
+
+  private loop = (now: number): void => {
+    if (this.destroyed) return;
+    this.rafId = requestAnimationFrame(this.loop);
+
+    const rawDt = (now - this.lastTimestamp) / 1000;
+    this.lastTimestamp = now;
+    const dt = Math.min(Math.max(rawDt, 0), MAX_FRAME_DT);
+
+    if (this.state !== 'paused') {
+      this.accumulator += dt;
+      while (this.accumulator >= FIXED_DT) {
+        this.step(FIXED_DT);
+        this.accumulator -= FIXED_DT;
+      }
+    }
+
+    this.draw();
+  };
+
+  private step(rawDt: number): void {
+    // Slow-motion climax during boss explosion finale!
+    const dt = this.bossSlowmoTimer > 0 ? rawDt * 0.38 : rawDt;
+    if (this.bossSlowmoTimer > 0) {
+      this.bossSlowmoTimer = Math.max(0, this.bossSlowmoTimer - rawDt);
+    }
+
+    this.time += dt;
+    this.screenFlash = Math.max(0, this.screenFlash - rawDt * 2.2);
+    this.extendBannerTimer = Math.max(0, this.extendBannerTimer - rawDt);
+    if (this.skillBanner) {
+      this.skillBanner.life -= rawDt;
+      if (this.skillBanner.life <= 0) this.skillBanner = null;
+    }
+    this.updateStarsAndProps(dt);
+
+    if (this.dialogue) {
+      this.dialogue.timer -= rawDt;
+      if (this.dialogue.timer <= 0) this.dialogue = null;
+    }
+
+    if (this.state === 'title') {
+      this.updateParticles(dt);
+      this.updatePopups(dt);
+      if (!this.leaderboardOpen) {
+        this.attractIdleTimer += rawDt;
+        if (this.attractIdleTimer >= ATTRACT_IDLE_DELAY) {
+          this.startAttractDemo();
+        }
+      }
+      return;
+    }
+
+    if (this.state === 'victory' || this.state === 'gameover') {
+      this.updateParticles(dt);
+      this.updateScoreFloats(dt);
+      this.updatePopups(dt);
+      return;
+    }
+
+    if (this.state === 'stage_intro') {
+      this.introTimer -= rawDt;
+      this.player.wobble = Math.max(0, this.player.wobble - rawDt * 2);
+      if (this.introTimer <= 0) {
+        this.state = 'playing';
+        this.emitHud();
+      }
+      return;
+    }
+
+    if (this.state === 'cutin') {
+      this.cutinTimer -= rawDt;
+      this.shakeMag = Math.max(this.shakeMag, 5);
+      if (this.cutinTimer <= 0) {
+        this.state = this.warningTimer > 0 ? 'warning' : 'playing';
+        this.ipoActiveTimer = IPO_ACTIVE_TIME;
+        this.shakeMag = 12;
+        this.screenFlash = 0.65;
+        this.executeIpoBlast();
+        this.emitHud();
+      }
+      return;
+    }
+
+    if (this.state === 'continue') {
+      this.continueTimer -= rawDt;
+      if (this.continueTimer <= 0) {
+        this.giveUpContinue();
+      } else {
+        this.hudEmitTimer += rawDt;
+        if (this.hudEmitTimer >= 0.1) {
+          this.hudEmitTimer = 0;
+          this.emitHud();
+        }
+      }
+      return;
+    }
+
+    if (this.state === 'stage_clear') {
+      this.clearElapsed += rawDt;
+      this.clearTimer -= rawDt;
+      if (this.tally) {
+        const nextRatio = clamp(this.clearElapsed / 2.2, 0, 1);
+        if (nextRatio < 1 && Math.floor(nextRatio * 20) !== Math.floor(this.tally.shownRatio * 20)) {
+          this.audio.playSfx('tally');
+        }
+        this.tally.shownRatio = nextRatio;
+        if (nextRatio >= 1 && !this.tally.stamped) {
+          this.tally.stamped = true;
+          this.audio.playSfx('stamp');
+          this.screenFlash = 0.35;
+        }
+      }
+      this.updateParticles(dt);
+      this.updateScoreFloats(dt);
+      this.updatePopups(dt);
+      this.updatePickups(dt, true);
+      this.hudEmitTimer += rawDt;
+      if (this.hudEmitTimer >= 0.05) {
+        this.hudEmitTimer = 0;
+        this.emitHud();
+      }
+      if (this.clearTimer <= 0) {
+        this.advanceAfterStageClear();
+      }
+      return;
+    }
+
+    // Playing or Warning state with brief hitstop support
+    if (this.hitstopTimer > 0) {
+      this.hitstopTimer -= rawDt;
+      this.shakeMag = Math.max(0, this.shakeMag - rawDt * 24);
+      return;
+    }
+
+    // Pre-boss WARNING!! countdown & triple Klaxon siren
+    if (this.state === 'warning') {
+      this.warningTimer -= rawDt;
+      const stepIdx = Math.floor((BOSS_WARNING_TIME - this.warningTimer) / 0.72);
+      if (stepIdx > this.warningSirenStep) {
+        this.warningSirenStep = stepIdx;
+        this.audio.playSfx('warning');
+      }
+      if (this.warningTimer <= 0) {
+        this.spawnStageBoss();
+      }
+    } else {
+      this.stageTime += dt;
+    }
+
+    // End attract demo gracefully after ~16 seconds
+    if (this.attractDemo && this.stageTime >= 16) {
+      this.stopAttractDemo();
+      return;
+    }
+
+    this.shakeMag = Math.max(0, this.shakeMag - rawDt * 28);
+
+    if (this.combo > 0) {
+      this.comboTimer -= dt;
+      if (this.comboTimer <= 0) {
+        this.combo = 0;
+        this.multiplier = 1;
+      }
+    }
+
+    this.historyTick += dt;
+    if (this.historyTick >= 0.2) {
+      this.historyTick = 0;
+      this.comboHistory.shift();
+      this.comboHistory.push(this.multiplier);
+    }
+
+    if (this.ipoActiveTimer > 0) {
+      this.ipoActiveTimer -= dt;
+      this.clearEnemyBulletsToFries(this.player.x, this.player.y, 900, true);
+      this.applyIpoDamageTick(dt);
+    }
+
+    this.updateHeatwave(dt);
+    this.updatePlayer(dt);
+    if (this.state === 'playing') this.updateWavesAndBoss();
+    this.updateFoams(dt);
+    this.updateEnemies(dt);
+    this.updateBoss(dt);
+    this.updateBullets(dt);
+    this.updatePickups(dt, this.player.y < AUTO_COLLECT_Y || this.player.dashTimer > 0 || this.ipoActiveTimer > 0);
+    this.updateMuzzleFlashes(dt);
+    this.updateParticles(dt);
+    this.updateScoreFloats(dt);
+    this.updatePopups(dt);
+
+    if (!this.attractDemo && this.score > this.hiScore) this.hiScore = this.score;
+
+    this.hudEmitTimer += rawDt;
+    if (this.hudEmitTimer >= 0.08) {
+      this.hudEmitTimer = 0;
+      this.emitHud();
+    }
+  }
+
+  private updateStarsAndProps(dt: number): void {
+    const speedBoost = this.state === 'playing' || this.state === 'warning' ? 1 : 0.45;
+    for (const s of this.stars) {
+      s.y += s.speed * speedBoost * dt;
+      if (s.y > GAME_H + 8) {
+        s.y = -8;
+        s.x = Math.random() * GAME_W;
+      }
+    }
+
+    this.propSpawnTimer -= dt;
+    if (this.propSpawnTimer <= 0) {
+      this.propSpawnTimer = this.stageIndex === 1 ? 1.1 : 1.65;
+      const side = Math.random() < 0.5 ? 0.12 + Math.random() * 0.16 : 0.72 + Math.random() * 0.16;
+      const kind: BgProp['kind'] =
+        this.stageIndex === 0
+          ? Math.random() < 0.5
+            ? 'arch-beacon'
+            : 'lamp'
+          : this.stageIndex === 1
+            ? Math.random() < 0.65
+              ? 'fry'
+              : 'burger-sat'
+            : 'arch-tower';
+      const destructible =
+        kind !== 'lamp' && Math.random() < (this.stageIndex === 1 ? 0.45 : 0.34);
+      this.bgProps.push({
+        x: GAME_W * side,
+        y: -46,
+        speed: this.stageIndex === 1 ? 95 + Math.random() * 45 : 70 + Math.random() * 25,
+        scale: destructible ? 1.08 : 0.72 + Math.random() * 0.42,
+        rot: kind === 'fry' ? Math.random() * Math.PI : 0,
+        vrot: kind === 'fry' ? (Math.random() - 0.5) * 1.4 : 0,
+        kind,
+        destructible,
+        hp: destructible ? 45 : 0,
+        maxHp: destructible ? 45 : 0,
+        hitFlash: 0,
+        secretKind: destructible ? (Math.random() < 0.5 ? 'crown' : 'arch') : undefined,
+      });
+    }
+    for (let i = this.bgProps.length - 1; i >= 0; i--) {
+      const p = this.bgProps[i];
+      p.y += p.speed * speedBoost * dt;
+      p.rot += p.vrot * dt;
+      p.hitFlash = Math.max(0, p.hitFlash - dt);
+      if (p.y > GAME_H + 70) this.bgProps.splice(i, 1);
+    }
+  }
+
+  private updateHeatwave(dt: number): void {
+    const cfg = STAGES[this.stageIndex];
+    if (!cfg.hasHeatwave || this.attractDemo) {
+      this.heatwaveActive = false;
+      this.player.heat = Math.max(0, this.player.heat - dt * 15);
+      return;
+    }
+
+    this.heatwaveTimer -= dt;
+    if (this.heatwaveTimer <= 0) {
+      this.heatwaveActive = !this.heatwaveActive;
+      this.heatwaveTimer = this.heatwaveActive ? 6.5 : 8.5;
+      if (this.heatwaveActive && !this.spokeHeatwave) {
+        this.spokeHeatwave = true;
+        this.speak('s3_heatwave', 4.0);
+      }
+    }
+
+    if (this.heatwaveActive) {
+      this.player.heat = clamp(this.player.heat + dt * 11.5, 0, 100);
+      if (this.player.heat >= 100) {
+        this.player.heat = 28;
+        this.hurtPlayer(true);
+      }
+    } else {
+      this.player.heat = Math.max(0, this.player.heat - dt * 6);
+    }
+  }
+
+  private updatePlayer(dt: number): void {
+    const p = this.player;
+    p.iframeTimer = Math.max(0, p.iframeTimer - dt);
+    p.dashCooldown = Math.max(0, p.dashCooldown - dt);
+    p.wobble = Math.max(0, p.wobble - dt * 3.5);
+    p.pufferPuffTimer = Math.max(0, p.pufferPuffTimer - dt);
+    p.mantisPunchTimer = Math.max(0, p.mantisPunchTimer - dt);
+
+    if (this.attractDemo) {
+      // Friendly AI pilot dodges nearby bullets gently & sweeps beneath enemies
+      const desiredX =
+        this.enemies.length > 0
+          ? clamp(this.enemies[0].x + Math.sin(this.time * 2.2) * 38, 60, GAME_W - 60)
+          : GAME_W / 2 + Math.sin(this.time * 1.4) * 140;
+      const dx = desiredX - p.x;
+      p.x += clamp(dx * 3.2, -240, 240) * dt;
+      p.y = GAME_H - 132 + Math.sin(this.time * 2.5) * 18;
+      p.bank += (clamp(dx / 45, -1, 1) - p.bank) * Math.min(1, dt * 10);
+      p.focusing = false;
+      this.firePlayerWeapons(dt);
+      return;
+    }
+
+    const focusing = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    p.focusing = focusing;
+
+    let ix = 0;
+    let iy = 0;
+    if (this.keys.has('ArrowLeft') || this.keys.has('KeyA')) ix -= 1;
+    if (this.keys.has('ArrowRight') || this.keys.has('KeyD')) ix += 1;
+    if (this.keys.has('ArrowUp') || this.keys.has('KeyW')) iy -= 1;
+    if (this.keys.has('ArrowDown') || this.keys.has('KeyS')) iy += 1;
+
+    if (p.dashTimer > 0) {
+      p.dashTimer -= dt;
+      p.x += p.dashDirX * FIZZ_DASH_SPEED * dt;
+      p.y += p.dashDirY * FIZZ_DASH_SPEED * dt;
+      if (Math.random() < 0.7) {
+        this.foams.push({
+          x: p.x + (Math.random() - 0.5) * 14,
+          y: p.y + (Math.random() - 0.5) * 10,
+          r: FOAM_WAKE_R,
+          life: FOAM_WAKE_LIFE,
+          maxLife: FOAM_WAKE_LIFE,
+        });
+      }
+      this.spawnBubble(p.x, p.y, 2, PALETTE.iceCyan);
+    } else if (ix !== 0 || iy !== 0) {
+      const len = Math.hypot(ix, iy);
+      const speed = focusing ? PLAYER_FOCUS_SPEED : PLAYER_SPEED;
+      p.vx = (ix / len) * speed;
+      p.vy = (iy / len) * speed;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.bank += (ix - p.bank) * Math.min(1, dt * 12);
+    } else if (this.controlMode === 'mouse' && this.pointerActive) {
+      const dx = this.pointerX - p.x;
+      const dy = this.pointerY - p.y;
+      const d = Math.hypot(dx, dy);
+      const speed = focusing ? PLAYER_FOCUS_SPEED : PLAYER_SPEED * 1.15;
+      if (d > 4) {
+        const move = Math.min(d, speed * dt);
+        p.vx = (dx / d) * (move / dt);
+        p.vy = (dy / d) * (move / dt);
+        p.x += (dx / d) * move;
+        p.y += (dy / d) * move;
+        p.bank += (clamp(dx / 40, -1, 1) - p.bank) * Math.min(1, dt * 12);
+      } else {
+        p.bank *= 0.85;
+      }
+    } else {
+      p.vx = 0;
+      p.vy = 0;
+      p.bank *= 0.85;
+    }
+
+    p.x = clamp(p.x, 26, GAME_W - 26);
+    p.y = clamp(p.y, 44, GAME_H - 42);
+
+    this.firePlayerWeapons(dt);
+  }
+
+  private tryFizzDash(): void {
+    const p = this.player;
+    if (p.dashCooldown > 0 || p.dashTimer > 0 || p.fizz < FIZZ_DASH_COST) return;
+
+    p.fizz -= FIZZ_DASH_COST;
+    p.dashTimer = FIZZ_DASH_DURATION;
+    p.dashCooldown = 0.36;
+    p.iframeTimer = Math.max(p.iframeTimer, FIZZ_DASH_DURATION + 0.14);
+    p.wobble = 1;
+    p.heat = Math.max(0, p.heat - 32);
+
+    let dx = 0;
+    let dy = 0;
+    if (this.keys.has('ArrowLeft') || this.keys.has('KeyA')) dx -= 1;
+    if (this.keys.has('ArrowRight') || this.keys.has('KeyD')) dx += 1;
+    if (this.keys.has('ArrowUp') || this.keys.has('KeyW')) dy -= 1;
+    if (this.keys.has('ArrowDown') || this.keys.has('KeyS')) dy += 1;
+    if (dx === 0 && dy === 0) dy = -1;
+    const len = Math.hypot(dx, dy);
+    p.dashDirX = dx / len;
+    p.dashDirY = dy / len;
+
+    this.audio.playSfx('dash');
+    const dict = getDict(this.lang);
+    this.showSkillBanner(dict.popups.fizz, dict.hud.skillDashSub, PALETTE.iceCyan, 1.55);
+    this.emitHud();
+  }
+
+  private addMuzzleFlash(x: number, y: number, r: number, color: string): void {
+    if (this.muzzleFlashes.length > 20) this.muzzleFlashes.shift();
+    this.muzzleFlashes.push({ x, y, r, color, life: 0.06, maxLife: 0.06 });
+  }
+
+  private firePlayerWeapons(dt: number): void {
+    const p = this.player;
+    const tight = p.formation === 'focus' || p.focusing;
+
+    p.fireCooldown -= dt;
+    if (p.fireCooldown <= 0) {
+      p.fireCooldown = Math.max(0.082, 0.12 - p.weaponLv * 0.008);
+      if (!this.attractDemo) this.audio.playSfx('shoot');
+      const lv = p.weaponLv;
+      const spread = tight ? 6 : 12;
+      this.addMuzzleFlash(p.x, p.y - 28, 9 + lv, PALETTE.iceCyan);
+
+      if (lv === 1) {
+        this.spawnPlayerBullet('salt', p.x - 8, p.y - 22, 0, -760, 12);
+        this.spawnPlayerBullet('salt', p.x + 8, p.y - 22, 0, -760, 12);
+      } else if (lv === 2) {
+        this.spawnPlayerBullet('salt', p.x, p.y - 26, 0, -800, 13);
+        this.spawnPlayerBullet('salt', p.x - 12, p.y - 18, -spread * 3, -760, 11);
+        this.spawnPlayerBullet('salt', p.x + 12, p.y - 18, spread * 3, -760, 11);
+      } else if (lv === 3) {
+        this.spawnPlayerBullet('salt', p.x - 7, p.y - 24, 0, -820, 13);
+        this.spawnPlayerBullet('salt', p.x + 7, p.y - 24, 0, -820, 13);
+        this.spawnPlayerBullet('salt', p.x - 18, p.y - 14, -spread * 5, -760, 11);
+        this.spawnPlayerBullet('salt', p.x + 18, p.y - 14, spread * 5, -760, 11);
+      } else {
+        const pierce = lv >= 5 ? 1 : 0;
+        const dmg = lv >= 5 ? 14 : 12;
+        this.spawnPlayerBullet('salt', p.x, p.y - 28, 0, -840, dmg + 2, pierce);
+        this.spawnPlayerBullet('salt', p.x - 11, p.y - 22, -spread * 2, -800, dmg, pierce);
+        this.spawnPlayerBullet('salt', p.x + 11, p.y - 22, spread * 2, -800, dmg, pierce);
+        this.spawnPlayerBullet('salt', p.x - 22, p.y - 12, -spread * 7, -750, dmg - 1);
+        this.spawnPlayerBullet('salt', p.x + 22, p.y - 12, spread * 7, -750, dmg - 1);
+      }
+    }
+
+    const offsets = this.renderer.getCrewOffsets(p.formation, p.focusing);
+
+    const pigIdx = p.crew.indexOf('pigeon');
+    if (pigIdx >= 0) {
+      p.pigeonCooldown -= dt;
+      if (p.pigeonCooldown <= 0) {
+        p.pigeonCooldown = 0.2;
+        const o = offsets[pigIdx];
+        this.addMuzzleFlash(p.x + o.x, p.y + o.y - 14, 7, PALETTE.cream);
+        this.spawnPlayerBullet('feather', p.x + o.x, p.y + o.y - 12, 0, -860, 11);
+      }
+    }
+
+    const jlyIdx = p.crew.indexOf('jellyfish');
+    if (jlyIdx >= 0) {
+      p.jellyCooldown -= dt;
+      if (p.jellyCooldown <= 0) {
+        p.jellyCooldown = 0.42;
+        const o = offsets[jlyIdx];
+        this.addMuzzleFlash(p.x + o.x, p.y + o.y - 10, 8, PALETTE.jellyCyan);
+        this.bullets.push({
+          owner: 'player',
+          style: 'jelly-arc',
+          x: p.x + o.x,
+          y: p.y + o.y - 8,
+          vx: tight ? 0 : 90,
+          vy: -420,
+          r: 6,
+          damage: 18,
+          age: 0,
+          maxAge: 3.0,
+          pierce: 0,
+          homing: true,
+          slowOnHit: false,
+          armorBreak: false,
+          grazed: false,
+          spin: 0,
+          dead: false,
+        });
+      }
+    }
+
+    const pufIdx = p.crew.indexOf('pufferfish');
+    if (pufIdx >= 0) {
+      p.pufferCooldown -= dt;
+      if (p.pufferCooldown <= 0) {
+        p.pufferCooldown = 0.56;
+        p.pufferPuffTimer = 0.22;
+        const o = offsets[pufIdx];
+        this.addMuzzleFlash(p.x + o.x, p.y + o.y - 8, 9, PALETTE.pufferCream);
+        const angles = tight ? [-0.14, 0, 0.14] : [-0.42, -0.21, 0, 0.21, 0.42];
+        for (const a of angles) {
+          this.bullets.push({
+            owner: 'player',
+            style: 'puffer-spine',
+            x: p.x + o.x,
+            y: p.y + o.y - 6,
+            vx: Math.sin(a) * 560,
+            vy: -Math.cos(a) * 560,
+            r: 5,
+            damage: 9,
+            age: 0,
+            maxAge: 1.4,
+            pierce: 0,
+            homing: false,
+            slowOnHit: true,
+            armorBreak: false,
+            grazed: false,
+            spin: 0,
+            dead: false,
+          });
+        }
+      }
+    }
+
+    const mntIdx = p.crew.indexOf('mantis');
+    if (mntIdx >= 0) {
+      p.mantisCooldown -= dt;
+      if (p.mantisCooldown <= 0) {
+        p.mantisCooldown = 1.4;
+        p.mantisPunchTimer = 0.28;
+        const o = offsets[mntIdx];
+        this.addMuzzleFlash(p.x + o.x, p.y + o.y - 16, 13, PALETTE.mantisEmerald);
+        this.bullets.push({
+          owner: 'player',
+          style: 'mantis-orb',
+          x: p.x + o.x,
+          y: p.y + o.y - 12,
+          vx: 0,
+          vy: -520,
+          r: 13,
+          damage: 58,
+          age: 0,
+          maxAge: 2.0,
+          pierce: 1,
+          homing: false,
+          slowOnHit: false,
+          armorBreak: true,
+          grazed: false,
+          spin: 0,
+          dead: false,
+        });
+      }
+    }
+  }
+
+  private spawnPlayerBullet(
+    style: Bullet['style'],
+    x: number,
+    y: number,
+    vx: number,
+    vy: number,
+    damage: number,
+    pierce = 0,
+  ): void {
+    this.bullets.push({
+      owner: 'player',
+      style,
+      x,
+      y,
+      vx,
+      vy,
+      r: style === 'salt' ? 6 : 5,
+      damage,
+      age: 0,
+      maxAge: 2.0,
+      pierce,
+      homing: false,
+      slowOnHit: false,
+      armorBreak: false,
+      grazed: false,
+      spin: 0,
+      dead: false,
+    });
+  }
+
+  private spawnEnemyBullet(
+    style: Bullet['style'],
+    x: number,
+    y: number,
+    vx: number,
+    vy: number,
+    r = 6,
+  ): void {
+    this.bullets.push({
+      owner: 'enemy',
+      style,
+      x,
+      y,
+      vx,
+      vy,
+      r,
+      damage: 1,
+      age: 0,
+      maxAge: 7.5,
+      pierce: 0,
+      homing: false,
+      slowOnHit: false,
+      armorBreak: false,
+      grazed: false,
+      spin: Math.random() * Math.PI * 2,
+      dead: false,
+    });
+  }
+
+  private updateWavesAndBoss(): void {
+    for (const w of this.waves) {
+      if (!w.triggered && this.stageTime >= w.time) {
+        w.triggered = true;
+        const specs = w.spawn({ endlessLoop: this.endlessLoop });
+        for (const sp of specs) this.spawnEnemy(sp);
+        if (this.stageIndex === 0 && !this.spokeEnemyHint && w.time >= 6) {
+          this.spokeEnemyHint = true;
+          this.speak('s1_enemy', 3.8);
+        } else if (this.stageIndex === 1 && w.time >= 8.5 && w.time < 10) {
+          this.speak('s2_fryer', 3.8);
+        }
+      }
+    }
+
+    if (this.attractDemo) return;
+
+    const cfg = STAGES[this.stageIndex];
+    if (!this.bossSpawned && this.stageTime >= cfg.durationSec) {
+      for (const e of this.enemies) {
+        if (!e.isMidBoss && e.age < 10) e.age = 10;
+      }
+      if (this.enemies.length === 0 || this.stageTime >= cfg.durationSec + 4.5) {
+        this.beginBossWarning();
+      }
+    }
+  }
+
+  private beginBossWarning(): void {
+    const cfg = STAGES[this.stageIndex];
+    this.bossSpawned = true;
+    const preview = createBoss(cfg.bossKind, this.stageIndex, this.endlessLoop);
+    this.warningBossArmor = preview.maxHp;
+    this.warningTimer = BOSS_WARNING_TIME;
+    this.warningSirenStep = 0;
+    this.state = 'warning';
+    this.audio.playBgm('none');
+    this.audio.playSfx('warning');
+    this.emitHud();
+  }
+
+  private spawnStageBoss(): void {
+    const cfg = STAGES[this.stageIndex];
+    this.boss = createBoss(cfg.bossKind, this.stageIndex, this.endlessLoop);
+    this.warningTimer = 0;
+    this.state = 'playing';
+    this.audio.playBgm('boss');
+    if (this.stageIndex === 0) this.speak('s1_boss', 4.2);
+    else if (this.stageIndex === 1) this.speak('s2_boss', 4.2);
+    else this.speak('s3_boss', 4.2);
+    this.emitHud();
+  }
+
+  private spawnEnemy(sp: EnemySpec): void {
+    const base = ENEMY_STATS[sp.kind];
+    const hp = Math.round(base.hp * (sp.hpMult ?? 1));
+    const shieldHp = Math.round(base.shieldHp * (sp.hpMult ?? 1));
+    if (sp.formationId !== undefined) {
+      const f = this.formations.get(sp.formationId) ?? { total: 0, killed: 0, remaining: 0 };
+      f.total += 1;
+      f.remaining += 1;
+      this.formations.set(sp.formationId, f);
+    }
+    const isMidBoss = Boolean(sp.isMidBoss);
+    if (isMidBoss && !this.attractDemo) {
+      const dict = getDict(this.lang);
+      this.addPopup(GAME_W / 2, 110, dict.arcade.midBossAlert, PALETTE.ink, PALETTE.archYellow, 1.2, 1.55);
+      this.speak(
+        this.stageIndex === 0 ? 'midboss_1' : this.stageIndex === 1 ? 'midboss_2' : 'midboss_3',
+        3.8,
+      );
+      this.audio.playSfx('warning');
+    }
+    this.enemies.push({
+      id: this.nextEnemyId++,
+      kind: sp.kind,
+      x: sp.x,
+      y: sp.y,
+      startX: sp.x,
+      vx: sp.vx ?? 0,
+      vy: sp.vy ?? base.vy,
+      r: isMidBoss ? base.r * 1.38 : base.r,
+      hp,
+      maxHp: hp,
+      shieldHp,
+      maxShieldHp: shieldHp,
+      age: 0,
+      fireTimer: isMidBoss ? 0.9 : 0.65 + Math.random() * 0.6,
+      paramA: sp.paramA ?? 1,
+      paramB: sp.paramB ?? 0,
+      hitFlash: 0,
+      slowTimer: 0,
+      score: isMidBoss ? base.score * 6 : base.score,
+      dropsArch: Boolean(sp.dropsArch),
+      dropsCrate: Boolean(sp.dropsCrate),
+      dropsPower: Boolean(sp.dropsPower),
+      dropsSoda: Boolean(sp.dropsSoda),
+      dropsIce: Boolean(sp.dropsIce),
+      laserWarn: 0,
+      laserFire: 0,
+      laserAngle: Math.PI / 2,
+      formationId: sp.formationId,
+      motion: sp.motion ?? (sp.kind === 'snail' ? 'sine' : 'straight'),
+      isMidBoss,
+      knockbackY: 0,
+    });
+  }
+
+  private updateEnemies(dt: number): void {
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      e.age += dt;
+      e.hitFlash = Math.max(0, e.hitFlash - dt);
+      e.slowTimer = Math.max(0, e.slowTimer - dt);
+      e.knockbackY *= Math.pow(0.05, dt);
+      const speedMult = e.slowTimer > 0 ? 0.55 : 1;
+
+      if (e.motion === 'midboss') {
+        const hoverY = 148;
+        if (e.y < hoverY && e.age < 13) {
+          e.y += 120 * dt;
+        } else if (e.age > 14) {
+          e.y += 110 * dt;
+        } else {
+          e.x = GAME_W / 2 + Math.sin(e.age * 1.35) * 145;
+        }
+      } else if (e.motion === 'swoop-l' || e.motion === 'swoop-r') {
+        const dir = e.motion === 'swoop-l' ? 1 : -1;
+        e.y += e.vy * 1.15 * speedMult * dt;
+        e.x = e.startX + dir * (1 - Math.cos(clamp(e.age * 0.95, 0, Math.PI))) * 210;
+      } else if (e.motion === 'flank-l' || e.motion === 'flank-r') {
+        const dir = e.motion === 'flank-l' ? 1 : -1;
+        const pauseSpot = e.motion === 'flank-l' ? 128 : GAME_W - 128;
+        if (e.age < 1.1) {
+          e.x += (pauseSpot - e.x) * Math.min(1, dt * 3.8);
+        } else if (e.age < 3.6) {
+          e.y += Math.sin(e.age * 3.5) * 28 * dt;
+        } else {
+          e.x += dir * 185 * speedMult * dt;
+          e.y += 75 * speedMult * dt;
+        }
+      } else if (e.motion === 'sine') {
+        e.x += Math.sin(e.age * 2.8) * 95 * e.paramA * speedMult * dt;
+        e.y += e.vy * speedMult * dt;
+      } else if (e.kind === 'flare-mirror' || e.kind === 'fryer' || e.kind === 'cheese-guard') {
+        const hoverY = 140 + (e.id % 3) * 52;
+        if (e.y < hoverY || e.age > 9.5) {
+          e.y += e.vy * speedMult * dt;
+        }
+        e.x += Math.sin(e.age * 1.3 + e.id) * 28 * speedMult * dt;
+      } else {
+        e.y += e.vy * speedMult * dt;
+      }
+
+      e.fireTimer -= dt * speedMult;
+      if (e.kind === 'flare-mirror') {
+        if (e.laserWarn > 0) {
+          e.laserWarn -= dt;
+          if (e.laserWarn <= 0) e.laserFire = 0.72;
+        } else if (e.laserFire > 0) {
+          e.laserFire -= dt;
+          this.checkLineHitPlayer(e.x, e.y, e.laserAngle, 10);
+        } else if (e.fireTimer <= 0 && e.y > 40 && e.y < GAME_H * 0.6) {
+          e.fireTimer = 2.35;
+          e.laserWarn = 0.62;
+          e.laserAngle = Math.atan2(this.player.y - e.y, this.player.x - e.x);
+        }
+      } else if (e.fireTimer <= 0 && e.y > 16 && e.y < GAME_H - 120) {
+        this.enemyShoot(e);
+      }
+
+      if (
+        !this.attractDemo &&
+        this.player.iframeTimer <= 0 &&
+        distSq(e.x, e.y, this.player.x, this.player.y) < (e.r + PLAYER_HITBOX_R) ** 2
+      ) {
+        this.hurtPlayer(false);
+      }
+
+      if (e.y > GAME_H + 72 || e.x < -90 || e.x > GAME_W + 90) {
+        if (e.formationId !== undefined) {
+          this.onFormationMemberRemoved(e.formationId, false, e.x, e.y);
+        }
+        this.enemies.splice(i, 1);
+      }
+    }
+  }
+
+  private onFormationMemberRemoved(formationId: number, killed: boolean, x: number, y: number): void {
+    const f = this.formations.get(formationId);
+    if (!f) return;
+    f.remaining -= 1;
+    if (killed) f.killed += 1;
+    if (f.remaining <= 0) {
+      if (f.killed === f.total && f.total >= 2 && !this.attractDemo) {
+        const dict = getDict(this.lang);
+        const bonus = 2000;
+        this.addScore(bonus);
+        this.audio.playSfx('wipe');
+        this.addPopup(
+          clamp(x, 85, GAME_W - 85),
+          clamp(y, 70, GAME_H - 90),
+          dict.arcade.formationWipe,
+          PALETTE.ink,
+          PALETTE.archYellow,
+          1.12,
+          1.55,
+        );
+        this.addScoreFloat(clamp(x, 85, GAME_W - 85), clamp(y - 26, 55, GAME_H - 110), `+${bonus}`, PALETTE.archYellow, 1.25);
+        for (let k = 0; k < 4; k++) {
+          this.spawnPickup('fries', clamp(x + (k - 1.5) * 18, 40, GAME_W - 40), clamp(y, 60, 420), 100);
+        }
+      }
+      this.formations.delete(formationId);
+    }
+  }
+
+  private enemyShoot(e: Enemy): void {
+    const aim = Math.atan2(this.player.y - e.y, this.player.x - e.x);
+    if (e.isMidBoss) {
+      e.fireTimer = 0.95;
+      const count = 12;
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2 + e.age * 1.4;
+        this.spawnEnemyBullet('orb-orange', e.x, e.y + 8, Math.cos(a) * 205, Math.sin(a) * 205, 6);
+      }
+      for (const d of [-0.26, 0, 0.26]) {
+        this.spawnEnemyBullet('ketchup', e.x, e.y + 18, Math.cos(aim + d) * 265, Math.sin(aim + d) * 265, 6);
+      }
+      if (this.stageIndex === 2) {
+        this.spawnEnemyBullet('arch-boom', e.x - 36, e.y + 10, -56, 205, 11);
+        this.spawnEnemyBullet('arch-boom', e.x + 36, e.y + 10, 56, 205, 11);
+      }
+      return;
+    }
+
+    if (e.kind === 'ketchup') {
+      e.fireTimer = 1.25;
+      this.spawnEnemyBullet('ketchup', e.x, e.y + 12, Math.cos(aim) * 270, Math.sin(aim) * 270, 6);
+    } else if (e.kind === 'hauler') {
+      e.fireTimer = 1.52;
+      for (const d of [-0.28, 0, 0.28]) {
+        this.spawnEnemyBullet('orb-orange', e.x, e.y + 12, Math.cos(aim + d) * 215, Math.sin(aim + d) * 215, 6);
+      }
+    } else if (e.kind === 'fryer') {
+      e.fireTimer = 1.25;
+      const count = 12;
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2 + e.age;
+        this.spawnEnemyBullet('orb-orange', e.x, e.y, Math.cos(a) * 188, Math.sin(a) * 188, 6);
+      }
+    } else if (e.kind === 'cone') {
+      e.fireTimer = 1.12;
+      for (const d of [-0.36, 0, 0.36]) {
+        this.spawnEnemyBullet('cone-shot', e.x, e.y + 12, Math.cos(aim + d) * 255, Math.sin(aim + d) * 255, 6);
+      }
+    } else if (e.kind === 'cheese-guard') {
+      e.fireTimer = 1.38;
+      for (let i = -2; i <= 2; i++) {
+        this.spawnEnemyBullet('cheese-ring', e.x, e.y + 16, i * 60, 220, 7);
+      }
+    } else if (e.kind === 'elite-slug') {
+      e.fireTimer = 1.0;
+      for (const d of [-0.46, -0.23, 0, 0.23, 0.46]) {
+        this.spawnEnemyBullet('orb-red', e.x, e.y + 12, Math.cos(aim + d) * 275, Math.sin(aim + d) * 275, 6);
+      }
+    } else {
+      e.fireTimer = 1.72;
+      this.spawnEnemyBullet('orb-red', e.x, e.y + 8, Math.cos(aim) * 215, Math.sin(aim) * 215, 5);
+    }
+  }
+
+  private updateBoss(dt: number): void {
+    const b = this.boss;
+    if (!b) return;
+    b.age += dt;
+    b.hitFlash = Math.max(0, b.hitFlash - dt);
+    b.phaseShiftTimer = Math.max(0, b.phaseShiftTimer - dt);
+
+    if (b.entering) {
+      b.y += (b.targetY - b.y) * Math.min(1, dt * 2.5);
+      if (Math.abs(b.y - b.targetY) < 2) {
+        b.y = b.targetY;
+        b.entering = false;
+      }
+      return;
+    }
+
+    if (b.defeatedTimer > 0) {
+      b.defeatedTimer -= dt;
+      if (Math.random() < 0.65) {
+        this.spawnExplosion(
+          b.x + (Math.random() - 0.5) * 140,
+          b.y + (Math.random() - 0.5) * 90,
+          PALETTE.orangeHot,
+          10,
+          true,
+        );
+        this.audio.playSfx('explode');
+      }
+      if (b.defeatedTimer <= 0) {
+        this.screenFlash = 0.7;
+        this.spawnExplosion(b.x, b.y, PALETTE.archYellow, 22, true);
+        this.finishStageClear();
+      }
+      return;
+    }
+
+    if (b.kind === 'emperor-boss') {
+      b.x = GAME_W / 2 + Math.sin(b.age * (0.95 + b.phase * 0.25)) * 144;
+      b.y = b.targetY + Math.sin(b.age * 1.65) * 20;
+    } else {
+      b.x = GAME_W / 2 + Math.sin(b.age * (0.82 + b.phase * 0.24)) * 130;
+    }
+
+    const ratio = b.hp / b.maxHp;
+    if (b.totalPhases === 2 && b.phase === 1 && ratio <= 0.5) {
+      b.phase = 2;
+      b.hp = Math.ceil(b.maxHp * 0.5);
+      b.phaseShiftTimer = 0.75;
+      this.clearEnemyBulletsToFries(b.x, b.y, 900, true);
+      this.shakeMag = 9;
+      this.screenFlash = 0.4;
+      this.audio.playSfx('bonk');
+      this.addPopup(b.x, b.y, getDict(this.lang).popups.pow, PALETTE.ink, PALETTE.archYellow, 1.25, 1.45);
+    } else if (b.totalPhases === 3) {
+      if (b.phase === 1 && ratio <= 0.66) {
+        b.phase = 2;
+        b.hp = Math.ceil(b.maxHp * 0.66);
+        b.phaseShiftTimer = 0.95;
+        this.clearEnemyBulletsToFries(b.x, b.y, 900, true);
+        this.shakeMag = 9;
+        this.screenFlash = 0.4;
+        this.audio.playSfx('bonk');
+        this.addPopup(b.x, b.y, getDict(this.lang).popups.pow, PALETTE.ink, PALETTE.archYellow, 1.25, 1.45);
+      } else if (b.phase === 2 && ratio <= 0.33) {
+        b.phase = 3;
+        b.hp = Math.ceil(b.maxHp * 0.33);
+        b.phaseShiftTimer = 0.95;
+        this.clearEnemyBulletsToFries(b.x, b.y, 900, true);
+        this.shakeMag = 11;
+        this.screenFlash = 0.5;
+        this.audio.playSfx('ipo');
+        this.speak('s3_boss_p3', 4.2);
+      }
+    }
+
+    for (const pt of b.parts) {
+      if (!pt.alive) continue;
+      pt.hitFlash = Math.max(0, pt.hitFlash - dt);
+      pt.fireTimer -= dt;
+      if (pt.fireTimer <= 0) {
+        const isEmperor = b.kind === 'emperor-boss';
+        pt.fireTimer = isEmperor ? (b.phase >= 2 ? 1.05 : 1.35) : 1.2;
+        const tx = b.x + pt.offsetX;
+        const ty = b.y + pt.offsetY;
+        const a = Math.atan2(this.player.y - ty, this.player.x - tx);
+        const speed = isEmperor ? 240 : 230;
+        const style = isEmperor ? 'orb-red' : 'orb-orange';
+        for (const d of [-0.24, 0, 0.24]) {
+          this.spawnEnemyBullet(style, tx, ty + 10, Math.cos(a + d) * speed, Math.sin(a + d) * speed, 6);
+        }
+      }
+    }
+
+    if (b.laserState === 'warn') {
+      b.laserTimer -= dt;
+      if (b.laserTimer <= 0) {
+        b.laserState = 'fire';
+        b.laserTimer = b.kind === 'emperor-boss' ? 1.15 : 1.05;
+        this.audio.playSfx('bonk');
+      }
+    } else if (b.laserState === 'fire') {
+      b.laserTimer -= dt;
+      const trackRate = b.kind === 'emperor-boss' ? 0.85 : 0.78;
+      b.laserX += (this.player.x - b.laserX) * Math.min(1, dt * trackRate);
+      if (
+        this.player.iframeTimer <= 0 &&
+        this.player.y > b.y + 20 &&
+        Math.abs(this.player.x - b.laserX) < 22 + PLAYER_HITBOX_R
+      ) {
+        this.hurtPlayer(false);
+      }
+      if (b.laserTimer <= 0) b.laserState = 'idle';
+    }
+
+    b.patternTimer -= dt;
+    if (b.patternTimer <= 0) {
+      b.burstIndex += 1;
+      const aim = Math.atan2(this.player.y - b.y, this.player.x - b.x);
+      if (b.kind === 'hauler-boss') {
+        if (b.phase === 1) {
+          b.patternTimer = 1.02;
+          this.spawnEnemyBullet('arch-boom', b.x - 42, b.y + 10, -72, 205, 11);
+          this.spawnEnemyBullet('arch-boom', b.x + 42, b.y + 10, 72, 205, 11);
+          const span = b.burstIndex % 2 === 0 ? 2 : 1;
+          for (let i = -span; i <= span; i++) {
+            this.spawnEnemyBullet('orb-red', b.x, b.y + 20, Math.cos(aim + i * 0.2) * 245, Math.sin(aim + i * 0.2) * 245, 6);
+          }
+        } else {
+          b.patternTimer = 0.76;
+          const count = 18;
+          const baseA = b.burstIndex * 0.22;
+          for (let i = 0; i < count; i++) {
+            const a = baseA + (i / count) * Math.PI * 2;
+            this.spawnEnemyBullet('orb-orange', b.x, b.y + 12, Math.cos(a) * 205, Math.sin(a) * 205, 6);
+          }
+          if (b.burstIndex % 2 === 0) {
+            for (const d of [-0.22, 0, 0.22]) {
+              this.spawnEnemyBullet('ketchup', b.x, b.y + 24, Math.cos(aim + d) * 275, Math.sin(aim + d) * 275, 6);
+            }
+          }
+        }
+      } else if (b.kind === 'burger-boss') {
+        if (b.phase === 1) {
+          b.patternTimer = 0.95;
+          const count = 16;
+          for (let i = 0; i < count; i++) {
+            const a = (i / count) * Math.PI * 2 + b.age;
+            const spd = i % 2 === 0 ? 195 : 155;
+            this.spawnEnemyBullet('cheese-ring', b.x, b.y + 16, Math.cos(a) * spd, Math.sin(a) * spd, 6);
+          }
+        } else {
+          b.patternTimer = 1.05;
+          if (b.burstIndex % 3 === 0 && b.laserState === 'idle') {
+            b.laserState = 'warn';
+            b.laserTimer = 0.62;
+            b.laserX = this.player.x;
+          } else {
+            for (let i = -3; i <= 3; i++) {
+              this.spawnEnemyBullet('ketchup', b.x + i * 16, b.y + 22, i * 40, 255, 6);
+            }
+            if (b.burstIndex % 2 === 1) {
+              for (let i = 0; i < 10; i++) {
+                const a = b.age * 1.6 + (i / 10) * Math.PI * 2;
+                this.spawnEnemyBullet('orb-orange', b.x, b.y + 12, Math.cos(a) * 185, Math.sin(a) * 185, 6);
+              }
+            }
+          }
+        }
+      } else {
+        if (b.phase === 1) {
+          b.patternTimer = 0.78;
+          this.spawnEnemyBullet('arch-boom', b.x - 56, b.y + 10, -86, 235, 11);
+          this.spawnEnemyBullet('arch-boom', b.x + 56, b.y + 10, 86, 235, 11);
+          const count = 16;
+          for (let i = 0; i < count; i++) {
+            const a = (i / count) * Math.PI * 2 + b.burstIndex * 0.28;
+            this.spawnEnemyBullet('orb-red', b.x, b.y + 10, Math.cos(a) * 220, Math.sin(a) * 220, 6);
+          }
+          if (b.burstIndex % 2 === 0) {
+            for (let i = -2; i <= 2; i++) {
+              this.spawnEnemyBullet('ketchup', b.x, b.y + 22, Math.cos(aim + i * 0.2) * 275, Math.sin(aim + i * 0.2) * 275, 6);
+            }
+          }
+        } else if (b.phase === 2) {
+          b.patternTimer = 0.58;
+          if (b.burstIndex % 5 === 0 && b.laserState === 'idle') {
+            b.laserState = 'warn';
+            b.laserTimer = 0.6;
+            b.laserX = this.player.x;
+          }
+          for (let i = 0; i < 10; i++) {
+            const a = b.age * 2.1 + (i / 10) * Math.PI * 2;
+            this.spawnEnemyBullet('orb-orange', b.x, b.y + 6, Math.cos(a) * 230, Math.sin(a) * 230, 6);
+          }
+          for (let i = 0; i < 6; i++) {
+            const a = -b.age * 1.7 + (i / 6) * Math.PI * 2;
+            this.spawnEnemyBullet('cone-shot', b.x, b.y + 6, Math.cos(a) * 185, Math.sin(a) * 185, 6);
+          }
+          if (b.burstIndex % 3 === 0) {
+            for (const d of [-0.2, 0, 0.2]) {
+              this.spawnEnemyBullet('ketchup', b.x, b.y + 24, Math.cos(aim + d) * 280, Math.sin(aim + d) * 280, 6);
+            }
+          }
+        } else {
+          b.patternTimer = 0.42;
+          const petals = b.laserState === 'fire' ? 8 : 12;
+          for (let i = 0; i < petals; i++) {
+            const a = b.age * 2.7 + (i / petals) * Math.PI * 2;
+            this.spawnEnemyBullet(i % 2 === 0 ? 'cone-shot' : 'orb-orange', b.x, b.y + 4, Math.cos(a) * 245, Math.sin(a) * 245, 6);
+          }
+          if (b.burstIndex % 3 === 0) {
+            for (const vx of [-125, -45, 45, 125]) {
+              this.spawnEnemyBullet('arch-boom', b.x + (vx < 0 ? -56 : 56), b.y + 10, vx, 235, 11);
+            }
+          }
+          if (b.burstIndex % 4 === 0) {
+            for (let i = -3; i <= 3; i++) {
+              this.spawnEnemyBullet('ketchup', b.x, b.y + 20, Math.cos(aim + i * 0.16) * 285, Math.sin(aim + i * 0.16) * 285, 6);
+            }
+          }
+          if (b.burstIndex % 6 === 0 && b.laserState === 'idle') {
+            b.laserState = 'warn';
+            b.laserTimer = 0.6;
+            b.laserX = this.player.x;
+          }
+        }
+      }
+    }
+  }
+
+  private checkLineHitPlayer(ox: number, oy: number, angle: number, halfWidth: number): void {
+    if (this.player.iframeTimer > 0 || this.attractDemo) return;
+    const dx = this.player.x - ox;
+    const dy = this.player.y - oy;
+    const proj = dx * Math.cos(angle) + dy * Math.sin(angle);
+    if (proj < 0) return;
+    const perp = Math.abs(-dx * Math.sin(angle) + dy * Math.cos(angle));
+    if (perp < halfWidth + PLAYER_HITBOX_R) {
+      this.hurtPlayer(false);
+    }
+  }
+
+  private updateFoams(dt: number): void {
+    for (let i = this.foams.length - 1; i >= 0; i--) {
+      const f = this.foams[i];
+      f.life -= dt;
+      if (f.life <= 0) {
+        this.foams.splice(i, 1);
+        continue;
+      }
+      for (let j = 0; j < this.bullets.length; j++) {
+        const b = this.bullets[j];
+        if (b.dead || b.owner !== 'enemy') continue;
+        if (distSq(b.x, b.y, f.x, f.y) < (f.r + b.r) ** 2) {
+          this.spawnBubble(b.x, b.y, 2, PALETTE.icePale);
+          this.addScore(80);
+          b.dead = true;
+        }
+      }
+    }
+    this.compactBullets();
+  }
+
+  private compactBullets(): void {
+    let write = 0;
+    for (let read = 0; read < this.bullets.length; read++) {
+      const b = this.bullets[read];
+      if (!b.dead) {
+        this.bullets[write++] = b;
+      }
+    }
+    this.bullets.length = write;
+  }
+
+  private updateBullets(dt: number): void {
+    const p = this.player;
+    const count = this.bullets.length;
+    for (let i = 0; i < count; i++) {
+      const b = this.bullets[i];
+      if (!b || b.dead) continue;
+      b.age += dt;
+      if (b.age > b.maxAge) {
+        b.dead = true;
+        continue;
+      }
+
+      if (b.homing && b.owner === 'player') {
+        const target = this.findNearestTarget(b.x, b.y);
+        if (target) {
+          const desired = Math.atan2(target.y - b.y, target.x - b.x);
+          const cur = Math.atan2(b.vy, b.vx);
+          let diff = desired - cur;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          const next = cur + clamp(diff, -dt * 7.5, dt * 7.5);
+          const spd = 490;
+          b.vx = Math.cos(next) * spd;
+          b.vy = Math.sin(next) * spd;
+        }
+      }
+
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+
+      if (b.x < -40 || b.x > GAME_W + 40 || b.y < -50 || b.y > GAME_H + 50) {
+        b.dead = true;
+        continue;
+      }
+
+      if (b.owner === 'player') {
+        let consumed = false;
+
+        // Shootable secret scenery props check (Pack C!)
+        for (let k = this.bgProps.length - 1; k >= 0; k--) {
+          const prop = this.bgProps[k];
+          if (!prop.destructible) continue;
+          if (distSq(b.x, b.y, prop.x, prop.y) < (b.r + 24 * prop.scale) ** 2) {
+            prop.hp -= b.damage;
+            prop.hitFlash = 0.09;
+            this.spawnImpactSparks(b.x, b.y, PALETTE.archYellow, 3);
+            if (prop.hp <= 0) {
+              this.shatterSecretProp(k);
+            }
+            consumed = true;
+            break;
+          }
+        }
+
+        // Enemies hit check
+        if (!consumed) {
+          for (let j = this.enemies.length - 1; j >= 0; j--) {
+            const e = this.enemies[j];
+            if (distSq(b.x, b.y, e.x, e.y) < (b.r + e.r) ** 2) {
+              this.spawnImpactSparks(b.x, b.y, PALETTE.cream, 3);
+              this.damageEnemy(j, b);
+              if (b.pierce > 0) {
+                b.pierce -= 1;
+              } else {
+                consumed = true;
+                break;
+              }
+            }
+          }
+        }
+
+        // Boss hit check (turrets first!)
+        if (!consumed && this.boss && !this.boss.entering && this.boss.defeatedTimer <= 0) {
+          consumed = this.checkBulletHitBoss(b);
+        }
+        if (consumed) b.dead = true;
+      } else {
+        const d2 = distSq(b.x, b.y, p.x, p.y);
+        if (!b.grazed && d2 < (PLAYER_GRAZE_R + b.r) ** 2 && d2 > (PLAYER_HITBOX_R + b.r) ** 2) {
+          b.grazed = true;
+          this.onGraze(b.x, b.y);
+        }
+        if (!this.attractDemo && p.iframeTimer <= 0 && d2 < (PLAYER_HITBOX_R + b.r * 0.85) ** 2) {
+          b.dead = true;
+          this.hurtPlayer(false);
+        }
+      }
+    }
+    this.compactBullets();
+  }
+
+  private shatterSecretProp(idx: number): void {
+    const prop = this.bgProps[idx];
+    if (!prop) return;
+    this.bgProps.splice(idx, 1);
+    const dict = getDict(this.lang);
+    this.spawnExplosion(prop.x, prop.y, PALETTE.archYellow, 14, true);
+    this.audio.playSfx('wipe');
+    this.addScore(10000);
+    this.addPopup(prop.x, prop.y - 12, dict.arcade.secretCrown, PALETTE.ink, PALETTE.archYellow, 1.15);
+    this.addScoreFloat(prop.x, prop.y - 34, '+10000', PALETTE.slugYellow, 1.3);
+    this.spawnPickup(prop.secretKind === 'arch' ? 'arch' : 'soda', prop.x, prop.y, 1000);
+    if (prop.secretKind === 'crown') {
+      this.spawnPickup('ice', prop.x + 18, prop.y, 500);
+    }
+  }
+
+  private findNearestTarget(x: number, y: number): { x: number; y: number } | null {
+    let bestD = Infinity;
+    let best: { x: number; y: number } | null = null;
+    for (const e of this.enemies) {
+      const d = distSq(x, y, e.x, e.y);
+      if (d < bestD) {
+        bestD = d;
+        best = e;
+      }
+    }
+    if (this.boss && !this.boss.entering && this.boss.defeatedTimer <= 0) {
+      for (const pt of this.boss.parts) {
+        if (!pt.alive) continue;
+        const px = this.boss.x + pt.offsetX;
+        const py = this.boss.y + pt.offsetY;
+        const d = distSq(x, y, px, py);
+        if (d < bestD) {
+          bestD = d;
+          best = { x: px, y: py };
+        }
+      }
+      const d = distSq(x, y, this.boss.x, this.boss.y);
+      if (d < bestD) best = this.boss;
+    }
+    return best;
+  }
+
+  private damageEnemy(idx: number, b: Bullet): void {
+    const e = this.enemies[idx];
+    if (!e) return;
+    e.hitFlash = 0.08;
+    e.knockbackY = Math.max(-7, e.knockbackY - 2.6);
+    if (b.slowOnHit) e.slowTimer = 1.6;
+
+    if (e.shieldHp > 0) {
+      const mult = b.armorBreak ? 2.6 : 1;
+      e.shieldHp -= b.damage * mult;
+      if (b.armorBreak) {
+        if (!this.attractDemo) this.audio.playSfx('bonk');
+        this.addPopup(e.x, e.y - 24, getDict(this.lang).popups.bonk, PALETTE.ink, PALETTE.mantisEmerald, 1.0);
+      } else if (!this.attractDemo) {
+        this.audio.playSfx('hit');
+      }
+      if (e.shieldHp <= 0) {
+        e.shieldHp = 0;
+        this.shakeMag = Math.max(this.shakeMag, 4.5);
+        this.spawnExplosion(e.x, e.y, PALETTE.cheese, 10, true);
+        this.addPopup(e.x, e.y - 22, getDict(this.lang).popups.shieldBreak, PALETTE.ink, PALETTE.cheese, 1.05, 1.5);
+      }
+      return;
+    }
+
+    e.hp -= b.damage;
+    if (b.armorBreak) {
+      if (!this.attractDemo) this.audio.playSfx('bonk');
+      this.addPopup(e.x, e.y - 18, getDict(this.lang).popups.bonk, PALETTE.ink, PALETTE.mantisEmerald, 0.92);
+    } else if (!this.attractDemo) {
+      this.audio.playSfx('hit');
+    }
+
+    if (e.hp <= 0) {
+      this.killEnemy(idx, false);
+    }
+  }
+
+  private killEnemy(idx: number, fromIpo: boolean): void {
+    const e = this.enemies[idx];
+    if (!e) return;
+    this.enemies.splice(idx, 1);
+    this.enemiesListed += 1;
+    this.registerCombo();
+
+    // Point-blank close-range bonus (+25%)
+    const close = distSq(e.x, e.y, this.player.x, this.player.y) <= POINT_BLANK_R * POINT_BLANK_R;
+    const rawPts = close ? Math.round(e.score * 1.25) : e.score;
+    const awarded = this.addScore(rawPts);
+    this.player.fizz = clamp(this.player.fizz + (e.dropsArch || e.isMidBoss ? 8 : 3), 0, FIZZ_MAX);
+    this.spawnExplosion(e.x, e.y, e.dropsArch || e.isMidBoss ? PALETTE.archYellow : PALETTE.orangeHot, e.isMidBoss ? 20 : 10, true);
+    if (!this.attractDemo) this.audio.playSfx('explode');
+
+    if (e.formationId !== undefined) {
+      this.onFormationMemberRemoved(e.formationId, true, e.x, e.y);
+    }
+
+    const fryCount = e.isMidBoss ? 8 : e.dropsArch ? 4 : 2;
+    for (let i = 0; i < fryCount; i++) {
+      this.spawnPickup('fries', e.x + (Math.random() - 0.5) * 28, e.y + (Math.random() - 0.5) * 18, 100);
+    }
+    if (e.dropsArch) this.spawnPickup('arch', e.x, e.y, 1000);
+    if (e.dropsCrate) this.spawnPickup('crate', e.x, e.y, 600);
+    if (e.dropsPower) this.spawnPickup('power', e.x, e.y, 400);
+    if (e.dropsSoda) this.spawnPickup('soda', e.x, e.y, 500);
+    if (e.dropsIce) this.spawnPickup('ice', e.x, e.y, 500);
+
+    if (!this.attractDemo) {
+      this.addScoreFloat(
+        e.x,
+        e.y - 6,
+        close ? `+${awarded}!` : `+${awarded}`,
+        close ? PALETTE.iceCyan : PALETTE.slugYellow,
+        e.isMidBoss ? 1.35 : close ? 1.1 : 0.96,
+      );
+    }
+
+    const dict = getDict(this.lang);
+    if (fromIpo) {
+      const label = Math.random() < 0.5 ? dict.popups.listed : dict.popups.listedForced;
+      this.addPopup(e.x, e.y, label, PALETTE.cream, PALETTE.dinerRed, 1.0);
+    } else if (close && !this.attractDemo && !e.isMidBoss) {
+      this.addPopup(e.x, e.y - 24, dict.arcade.pointBlank, PALETTE.ink, PALETTE.iceCyan, 0.82);
+    } else if (e.dropsArch) {
+      this.addPopup(e.x, e.y - 16, dict.popups.pow, PALETTE.ink, PALETTE.archYellow, 0.92);
+    }
+  }
+
+  private checkBulletHitBoss(b: Bullet): boolean {
+    const boss = this.boss!;
+    const ipoScale =
+      this.ipoActiveTimer > 0 ? (boss.kind === 'emperor-boss' ? 0.45 : 0.55) : 1;
+
+    for (const pt of boss.parts) {
+      if (!pt.alive) continue;
+      const px = boss.x + pt.offsetX;
+      const py = boss.y + pt.offsetY;
+      if (distSq(b.x, b.y, px, py) < (b.r + pt.r) ** 2) {
+        if (boss.phaseShiftTimer > 0) {
+          this.spawnImpactSparks(b.x, b.y, PALETTE.iceCyan, 2);
+          return true;
+        }
+        pt.hitFlash = 0.08;
+        pt.hp -= b.damage * (b.armorBreak ? 1.5 : 1) * ipoScale;
+        this.spawnImpactSparks(b.x, b.y, PALETTE.archYellow, 3);
+        this.audio.playSfx(b.armorBreak ? 'bonk' : 'hit');
+        if (pt.hp <= 0) {
+          pt.alive = false;
+          this.shakeMag = Math.max(this.shakeMag, 9);
+          this.hitstopTimer = 0.06;
+          this.spawnExplosion(px, py, PALETTE.archYellow, 20, true);
+          for (let i = 0; i < 8; i++) {
+            this.spawnPickup('fries', px + (Math.random() - 0.5) * 32, py + (Math.random() - 0.5) * 24, 150);
+          }
+          this.spawnPickup('soda', px, py, 500);
+          this.addPopup(px, py, getDict(this.lang).popups.turretDown, PALETTE.ink, PALETTE.archYellow, 1.15, 1.55);
+          this.addScoreFloat(px, py - 24, '+4500', PALETTE.slugYellow, 1.2);
+          this.addScore(4500);
+        }
+        return true;
+      }
+    }
+
+    if (distSq(b.x, b.y, boss.x, boss.y) < (b.r + boss.r * 0.85) ** 2) {
+      if (boss.phaseShiftTimer > 0) {
+        this.spawnImpactSparks(b.x, b.y, PALETTE.iceCyan, 2);
+        return true;
+      }
+      const aliveTurrets = boss.parts.filter((pt) => pt.alive).length;
+      const dmgMult =
+        boss.kind === 'burger-boss' && aliveTurrets > 0
+          ? 0.55
+          : boss.kind === 'emperor-boss'
+            ? aliveTurrets === 2
+              ? 0.55
+              : aliveTurrets === 1
+                ? 0.78
+                : 1
+            : 1;
+      boss.hp -= b.damage * dmgMult * ipoScale;
+      boss.hitFlash = 0.07;
+      this.spawnImpactSparks(b.x, b.y, PALETTE.cream, 2);
+      this.audio.playSfx(b.armorBreak ? 'bonk' : 'hit');
+      if (boss.hp <= 0) {
+        this.triggerBossDefeated();
+      }
+      return true;
+    }
+    return false;
+  }
+
+  private triggerBossDefeated(): void {
+    const b = this.boss;
+    if (!b || b.defeatedTimer > 0) return;
+    b.hp = 0;
+    b.defeatedTimer = 2.4;
+    this.bossSlowmoTimer = 0.9;
+    this.screenFlash = 0.72;
+    b.laserState = 'idle';
+    this.hitstopTimer = 0.1;
+    this.shakeMag = 15;
+    this.clearEnemyBulletsToFries(b.x, b.y, 1000, true);
+    const bossPts = b.stageIndex === 2 ? 25000 : 12000;
+    this.addScore(bossPts);
+    this.addScoreFloat(b.x, b.y - 30, `+${bossPts}`, PALETTE.archYellow, 1.45);
+    this.enemiesListed += 1;
+    this.audio.playSfx('ipo');
+    this.addPopup(b.x, b.y, getDict(this.lang).popups.delisted, PALETTE.cream, PALETTE.dinerRed, 1.35, 1.7);
+    this.spawnPickup('arch', b.x, b.y, 2000);
+    this.spawnPickup('ice', b.x - 36, b.y + 12, 500);
+    this.spawnPickup('soda', b.x + 36, b.y + 12, 500);
+  }
+
+  private finishStageClear(): void {
+    this.boss = null;
+    this.audio.playSfx('clear');
+    const stageBonus = 5000;
+    const archBonus = this.stageArches * 1000;
+    const iceBonus = this.player.ice * 1500;
+    const noMissBonus = this.stageNoMiss ? 10000 : 0;
+    const totalBonus = stageBonus + archBonus + iceBonus + noMissBonus;
+    this.stageClearBonus = totalBonus;
+    this.addScore(totalBonus);
+
+    const grade: TallyBreakdown['grade'] = this.stageNoMiss
+      ? 'S'
+      : this.player.ice >= 3
+        ? 'A'
+        : this.player.ice >= 2
+          ? 'B'
+          : 'C';
+    this.tally = {
+      stageBonus,
+      archBonus,
+      iceBonus,
+      noMissBonus,
+      totalBonus,
+      shownRatio: 0,
+      grade,
+      stamped: false,
+    };
+
+    if (this.stageIndex === 0) this.speak('s1_clear', 4.0);
+    else if (this.stageIndex === 1) this.speak('s2_clear', 4.0);
+    this.state = 'stage_clear';
+    this.clearElapsed = 0;
+    this.clearTimer = STAGE_CLEAR_TALLY_TIME;
+    this.emitHud();
+  }
+
+  private advanceAfterStageClear(): void {
+    this.tally = null;
+    if (this.mode === 'campaign' && this.stageIndex >= STAGES.length - 1) {
+      this.state = 'victory';
+      this.audio.playBgm('victory');
+      const rank = this.computeRank();
+      this.speak(rank === 'S' || rank === 'SSS' ? 'victory_s' : 'victory_normal', 8.0);
+      this.emitHud();
+      return;
+    }
+
+    const nextIdx = (this.stageIndex + 1) % STAGES.length;
+    if (nextIdx === 0) this.endlessLoop += 1;
+    this.beginStage(nextIdx);
+  }
+
+  private nextBossPhaseFloor(b: BossState): number {
+    if (b.totalPhases === 2 && b.phase === 1) return Math.ceil(b.maxHp * 0.5);
+    if (b.totalPhases === 3 && b.phase === 1) return Math.ceil(b.maxHp * 0.66);
+    if (b.totalPhases === 3 && b.phase === 2) return Math.ceil(b.maxHp * 0.33);
+    return 0;
+  }
+
+  private executeIpoBlast(): void {
+    const dict = getDict(this.lang);
+    this.showSkillBanner(dict.hud.skillSuperBanner, '', PALETTE.archYellow, IPO_ACTIVE_TIME);
+    this.clearEnemyBulletsToFries(this.player.x, this.player.y, 1000, true);
+    this.compactBullets();
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      e.shieldHp = 0;
+      e.hp -= 260;
+      e.hitFlash = 0.25;
+      if (e.hp <= 0) this.killEnemy(i, true);
+    }
+    if (this.boss && !this.boss.entering && this.boss.defeatedTimer <= 0 && this.boss.phaseShiftTimer <= 0) {
+      const isEmperor = this.boss.kind === 'emperor-boss';
+      if (isEmperor) {
+        for (const pt of this.boss.parts) {
+          if (!pt.alive) continue;
+          pt.hitFlash = 0.28;
+          pt.hp -= 450;
+          if (pt.hp <= 0) {
+            pt.alive = false;
+            this.spawnExplosion(this.boss.x + pt.offsetX, this.boss.y + pt.offsetY, PALETTE.archYellow, 18, true);
+            this.addPopup(this.boss.x + pt.offsetX, this.boss.y + pt.offsetY, dict.popups.turretDown, PALETTE.ink, PALETTE.archYellow, 1.15, 1.55);
+          }
+        }
+      }
+      const burst = isEmperor ? 650 : this.boss.kind === 'burger-boss' ? 550 : 450;
+      const floor = this.nextBossPhaseFloor(this.boss);
+      this.boss.hp = Math.max(floor, this.boss.hp - burst);
+      this.boss.hitFlash = 0.28;
+      this.boss.laserState = 'idle';
+      this.addPopup(this.boss.x, this.boss.y, dict.popups.listed, PALETTE.cream, PALETTE.dinerRed, 1.3, 1.55);
+      if (this.boss.hp <= 0) this.triggerBossDefeated();
+    }
+  }
+
+  private applyIpoDamageTick(dt: number): void {
+    if (this.boss && !this.boss.entering && this.boss.defeatedTimer <= 0 && this.boss.phaseShiftTimer <= 0) {
+      const dps =
+        this.boss.kind === 'emperor-boss' ? 180 : this.boss.kind === 'burger-boss' ? 120 : 100;
+      const floor = this.nextBossPhaseFloor(this.boss);
+      this.boss.hp = Math.max(floor, this.boss.hp - dps * dt);
+      if (this.boss.hp <= 0) this.triggerBossDefeated();
+    }
+  }
+
+  private onGraze(bx: number, by: number): void {
+    this.player.fizz = clamp(this.player.fizz + FIZZ_GRAZE_GAIN, 0, FIZZ_MAX);
+    this.player.wobble = Math.min(1, this.player.wobble + 0.35);
+    this.addScore(150);
+    if (!this.attractDemo) this.audio.playSfx('graze');
+    this.spawnBubble((this.player.x + bx) / 2, (this.player.y + by) / 2, 2, PALETTE.iceCyan);
+    if (this.player.fizz >= FIZZ_MAX && !this.spokeHighGraze) {
+      this.spokeHighGraze = true;
+      this.speak('graze_high', 3.4);
+    }
+  }
+
+  private hurtPlayer(fromHeat: boolean): void {
+    const p = this.player;
+    if (this.attractDemo || (p.iframeTimer > 0 && !fromHeat)) return;
+
+    p.ice -= 1;
+    this.stageNoMiss = false;
+    this.medalStep = 0;
+    p.iframeTimer = PLAYER_IFRAMES;
+    p.wobble = 1;
+    this.combo = Math.floor(this.combo * 0.5);
+    this.multiplier = this.calcMultiplier(this.combo);
+    this.hitstopTimer = 0.08;
+    this.shakeMag = 12;
+    this.screenFlash = 0.45;
+    this.audio.playSfx('hurt');
+    this.spawnExplosion(p.x, p.y, PALETTE.iceCyan, 16, true);
+    this.clearEnemyBulletsToFries(p.x, p.y, PLAYER_HURT_CLEAR_R, false);
+    this.speak('hurt_ice', 3.2);
+
+    if (p.ice <= 0) {
+      p.ice = 0;
+      if (this.continuesLeft > 0) {
+        this.state = 'continue';
+        this.continueTimer = CONTINUE_SECONDS;
+      } else {
+        this.state = 'gameover';
+        this.audio.playBgm('none');
+      }
+    }
+    this.emitHud();
+  }
+
+  private clearEnemyBulletsToFries(cx: number, cy: number, radius: number, convertToFries: boolean): void {
+    const r2 = radius * radius;
+    for (let i = 0; i < this.bullets.length; i++) {
+      const b = this.bullets[i];
+      if (b.dead || b.owner !== 'enemy') continue;
+      if (distSq(b.x, b.y, cx, cy) <= r2) {
+        if (convertToFries) {
+          this.spawnPickup('fries', b.x, b.y, 100, true);
+        } else {
+          this.spawnBubble(b.x, b.y, 2, PALETTE.icePale);
+        }
+        b.dead = true;
+      }
+    }
+  }
+
+  private spawnPickup(kind: PickupKind, x: number, y: number, value: number, magnet = false): void {
+    this.pickups.push({
+      kind,
+      x,
+      y,
+      vx: (Math.random() - 0.5) * 44,
+      vy: -65 - Math.random() * 35,
+      r: kind === 'fries' ? 10 : 16,
+      age: 0,
+      magnetized: magnet,
+      value,
+    });
+  }
+
+  private updatePickups(dt: number, globalMagnet: boolean): void {
+    const p = this.player;
+    for (let i = this.pickups.length - 1; i >= 0; i--) {
+      const pk = this.pickups[i];
+      pk.age += dt;
+      const d2 = distSq(pk.x, pk.y, p.x, p.y);
+      if (globalMagnet || d2 < BASE_MAGNET_R * BASE_MAGNET_R) pk.magnetized = true;
+
+      if (pk.magnetized) {
+        const dx = p.x - pk.x;
+        const dy = p.y - pk.y;
+        const d = Math.max(1, Math.hypot(dx, dy));
+        const spd = 560;
+        pk.vx = (dx / d) * spd;
+        pk.vy = (dy / d) * spd;
+      } else {
+        pk.vx *= 0.96;
+        pk.vy = Math.min(142, pk.vy + 220 * dt);
+      }
+      pk.x += pk.vx * dt;
+      pk.y += pk.vy * dt;
+
+      if (d2 < (pk.r + 24) ** 2) {
+        this.collectPickup(pk);
+        this.pickups.splice(i, 1);
+        continue;
+      }
+      if (pk.y > GAME_H + 40) {
+        if (pk.kind === 'fries') {
+          this.medalStep = 0; // Classic medal chain resets when a fry is dropped!
+        }
+        this.pickups.splice(i, 1);
+      }
+    }
+  }
+
+  private collectPickup(pk: Pickup): void {
+    const p = this.player;
+    const dict = getDict(this.lang);
+
+    if (pk.kind === 'fries') {
+      const medalVal = MEDAL_VALUES[this.medalStep] ?? 5000;
+      const isMax = this.medalStep === MEDAL_VALUES.length - 1;
+      this.score += medalVal;
+      this.checkExtend();
+      if (!this.attractDemo) {
+        this.audio.playMedal(this.medalStep);
+        this.addScoreFloat(
+          pk.x,
+          pk.y - 10,
+          isMax ? `${medalVal} ${dict.arcade.medalMax}` : `${medalVal}`,
+          isMax ? PALETTE.iceCyan : PALETTE.archYellow,
+          isMax ? 1.15 : 0.92,
+        );
+      }
+      this.medalStep = Math.min(MEDAL_VALUES.length - 1, this.medalStep + 1);
+      p.fizz = clamp(p.fizz + 0.9, 0, FIZZ_MAX);
+      return;
+    }
+
+    this.addScore(pk.value);
+
+    if (pk.kind === 'arch') {
+      this.arches += 1;
+      this.stageArches += 1;
+      if (!this.attractDemo) this.audio.playSfx('arch');
+      this.addPopup(p.x, p.y - 24, dict.popups.arch, PALETTE.ink, PALETTE.archYellow, 1.0, 1.45);
+      if (this.arches === 1) this.speak('pickup_arch', 3.6);
+    } else if (pk.kind === 'ice') {
+      p.ice = Math.min(p.maxIce, p.ice + 1);
+      p.heat = 0;
+      if (!this.attractDemo) this.audio.playSfx('powerup');
+      this.addPopup(p.x, p.y - 24, dict.popups.ice, PALETTE.ink, PALETTE.iceCyan, 1.05, 1.45);
+    } else if (pk.kind === 'soda') {
+      p.fizz = clamp(p.fizz + FIZZ_SODA_GAIN, 0, FIZZ_MAX);
+      p.heat = Math.max(0, p.heat - 20);
+      if (!this.attractDemo) this.audio.playSfx('powerup');
+      this.addPopup(p.x, p.y - 24, dict.popups.cool, PALETTE.ink, PALETTE.colaLight, 0.95, 1.25);
+    } else if (pk.kind === 'power') {
+      if (!this.attractDemo) this.audio.playSfx('powerup');
+      if (p.weaponLv < MAX_WEAPON_LV) {
+        p.weaponLv += 1;
+        this.showSkillBanner(`${dict.hud.skillLevelUp} LV.${p.weaponLv}`, '', PALETTE.archYellow, 1.6);
+      } else {
+        this.addScore(2500);
+        p.fizz = clamp(p.fizz + 15, 0, FIZZ_MAX);
+      }
+    } else if (pk.kind === 'crate') {
+      if (!this.attractDemo) this.audio.playSfx('powerup');
+      const nextCrew = CREW_ORDER.find((c) => !p.crew.includes(c));
+      if (nextCrew) {
+        p.crew.push(nextCrew);
+        if (nextCrew === 'jellyfish') this.speak('recruit_jellyfish', 4.4);
+        else if (nextCrew === 'pufferfish') this.speak('recruit_pufferfish', 4.4);
+        else if (nextCrew === 'mantis') this.speak('recruit_mantis', 4.4);
+        this.showSkillBanner(
+          `${dict.crew[nextCrew].name} ${dict.hud.skillRecruitSuffix}`,
+          dict.crew[nextCrew].weapon,
+          PALETTE.gaugeMint,
+          2.0,
+        );
+      } else if (p.weaponLv < MAX_WEAPON_LV) {
+        p.weaponLv += 1;
+        this.showSkillBanner(`${dict.hud.skillLevelUp} LV.${p.weaponLv}`, '', PALETTE.archYellow, 1.6);
+      } else {
+        this.addScore(3500);
+        p.fizz = clamp(p.fizz + 25, 0, FIZZ_MAX);
+      }
+    }
+  }
+
+  private registerCombo(): void {
+    this.combo += 1;
+    this.maxCombo = Math.max(this.maxCombo, this.combo);
+    this.comboTimer = 3.2;
+    this.multiplier = this.calcMultiplier(this.combo);
+  }
+
+  private calcMultiplier(combo: number): number {
+    return Math.min(8.0, Number((1 + Math.floor(combo / 3) * 0.5).toFixed(1)));
+  }
+
+  private addScore(base: number): number {
+    const pts = Math.round(base * this.multiplier);
+    this.score += pts;
+    this.checkExtend();
+    return pts;
+  }
+
+  private checkExtend(): void {
+    if (this.attractDemo) return;
+    while (
+      this.nextExtendIdx < EXTEND_THRESHOLDS.length &&
+      this.score >= EXTEND_THRESHOLDS[this.nextExtendIdx]
+    ) {
+      this.nextExtendIdx += 1;
+      if (this.player.ice < this.player.maxIce) {
+        this.player.ice += 1;
+      } else {
+        this.score += 10000;
+      }
+      this.extendBannerTimer = 2.6;
+      this.screenFlash = 0.35;
+      this.audio.playSfx('extend');
+    }
+  }
+
+  private spawnBubble(x: number, y: number, count: number, color: string): void {
+    for (let i = 0; i < count; i++) {
+      this.particles.push({
+        x: x + (Math.random() - 0.5) * 14,
+        y: y + (Math.random() - 0.5) * 14,
+        vx: (Math.random() - 0.5) * 80,
+        vy: -30 - Math.random() * 80,
+        size: 3 + Math.random() * 4,
+        color,
+        stroke: true,
+        life: 0.4 + Math.random() * 0.25,
+        maxLife: 0.65,
+        kind: 'bubble',
+        rot: 0,
+        vrot: 0,
+      });
+    }
+  }
+
+  private spawnImpactSparks(x: number, y: number, color: string, count: number): void {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 90 + Math.random() * 140;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        size: 3.5 + Math.random() * 2.5,
+        color,
+        stroke: false,
+        life: 0.14 + Math.random() * 0.08,
+        maxLife: 0.22,
+        kind: 'spark',
+        rot: a,
+        vrot: 0,
+      });
+    }
+  }
+
+  private spawnExplosion(x: number, y: number, color: string, count: number, comicFireball = false): void {
+    this.particles.push({
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      size: 16,
+      color,
+      stroke: false,
+      life: 0.34,
+      maxLife: 0.34,
+      kind: 'ring',
+      rot: 0,
+      vrot: 0,
+    });
+    if (comicFireball) {
+      for (let f = 0; f < 4; f++) {
+        const a = (f / 4) * Math.PI * 2 + Math.random() * 0.5;
+        this.particles.push({
+          x: x + Math.cos(a) * 10,
+          y: y + Math.sin(a) * 10,
+          vx: Math.cos(a) * 38,
+          vy: Math.sin(a) * 38,
+          size: 13 + Math.random() * 7,
+          color: PALETTE.orangeHot,
+          stroke: true,
+          life: 0.32 + Math.random() * 0.14,
+          maxLife: 0.46,
+          kind: 'fireball',
+          rot: 0,
+          vrot: 0,
+        });
+      }
+    }
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 65 + Math.random() * 195;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        size: 4 + Math.random() * 6,
+        color: i % 3 === 0 ? PALETTE.cream : color,
+        stroke: true,
+        life: 0.35 + Math.random() * 0.25,
+        maxLife: 0.6,
+        kind: i % 2 === 0 ? 'shard' : 'star',
+        rot: Math.random() * Math.PI,
+        vrot: (Math.random() - 0.5) * 12,
+      });
+    }
+  }
+
+  private addScoreFloat(x: number, y: number, text: string, color: string, scale = 1): void {
+    if (this.scoreFloats.length > 26) this.scoreFloats.shift();
+    this.scoreFloats.push({
+      x: clamp(x, 42, GAME_W - 42),
+      y: clamp(y, 44, GAME_H - 44),
+      vy: -42,
+      text,
+      color,
+      scale,
+      life: 0.72,
+      maxLife: 0.72,
+    });
+  }
+
+  private addPopup(
+    x: number,
+    y: number,
+    text: string,
+    color: string,
+    bgColor: string,
+    scale = 1,
+    duration = 1.25,
+  ): void {
+    if (this.popups.length > 14) this.popups.shift();
+    let py = clamp(y, 52, GAME_H - 52);
+    const px = clamp(x, 66, GAME_W - 66);
+    for (let pass = 0; pass < 3; pass++) {
+      const clash = this.popups.some(
+        (existing) => Math.abs(existing.x - px) < 90 && Math.abs(existing.y - py) < 30,
+      );
+      if (!clash) break;
+      py = Math.max(52, py - 28);
+    }
+    this.popups.push({
+      x: px,
+      y: py,
+      vy: -34,
+      text,
+      color,
+      bgColor,
+      scale,
+      life: duration,
+      maxLife: duration,
+      tilt: (Math.random() - 0.5) * 0.14,
+    });
+  }
+
+  private updateMuzzleFlashes(dt: number): void {
+    for (let i = this.muzzleFlashes.length - 1; i >= 0; i--) {
+      this.muzzleFlashes[i].life -= dt;
+      if (this.muzzleFlashes[i].life <= 0) this.muzzleFlashes.splice(i, 1);
+    }
+  }
+
+  private updateParticles(dt: number): void {
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const pt = this.particles[i];
+      pt.life -= dt;
+      if (pt.life <= 0) {
+        this.particles.splice(i, 1);
+        continue;
+      }
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vx *= 0.96;
+      pt.vy *= 0.96;
+      pt.rot += pt.vrot * dt;
+    }
+  }
+
+  private updateScoreFloats(dt: number): void {
+    for (let i = this.scoreFloats.length - 1; i >= 0; i--) {
+      const sf = this.scoreFloats[i];
+      sf.life -= dt;
+      if (sf.life <= 0) {
+        this.scoreFloats.splice(i, 1);
+        continue;
+      }
+      sf.y += sf.vy * dt;
+      sf.vy *= 0.94;
+    }
+  }
+
+  private updatePopups(dt: number): void {
+    for (let i = this.popups.length - 1; i >= 0; i--) {
+      const pop = this.popups[i];
+      pop.life -= dt;
+      if (pop.life <= 0) {
+        this.popups.splice(i, 1);
+        continue;
+      }
+      pop.y += pop.vy * dt;
+      pop.vy *= 0.9;
+    }
+  }
+
+  private computeRank(): RankGrade {
+    const oneCC = this.continuesUsed === 0;
+    const pts = this.score + this.arches * 1200 + this.player.ice * 3500 + (oneCC ? 18000 : 0);
+    if (oneCC && pts >= 145000) return 'SSS';
+    if (pts >= 105000) return 'S';
+    if (pts >= 75000) return 'A';
+    if (pts >= 48000) return 'B';
+    if (pts >= 28000) return 'C';
+    return 'D';
+  }
+
+  private getCurrentLy(): number {
+    const cfg = STAGES[this.stageIndex];
+    const stageProgress = clamp(this.stageTime / cfg.durationSec, 0, 1);
+    const loopBaseLy = this.endlessLoop * TOTAL_LY;
+    return Number((loopBaseLy + cfg.startLy + (cfg.endLy - cfg.startLy) * stageProgress).toFixed(2));
+  }
+
+  private draw(): void {
+    const dict = getDict(this.lang);
+    const stageCopy = dict.stages[this.stageIndex];
+    const sx = (Math.random() - 0.5) * this.shakeMag * 1.8;
+    const sy = (Math.random() - 0.5) * this.shakeMag * 1.8;
+    const showArcadeHud =
+      this.state === 'playing' ||
+      this.state === 'warning' ||
+      this.state === 'cutin' ||
+      this.state === 'paused' ||
+      this.state === 'stage_clear';
+
+    this.renderer.render(this.ctx, {
+      time: this.time,
+      stageIndex: this.stageIndex,
+      heatwaveIntensity: this.heatwaveActive ? 0.5 + 0.5 * Math.sin(this.time * 5) : 0,
+      shakeX: sx,
+      shakeY: sy,
+      ipoActiveTimer: this.ipoActiveTimer,
+      ipoBeamAlpha: this.ipoActiveTimer > 0 ? Math.min(1, this.ipoActiveTimer / 0.45) : 0,
+      screenFlash: this.screenFlash,
+      showArcadeHud,
+      attractDemo: this.attractDemo,
+      score: this.score,
+      hiScore: this.hiScore,
+      ly: this.getCurrentLy(),
+      arches: this.arches,
+      credits: this.credits,
+      chainCount: this.combo,
+      chainRatio: clamp(this.comboTimer / 3.2, 0, 1),
+      medalStep: this.medalStep,
+      extendBannerTimer: this.extendBannerTimer,
+      extendText: dict.arcade.extendBanner,
+      warningActive: this.state === 'warning',
+      warningTitle: dict.arcade.warningTitle,
+      warningSub: dict.arcade.warningSub,
+      warningBossName: stageCopy.bossName,
+      warningArmorLabel: dict.arcade.armorLabel,
+      warningBossArmor: this.warningBossArmor,
+      demoBannerText: dict.arcade.demoPlay,
+      insertCoinText: dict.arcade.insertCoin,
+      creditLabel: dict.arcade.credit,
+      chainLabel: dict.arcade.chainLabel,
+      bossLabel: dict.hud.boss,
+      fizzLabel: dict.hud.fizz,
+      archLabel: dict.hud.arches,
+      skillBanner: this.skillBanner,
+      player: this.player,
+      enemies: this.enemies,
+      boss: this.boss,
+      bullets: this.bullets,
+      pickups: this.pickups,
+      foams: this.foams,
+      particles: this.particles,
+      muzzleFlashes: this.muzzleFlashes,
+      scoreFloats: this.scoreFloats,
+      popups: this.popups,
+      stars: this.stars,
+      bgProps: this.bgProps,
+    });
+  }
+
+  private emitHud(): void {
+    const cfg = STAGES[this.stageIndex];
+    const dict = getDict(this.lang);
+    const stageCopy = dict.stages[this.stageIndex];
+    const stageProgress = clamp(this.stageTime / cfg.durationSec, 0, 1);
+
+    this.onHud({
+      state: this.state,
+      mode: this.mode,
+      lang: this.lang,
+      controlMode: this.controlMode,
+      crt: this.crt,
+      muted: this.audio.isMuted(),
+      volume: this.audio.getVolume(),
+
+      stageIndex: this.stageIndex,
+      endlessLoop: this.endlessLoop,
+      stageProgress,
+      ly: this.getCurrentLy(),
+
+      score: this.score,
+      hiScore: this.hiScore,
+      combo: this.combo,
+      multiplier: this.multiplier,
+      comboHistory: this.comboHistory.slice(),
+
+      ice: this.player.ice,
+      maxIce: this.player.maxIce,
+      heat: this.player.heat,
+      fizz: this.player.fizz,
+      weaponLv: this.player.weaponLv,
+      arches: this.arches,
+      credits: this.credits,
+      attractDemo: this.attractDemo,
+      continuesLeft: this.continuesLeft,
+      continuesUsed: this.continuesUsed,
+      continueTimer: Math.max(0, Math.ceil(this.continueTimer)),
+      formation: this.player.formation,
+      crew: this.player.crew.slice(),
+      heatwaveActive: this.heatwaveActive,
+
+      medalStep: this.medalStep,
+      chainCount: this.combo,
+      chainRatio: clamp(this.comboTimer / 3.2, 0, 1),
+      warningActive: this.state === 'warning',
+      warningBossArmor: this.warningBossArmor,
+      extendBannerTimer: this.extendBannerTimer,
+      tally: this.tally ? { ...this.tally } : null,
+      stageNoMiss: this.stageNoMiss,
+
+      bossActive: Boolean(this.boss),
+      bossName: stageCopy.bossName,
+      bossTitle: stageCopy.bossTitle,
+      bossHpRatio: this.boss ? clamp(this.boss.hp / this.boss.maxHp, 0, 1) : 0,
+      bossPhase: this.boss ? this.boss.phase : 0,
+      bossTotalPhases: this.boss ? this.boss.totalPhases : 0,
+
+      dialogue: this.dialogue ? { ...this.dialogue } : null,
+      ipoActive: this.ipoActiveTimer > 0,
+      rank: this.computeRank(),
+      oneCC: this.continuesUsed === 0,
+      enemiesListed: this.enemiesListed,
+      maxCombo: this.maxCombo,
+      stageClearBonus: this.stageClearBonus,
+    });
+  }
+}
