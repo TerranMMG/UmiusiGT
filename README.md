@@ -1,6 +1,10 @@
 # UMIUSI GT / 海蛞蝓大冒险 GT
 
-<p>
+<p align="center">
+  <img src="docs/assets/hero-poster.jpg" alt="UMIUSI GT — 海蛞蝓大冒险：比邻星远航" width="420" />
+</p>
+
+<p align="center">
   <strong>English</strong> &nbsp;·&nbsp; <a href="#中文">简体中文</a>
   &nbsp;&nbsp;|&nbsp;&nbsp;
   <a href="https://terranmmg.github.io/UmiusiGT/">Play Online</a> &nbsp;·&nbsp;
