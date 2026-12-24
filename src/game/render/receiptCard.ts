@@ -421,6 +421,18 @@ export function renderReceiptCanvas(data: ReceiptData): HTMLCanvasElement {
 }
 
 /**
+ * Renders the thermal receipt to a PNG data URL for in-app preview before download.
+ */
+export function createReceiptPreviewUrl(data: ReceiptData): { dataUrl: string; filename: string } {
+  const model = buildReceiptLines(data);
+  const canvas = renderReceiptCanvas(data);
+  return {
+    dataUrl: canvas.toDataURL('image/png'),
+    filename: model.filename,
+  };
+}
+
+/**
  * Generates and downloads the receipt PNG in browsers. Returns the downloaded filename.
  */
 export function downloadReceiptPng(data: ReceiptData): string {

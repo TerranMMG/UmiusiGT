@@ -236,8 +236,11 @@ export const ZH_DICT: I18nDict = {
     touchForm: '阵型',
     touchDash: '冲刺',
     touchSuper: '大招!',
-    receiptBtn: '打印战绩小票 PNG',
+    receiptBtn: '查看战绩小票',
     receiptSaved: '战绩小票已生成下载！',
+    receiptModalTitle: '比邻星特快 · 战绩小票',
+    receiptDownloadBtn: '下载小票 PNG',
+    receiptBackBtn: '返回结算',
   },
   v12: {
     modeBossRush: '首领连战',

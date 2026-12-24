@@ -236,8 +236,11 @@ export const EN_DICT: I18nDict = {
     touchForm: 'FORM',
     touchDash: 'DASH',
     touchSuper: 'SUPER!',
-    receiptBtn: 'PRINT RECEIPT PNG',
+    receiptBtn: 'VIEW RECEIPT',
     receiptSaved: 'Receipt PNG downloaded!',
+    receiptModalTitle: 'ORDER RECEIPT PREVIEW',
+    receiptDownloadBtn: 'DOWNLOAD PNG',
+    receiptBackBtn: 'BACK',
   },
   v12: {
     modeBossRush: 'BOSS RUSH',

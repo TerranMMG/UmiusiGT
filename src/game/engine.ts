@@ -1053,10 +1053,7 @@ export class UmiusiEngine {
   private startBossRushEncounter(stepIdx: number): void {
     const enc = BOSS_RUSH_ENCOUNTERS[stepIdx];
     if (!enc) {
-      this.state = 'victory';
-      this.audio.playBgm('victory');
-      this.speak('victory_s', 6.0);
-      this.emitHud();
+      this.enterEndState(true);
       return;
     }
     this.bossRushStep = stepIdx;
@@ -1219,6 +1216,11 @@ export class UmiusiEngine {
     this.audio.playSfx('ui');
     this.attractDemo = false;
     this.attractIdleTimer = 0;
+    this.replayPlaying = false;
+    this.replayTicks = [];
+    this.replayCursor = 0;
+    this.replayHeader = null;
+    this.mode = 'campaign';
     this.clearArenaEntities();
     this.state = 'title';
     this.stageIndex = 0;

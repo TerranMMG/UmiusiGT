@@ -1,7 +1,11 @@
 import { MEDAL_VALUES, PLAYER_MAX_ICE } from '../game/constants.ts';
 import { UmiusiEngine } from '../game/engine.ts';
 import { ArtRegistry, type ArtId } from '../game/render/artRegistry.ts';
-import { downloadReceiptPng } from '../game/render/receiptCard.ts';
+import {
+  createReceiptPreviewUrl,
+  downloadReceiptPng,
+  type ReceiptData,
+} from '../game/render/receiptCard.ts';
 import {
   ARCADE_KEY_BINDINGS,
   DEFAULT_KEY_BINDINGS,
@@ -109,6 +113,8 @@ export class ArcadeApp {
   private practiceOpen = false;
   private galleryOpen = false;
   private modesOpen = false;
+  private receiptOpen = false;
+  private pendingReceiptData: ReceiptData | null = null;
   private galleryTab: 'stamps' | 'postcards' | 'bio' | 'replays' = 'stamps';
   private previewArtId: ArtId | null = null;
   private lastGallerySig = '';
@@ -218,7 +224,8 @@ export class ArcadeApp {
       this.jukeboxOpen ||
       this.practiceOpen ||
       this.galleryOpen ||
-      this.modesOpen
+      this.modesOpen ||
+      this.receiptOpen
     );
   }
 
@@ -238,6 +245,7 @@ export class ArcadeApp {
     this.practiceOpen = false;
     this.galleryOpen = false;
     this.modesOpen = false;
+    this.receiptOpen = false;
     this.bindingAction = null;
     this.engine.setCapturingKey(false);
     this.syncModalState();
@@ -280,13 +288,13 @@ export class ArcadeApp {
     this.root.innerHTML = `
       <div class="app-shell">
         <header class="marquee-box">
-          <div class="marquee-sign">
+          <button class="marquee-sign" id="btn-marquee-home" type="button">
             <div class="brand-emblem">${singleArchIconSvg(34)}</div>
             <div class="brand-text">
               <span class="brand-main" id="ui-brand-title">UMIUSI GT</span>
               <span class="brand-sub" id="ui-brand-sub"></span>
             </div>
-          </div>
+          </button>
           <div class="nav-controls">
             <button class="rocker-btn" id="btn-lang" type="button">EN</button>
             <button class="rocker-btn" id="btn-ctrl" type="button">KB</button>
@@ -461,45 +469,66 @@ export class ArcadeApp {
 
               <!-- Victory / Game Over Ending Overlay with A–Z Wheel Name Entry -->
               <div class="overlay-layer hidden" id="ov-end">
-                <div class="modal-card">
-                  <span class="stamp-badge hidden" id="ui-onecc-badge">1CC</span>
-                  <h2 class="modal-title" id="ui-end-title"></h2>
-                  <img class="postcard-img hidden" id="img-ending" alt="Victory Celebration" />
-                  <p class="modal-blurb" id="ui-end-sub"></p>
-                  <div class="stats-pair">
-                    <div>
-                      <div style="font-size: 10px; font-weight: 800;" id="lbl-end-score">SCORE</div>
-                      <div style="font-size: 17px; font-weight: 900;" id="val-end-score">0</div>
+                <div class="modal-card end-card">
+                  <div class="end-scroll-body">
+                    <div class="end-header">
+                      <span class="stamp-badge hidden" id="ui-onecc-badge">1CC</span>
+                      <h2 class="modal-title" id="ui-end-title"></h2>
                     </div>
-                    <div>
-                      <div style="font-size: 10px; font-weight: 800;" id="lbl-end-arches">ARCHES</div>
-                      <div style="font-size: 17px; font-weight: 900;" id="val-end-arches">0</div>
+                    <img class="postcard-img end-ending-img hidden" id="img-ending" alt="Victory Celebration" />
+                    <p class="modal-blurb" id="ui-end-sub"></p>
+                    <div class="end-summary-strip">
+                      <div class="rank-stamp sm grade-a" id="val-end-rank-letter" aria-label="Final Rank">A</div>
+                      <div class="end-summary-right">
+                        <div class="end-rank-meta">
+                          <span class="end-rank-kicker" id="lbl-end-rank">RANK</span>
+                          <span class="end-rank-epithet" id="val-end-rank-title"></span>
+                        </div>
+                        <div class="end-mini-stats">
+                          <div class="end-stat-box">
+                            <span class="end-stat-lbl" id="lbl-end-score">SCORE</span>
+                            <span class="end-stat-val" id="val-end-score">0</span>
+                          </div>
+                          <div class="end-stat-box">
+                            <span class="end-stat-lbl" id="lbl-end-arches">ARCHES</span>
+                            <span class="end-stat-val" id="val-end-arches">0</span>
+                          </div>
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                  <div class="end-rank-display">
-                    <div class="rank-stamp sm grade-a" id="val-end-rank-letter" aria-label="Final Rank">A</div>
-                    <div class="end-rank-meta">
-                      <span class="end-rank-kicker" id="lbl-end-rank">RANK</span>
-                      <span class="end-rank-epithet" id="val-end-rank-title"></span>
+                    <div class="wheel-entry hidden" id="ui-wheel-box">
+                      <div class="wheel-title" id="ui-wheel-title">NAME ENTRY</div>
+                      <div class="wheel-slots" id="ui-wheel-slots"></div>
+                      <div class="wheel-hint" id="ui-wheel-hint"></div>
+                      <button class="arcade-btn mint sm" id="btn-save-score" type="button">OK</button>
                     </div>
+                    <div class="end-notice saved hidden" id="ui-saved-msg"></div>
+                    <div class="end-notice muted hidden" id="ui-practice-end-hint"></div>
+                    <div class="end-tools-row">
+                      <button class="arcade-btn secondary sm" id="btn-receipt" type="button">VIEW RECEIPT</button>
+                      <button class="arcade-btn dark sm" id="btn-copy-replay" type="button">COPY REPLAY</button>
+                      <button class="arcade-btn dark sm" id="btn-set-demo" type="button">SET AS DEMO</button>
+                    </div>
+                    <div class="end-notice info hidden" id="ui-receipt-msg"></div>
                   </div>
-                  <div class="wheel-entry hidden" id="ui-wheel-box">
-                    <div class="wheel-title" id="ui-wheel-title">NAME ENTRY</div>
-                    <div class="wheel-slots" id="ui-wheel-slots"></div>
-                    <div class="wheel-hint" id="ui-wheel-hint"></div>
-                    <button class="rocker-btn active" id="btn-save-score" type="button">OK</button>
+                  <div class="modal-footer-row end-footer">
+                    <button class="arcade-btn primary compact" id="btn-end-retry" type="button"></button>
+                    <button class="arcade-btn ghost compact" id="btn-end-title" type="button"></button>
                   </div>
-                  <div class="hidden" id="ui-saved-msg" style="font-size: 12px; font-weight: 900; color: #1f8a65;"></div>
-                  <div class="hidden" id="ui-practice-end-hint" style="font-size: 11px; font-weight: 800; color: #6b5f51;"></div>
-                  <div class="btn-row">
-                    <button class="arcade-btn secondary compact" id="btn-receipt" type="button">PRINT RECEIPT</button>
-                    <button class="rocker-btn" id="btn-copy-replay" type="button">COPY REPLAY</button>
-                    <button class="rocker-btn" id="btn-set-demo" type="button">SET AS DEMO</button>
+                </div>
+              </div>
+
+              <!-- Thermal Receipt Preview & Download Modal -->
+              <div class="overlay-layer hidden" id="ov-receipt">
+                <div class="modal-card receipt-card">
+                  <h2 class="modal-title" id="ui-rcpt-title">ORDER RECEIPT</h2>
+                  <div class="receipt-stage">
+                    <img class="receipt-preview-img" id="img-receipt-preview" alt="UMIUSI GT Order Receipt" />
                   </div>
-                  <div class="hidden" id="ui-receipt-msg" style="font-size: 11px; font-weight: 800; color: #1f56ba;"></div>
-                  <div class="btn-row">
-                    <button class="arcade-btn primary" id="btn-end-retry" type="button"></button>
-                    <button class="arcade-btn ghost" id="btn-end-title" type="button"></button>
+                  <div class="receipt-toast hidden" id="ui-rcpt-toast"></div>
+                  <div class="modal-footer-row receipt-actions">
+                    <button class="arcade-btn primary compact" id="btn-rcpt-download" type="button"></button>
+                    <button class="arcade-btn ghost compact" id="btn-rcpt-close" type="button"></button>
                   </div>
                 </div>
               </div>
@@ -526,9 +555,9 @@ export class ArcadeApp {
                   <div class="opt-section-label" id="ui-opt-key-heading">KEYBINDS</div>
                   <div class="keybind-hint hidden" id="ui-keybind-prompt"></div>
                   <div class="keybind-grid" id="ui-keybind-grid"></div>
-                  <div class="btn-row">
-                    <button class="rocker-btn" id="btn-preset-wasd" type="button">WASD</button>
-                    <button class="rocker-btn" id="btn-preset-arcade" type="button">ARCADE</button>
+                  <div class="modal-footer-row equal">
+                    <button class="arcade-btn dark sm" id="btn-preset-wasd" type="button">WASD</button>
+                    <button class="arcade-btn dark sm" id="btn-preset-arcade" type="button">ARCADE</button>
                   </div>
                   <button class="arcade-btn primary" id="btn-opt-close" type="button"></button>
                 </div>
@@ -612,7 +641,7 @@ export class ArcadeApp {
                     <button class="arcade-btn mint compact" id="btn-start-caravan" type="button"></button>
                     <button class="arcade-btn ghost compact" id="btn-open-practice" type="button"></button>
                   </div>
-                  <div class="btn-row modes-footer">
+                  <div class="modal-footer-row modes-footer">
                     <button class="arcade-btn primary compact" id="btn-modes-campaign" type="button"></button>
                     <button class="arcade-btn ghost compact" id="btn-modes-close" type="button"></button>
                   </div>
@@ -627,17 +656,17 @@ export class ArcadeApp {
                   <div class="btn-row" id="grp-prc-stage"></div>
                   <div class="opt-section-label" id="lbl-prc-entry">ENTRY</div>
                   <div class="btn-row">
-                    <button class="rocker-btn active" id="btn-prc-full" type="button"></button>
-                    <button class="rocker-btn" id="btn-prc-boss" type="button"></button>
+                    <button class="arcade-seg-btn active" id="btn-prc-full" type="button"></button>
+                    <button class="arcade-seg-btn" id="btn-prc-boss" type="button"></button>
                   </div>
                   <div class="opt-section-label" id="lbl-prc-shot">SHOT LV</div>
                   <div class="btn-row" id="grp-prc-shot"></div>
                   <div class="opt-section-label" id="lbl-prc-crew">CREW</div>
                   <div class="btn-row" id="grp-prc-crew"></div>
                   <div style="font-size: 10.5px; font-weight: 800; color: #6b5f51;" id="ui-prc-note"></div>
-                  <div class="btn-row">
-                    <button class="arcade-btn primary" id="btn-prc-launch" type="button"></button>
-                    <button class="arcade-btn ghost" id="btn-prc-close" type="button"></button>
+                  <div class="modal-footer-row">
+                    <button class="arcade-btn primary compact" id="btn-prc-launch" type="button"></button>
+                    <button class="arcade-btn ghost compact" id="btn-prc-close" type="button"></button>
                   </div>
                 </div>
               </div>
@@ -647,10 +676,10 @@ export class ArcadeApp {
                 <div class="modal-card gallery-card">
                   <h2 class="modal-title" id="ui-gal-title">GALLERY</h2>
                   <div class="board-tabs">
-                    <button class="rocker-btn active" id="gtab-stamps" type="button"></button>
-                    <button class="rocker-btn" id="gtab-postcards" type="button"></button>
-                    <button class="rocker-btn" id="gtab-bio" type="button"></button>
-                    <button class="rocker-btn" id="gtab-replays" type="button"></button>
+                    <button class="arcade-tab-btn active" id="gtab-stamps" type="button"></button>
+                    <button class="arcade-tab-btn" id="gtab-postcards" type="button"></button>
+                    <button class="arcade-tab-btn" id="gtab-bio" type="button"></button>
+                    <button class="arcade-tab-btn" id="gtab-replays" type="button"></button>
                   </div>
                   <div class="gal-body" id="ui-gal-body"></div>
                   <button class="arcade-btn ghost" id="btn-gal-close" type="button"></button>
@@ -662,11 +691,11 @@ export class ArcadeApp {
                 <div class="modal-card board-card">
                   <h2 class="modal-title" id="ui-board-title"></h2>
                   <div class="board-tabs five">
-                    <button class="rocker-btn active" id="tab-campaign" type="button"></button>
-                    <button class="rocker-btn" id="tab-endless" type="button"></button>
-                    <button class="rocker-btn" id="tab-boss_rush" type="button"></button>
-                    <button class="rocker-btn" id="tab-caravan" type="button"></button>
-                    <button class="rocker-btn" id="tab-daily" type="button"></button>
+                    <button class="arcade-tab-btn active" id="tab-campaign" type="button"></button>
+                    <button class="arcade-tab-btn" id="tab-endless" type="button"></button>
+                    <button class="arcade-tab-btn" id="tab-boss_rush" type="button"></button>
+                    <button class="arcade-tab-btn" id="tab-caravan" type="button"></button>
+                    <button class="arcade-tab-btn" id="tab-daily" type="button"></button>
                   </div>
                   <table class="board-table">
                     <thead>
@@ -945,39 +974,18 @@ export class ArcadeApp {
       this.engine.triggerIpo();
     });
 
-    this.q('#btn-receipt').addEventListener('click', () => {
-      if (!this.latestHud) return;
-      const initials = this.wheelIndices.map((i) => WHEEL_CHARS[i]).join('');
-      const clearTimeMs =
-        this.latestHud.mode === 'boss_rush' && this.latestHud.state === 'victory'
-          ? this.latestHud.runElapsedMs
-          : undefined;
-      downloadReceiptPng({
-        lang: this.latestHud.lang,
-        mode: this.latestHud.mode,
-        initials,
-        score: this.latestHud.score,
-        arches: this.latestHud.arches,
-        rank: this.latestHud.rank,
-        oneCC: this.latestHud.oneCC,
-        maxCombo: this.latestHud.maxCombo,
-        enemiesListed: this.latestHud.enemiesListed,
-        ly: this.latestHud.ly,
-        stageReached: this.latestHud.stageReached,
-        continuesUsed: this.latestHud.continuesUsed,
-        comboHistory: this.latestHud.comboHistory,
-        date: new Date().toISOString().slice(0, 10),
-        difficulty: this.latestHud.dip.difficulty,
-        chassis: this.latestHud.chassis,
-        clearTimeMs,
-      });
+    this.q('#btn-receipt').addEventListener('click', () => this.openReceiptModal());
+    this.q('#btn-rcpt-download').addEventListener('click', () => {
+      if (!this.pendingReceiptData || !this.latestHud) return;
+      downloadReceiptPng(this.pendingReceiptData);
       this.engine.audio.playSfx('stamp');
-      const msg = this.q('#ui-receipt-msg');
-      msg.textContent = getDict(this.latestHud.lang).options.receiptSaved;
-      msg.classList.remove('hidden');
+      const toast = this.q('#ui-rcpt-toast');
+      toast.textContent = getDict(this.latestHud.lang).options.receiptSaved;
+      toast.classList.remove('hidden');
       window.clearTimeout(this.receiptToastTimer);
-      this.receiptToastTimer = window.setTimeout(() => msg.classList.add('hidden'), 2800);
+      this.receiptToastTimer = window.setTimeout(() => toast.classList.add('hidden'), 2800);
     });
+    this.q('#btn-rcpt-close').addEventListener('click', () => this.closeReceiptModal());
     this.q('#btn-copy-replay').addEventListener('click', () => {
       if (!this.latestHud?.lastReplayCode) return;
       const code = this.latestHud.lastReplayCode;
@@ -1017,10 +1025,28 @@ export class ArcadeApp {
     this.q('#btn-ipo').addEventListener('click', () => this.engine.triggerIpo());
     this.q('#ui-formation-pill').addEventListener('click', () => this.engine.toggleFormation());
 
-    // Coin-slot hardware deck buttons
+    // Illuminated marquee home button & coin-slot hardware deck buttons
+    this.q('#btn-marquee-home').addEventListener('click', () => {
+      const h = this.latestHud;
+      if (!h) return;
+      if (
+        h.attractDemo ||
+        h.replayPlaying ||
+        h.state === 'victory' ||
+        h.state === 'gameover' ||
+        h.state === 'paused'
+      ) {
+        this.closeAllModals();
+        this.engine.returnToTitle();
+      } else if (h.state === 'title' && this.isAnyModalOpen()) {
+        this.closeAllModals();
+        this.engine.audio.playSfx('ui');
+        this.renderHud(h);
+      }
+    });
     this.q('#btn-coin').addEventListener('click', () => this.engine.insertCoin());
     this.q('#btn-dip-screw').addEventListener('click', () => this.openServiceModal());
-    this.q('#btn-deck-start').addEventListener('click', () => this.launchMode('campaign'));
+    this.q('#btn-deck-start').addEventListener('click', () => this.handleDeckStart());
 
     this.q('#btn-start-campaign').addEventListener('click', () => this.launchMode('campaign'));
     this.q('#btn-open-modes').addEventListener('click', () => this.openModesModal());
@@ -1137,16 +1163,25 @@ export class ArcadeApp {
       this.scoreSavedForRun = false;
       this.engine.startGame(this.latestHud.mode, this.latestHud.practiceConfig);
     });
-    this.q('#btn-pause-title').addEventListener('click', () => this.engine.returnToTitle());
+    this.q('#btn-pause-title').addEventListener('click', () => {
+      this.closeAllModals();
+      this.engine.returnToTitle();
+    });
     this.q('#btn-continue-yes').addEventListener('click', () => this.engine.useContinue());
     this.q('#btn-continue-no').addEventListener('click', () => this.engine.giveUpContinue());
 
     this.q('#btn-end-retry').addEventListener('click', () => {
       if (!this.latestHud) return;
       this.scoreSavedForRun = false;
+      this.q('#ui-receipt-msg').classList.add('hidden');
+      this.closeAllModals();
       this.engine.startGame(this.latestHud.mode, this.latestHud.practiceConfig);
     });
-    this.q('#btn-end-title').addEventListener('click', () => this.engine.returnToTitle());
+    this.q('#btn-end-title').addEventListener('click', () => {
+      this.q('#ui-receipt-msg').classList.add('hidden');
+      this.closeAllModals();
+      this.engine.returnToTitle();
+    });
     this.q('#btn-save-score').addEventListener('click', () => this.commitWheelScore());
 
     // Keyboard navigation for F2 SERVICE/DIP menu, Options key capture & classic A–Z Wheel
@@ -1176,7 +1211,8 @@ export class ArcadeApp {
       if (e.code === 'Escape' && this.isAnyModalOpen()) {
         e.preventDefault();
         e.stopImmediatePropagation();
-        if (this.jukeboxOpen) this.closeJukeboxModal();
+        if (this.receiptOpen) this.closeReceiptModal();
+        else if (this.jukeboxOpen) this.closeJukeboxModal();
         else if (this.serviceOpen) this.closeServiceModal();
         else if (this.optionsOpen) this.closeOptionsModal();
         else {
@@ -1456,7 +1492,15 @@ export class ArcadeApp {
 
     // End (Victory / Game Over) + A–Z Wheel Name Entry
     const isEnd = h.state === 'victory' || h.state === 'gameover';
-    this.q('#ov-end').classList.toggle('hidden', !isEnd || this.leaderboardOpen);
+    this.q('#ov-end').classList.toggle(
+      'hidden',
+      !isEnd ||
+        this.leaderboardOpen ||
+        this.receiptOpen ||
+        this.optionsOpen ||
+        this.serviceOpen ||
+        this.jukeboxOpen,
+    );
     if (isEnd) {
       const win = h.state === 'victory';
       this.q('#ui-end-title').textContent = win ? dict.overlays.victoryTitle : dict.overlays.gameOverTitle;
@@ -1497,6 +1541,13 @@ export class ArcadeApp {
       this.q('#btn-set-demo').textContent = dict.v15.setDemoBtn;
       this.q('#btn-end-retry').textContent = dict.overlays.restartBtn;
       this.q('#btn-end-title').textContent = dict.overlays.titleBtn;
+    }
+
+    this.q('#ov-receipt').classList.toggle('hidden', !this.receiptOpen);
+    if (this.receiptOpen) {
+      this.q('#ui-rcpt-title').textContent = dict.options.receiptModalTitle;
+      this.q('#btn-rcpt-download').textContent = dict.options.receiptDownloadBtn;
+      this.q('#btn-rcpt-close').textContent = dict.options.receiptBackBtn;
     }
 
     this.q('#ov-gallery').classList.toggle('hidden', !this.galleryOpen);
@@ -1625,6 +1676,94 @@ export class ArcadeApp {
     });
   }
 
+  private handleDeckStart(): void {
+    const h = this.latestHud;
+    if (!h) return;
+    if (h.attractDemo || h.replayPlaying) {
+      this.closeAllModals();
+      this.engine.returnToTitle();
+      return;
+    }
+    if (h.state === 'victory' || h.state === 'gameover') {
+      this.closeAllModals();
+      this.engine.returnToTitle();
+      return;
+    }
+    if (h.state === 'continue') {
+      this.engine.useContinue();
+      return;
+    }
+    if (h.state === 'stage_intro') {
+      this.engine.skipPostcard();
+      return;
+    }
+    if (h.state === 'playing' || h.state === 'warning' || h.state === 'paused') {
+      this.engine.togglePause();
+      return;
+    }
+    if (this.modesOpen) {
+      this.launchMode('campaign');
+    } else if (this.isAnyModalOpen()) {
+      this.closeAllModals();
+      this.engine.audio.playSfx('ui');
+      this.renderHud(h);
+    } else {
+      this.openModesModal();
+    }
+  }
+
+  private buildCurrentReceiptData(): ReceiptData | null {
+    const h = this.latestHud;
+    if (!h) return null;
+    const initials = this.wheelIndices.map((i) => WHEEL_CHARS[i]).join('');
+    const clearTimeMs =
+      h.mode === 'boss_rush' && h.state === 'victory' ? h.runElapsedMs : undefined;
+    return {
+      lang: h.lang,
+      mode: h.mode,
+      initials,
+      score: h.score,
+      arches: h.arches,
+      rank: h.rank,
+      oneCC: h.oneCC,
+      maxCombo: h.maxCombo,
+      enemiesListed: h.enemiesListed,
+      ly: h.ly,
+      stageReached: h.stageReached,
+      continuesUsed: h.continuesUsed,
+      comboHistory: h.comboHistory,
+      date: new Date().toISOString().slice(0, 10),
+      difficulty: h.dip.difficulty,
+      chassis: h.chassis,
+      clearTimeMs,
+    };
+  }
+
+  private openReceiptModal(): void {
+    const data = this.buildCurrentReceiptData();
+    if (!data) return;
+    this.pendingReceiptData = data;
+    const { dataUrl } = createReceiptPreviewUrl(data);
+    const img = this.q<HTMLImageElement>('#img-receipt-preview');
+    img.src = dataUrl;
+    img.style.animation = 'none';
+    void img.offsetWidth;
+    img.style.animation = '';
+    this.q('#ui-rcpt-toast').classList.add('hidden');
+    this.q('#ui-receipt-msg').classList.add('hidden');
+    this.receiptOpen = true;
+    this.syncModalState();
+    this.engine.audio.playSfx('stamp');
+    if (this.latestHud) this.renderHud(this.latestHud);
+  }
+
+  private closeReceiptModal(): void {
+    this.receiptOpen = false;
+    this.syncModalState();
+    this.engine.audio.playSfx('ui');
+    if (this.latestHud) this.renderHud(this.latestHud);
+  }
+
   private openJukeboxModal(): void {
     if (!this.jukeboxOpen) {
       this.jukeboxSavedTrack = this.engine.audio.getCurrentTrack();
@@ -1634,6 +1773,7 @@ export class ArcadeApp {
     this.leaderboardOpen = false;
     this.practiceOpen = false;
     this.modesOpen = false;
+    this.receiptOpen = false;
     this.jukeboxOpen = true;
     this.syncModalState();
     this.engine.audio.unlock();
@@ -1783,7 +1923,7 @@ export class ArcadeApp {
     const stGrp = this.q('#grp-prc-stage');
     stGrp.innerHTML = ([0, 1, 2] as const)
       .map(
-        (i) => `<button class="rocker-btn${this.practiceDraft.stageIndex === i ? ' active' : ''}" data-pstage="${i}" type="button">ST-0${i + 1}</button>`,
+        (i) => `<button class="arcade-seg-btn${this.practiceDraft.stageIndex === i ? ' active' : ''}" data-pstage="${i}" type="button">ST-0${i + 1}</button>`,
       )
       .join('');
     stGrp.querySelectorAll<HTMLButtonElement>('[data-pstage]').forEach((btn) => {
@@ -1797,7 +1937,7 @@ export class ArcadeApp {
     const shotGrp = this.q('#grp-prc-shot');
     shotGrp.innerHTML = ([1, 2, 3, 4, 5] as const)
       .map(
-        (lv) => `<button class="rocker-btn${this.practiceDraft.weaponLv === lv ? ' active' : ''}" data-plv="${lv}" type="button">LV.${lv}</button>`,
+        (lv) => `<button class="arcade-seg-btn${this.practiceDraft.weaponLv === lv ? ' active' : ''}" data-plv="${lv}" type="button">LV.${lv}</button>`,
       )
       .join('');
     shotGrp.querySelectorAll<HTMLButtonElement>('[data-plv]').forEach((btn) => {
@@ -1811,7 +1951,7 @@ export class ArcadeApp {
     const crewGrp = this.q('#grp-prc-crew');
     crewGrp.innerHTML = ALL_CREW.map((cid) => {
       const on = this.practiceDraft.crew.includes(cid);
-      return `<button class="rocker-btn${on ? ' active' : ''}" data-pcrew="${cid}" type="button">${dict.crew[cid].name}</button>`;
+      return `<button class="arcade-seg-btn${on ? ' active' : ''}" data-pcrew="${cid}" type="button">${dict.crew[cid].name}</button>`;
     }).join('');
     crewGrp.querySelectorAll<HTMLButtonElement>('[data-pcrew]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1945,7 +2085,7 @@ export class ArcadeApp {
             <img src="${this.art.getUrl(this.previewArtId)}" alt="${this.previewArtId}" />
             <div class="art-preview-bar">
               <span>${this.previewArtId}</span>
-              <button class="rocker-btn" id="btn-art-back" type="button">←</button>
+              <button class="arcade-btn dark sm" id="btn-art-back" type="button">←</button>
             </div>
           </div>
         `;

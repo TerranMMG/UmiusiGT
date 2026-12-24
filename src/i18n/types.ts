@@ -227,6 +227,9 @@ export interface I18nDict {
     touchSuper: string;
     receiptBtn: string;
     receiptSaved: string;
+    receiptModalTitle: string;
+    receiptDownloadBtn: string;
+    receiptBackBtn: string;
   };
   v12: {
     modeBossRush: string;
