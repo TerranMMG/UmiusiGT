@@ -101,6 +101,10 @@ Asset declarations, independence disclaimers, and tooling credits are listed in 
 
 ## 中文
 
+<p align="center">
+  <img src="docs/assets/origin-meme.jpg" alt="起源梗图：邪恶的陆蛞蝓把所有金拱门都搬去了比邻星" width="460" />
+</p>
+
 **《海蛞蝓大冒险 GT：比邻星远航》（UMIUSI GT）** 是一款 1982–1999 复古未来主义平面漫画风纵版街机弹幕射击游戏，基于 Vite、TypeScript、HTML5 Canvas 2D 与纯 Web Audio 实时合成打造。
 
 邪恶的陆蛞蝓把地球上的**单金拱门招牌**全都拖去了 4.24 光年外的比邻星！伟大海蛞蝓带领 **最优质的鸽子**、**海月水母**、**小河豚** 与 **皮皮虾炮手**，坐着一大块冰镇可乐冰启程远航，擦弹积攒碳酸气压，满气瞬间敲响铜钟发动全屏大招——**「好，让他们上市！」**
