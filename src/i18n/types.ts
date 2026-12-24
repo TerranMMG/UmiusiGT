@@ -279,6 +279,7 @@ export interface I18nDict {
     overfizzBarLabel: string;
     fizzVented: string;
     modeDaily: string;
+    modeDailyFull: string;
     dailyTab: string;
     todayBadge: string;
     galleryBtn: string;

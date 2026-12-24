@@ -231,6 +231,54 @@ test('v1.5 storage migration, daily leaderboard, and receipt card chassis/daily 
     date: '2026-12-24',
     chassis: 'lemon',
   });
-  assert.ok(model.rows.some((r) => r.value.includes('DAILY GT')));
+  assert.ok(model.rows.some((r) => r.value === '每日特快'));
   assert.ok(model.rows.some((r) => r.label === '可乐冰底盘' && r.value === '海盐柠檬'));
+
+  const zhManiac = buildReceiptLines({
+    lang: 'zh',
+    mode: 'endless',
+    initials: 'UMI',
+    score: 88000,
+    arches: 12,
+    rank: 'A',
+    oneCC: false,
+    victory: false,
+    maxCombo: 1,
+    enemiesListed: 30,
+    ly: 2.5,
+    stageReached: 2,
+    continuesUsed: 1,
+    difficulty: 'maniac',
+    chassis: 'zero',
+    date: '2026-12-24',
+  });
+  assert.equal(zhManiac.statusClear, false);
+  assert.ok(zhManiac.statusBanner.includes('中途结账'));
+  assert.ok(zhManiac.rows.some((r) => r.label === '难度档位' && r.value === '狂热'));
+  assert.ok(zhManiac.rows.some((r) => r.label === '抵达航段' && r.value === '第 2 航段'));
+
+  const enCopy = buildReceiptLines({
+    lang: 'en',
+    mode: 'endless',
+    initials: 'ACE',
+    score: 51200,
+    arches: 9,
+    rank: 'B',
+    oneCC: false,
+    victory: true,
+    rankTitle: 'Starway Ace',
+    maxCombo: 1,
+    enemiesListed: 22,
+    ly: 4.24,
+    stageReached: 3,
+    continuesUsed: 1,
+    chassis: 'zero',
+    date: '2026-12-24',
+  });
+  assert.equal(enCopy.statusClear, true);
+  assert.equal(enCopy.rankEpithet, 'Starway Ace');
+  assert.ok(enCopy.rows.some((r) => r.label === 'MODE' && r.value === 'ENDLESS GRAND TOUR'));
+  assert.ok(enCopy.rows.some((r) => r.label === 'COLA ICE' && r.value === 'ZERO COLA'));
+  assert.ok(enCopy.rows.some((r) => r.label === 'FOES SERVED' && r.value === '22'));
+  assert.ok(enCopy.rows.some((r) => r.label === 'MAX COMBO' && r.value === '1 HIT'));
 });

@@ -8,12 +8,14 @@ export interface ReceiptData {
   arches: number;
   rank: RankGrade;
   oneCC: boolean;
+  victory?: boolean;
+  rankTitle?: string;
   maxCombo: number;
   enemiesListed: number;
   ly: number;
   stageReached: number;
   continuesUsed: number;
-  comboHistory: readonly number[];
+  comboHistory?: readonly number[];
   date: string;
   difficulty?: string;
   clearTimeMs?: number;
@@ -30,9 +32,15 @@ export interface ReceiptTextModel {
   storeTitle: string;
   storeSubtitle: string;
   orderMeta: string;
+  statusBanner: string;
+  statusClear: boolean;
+  statusKnown: boolean;
   rows: ReceiptRow[];
   totalLabel: string;
   totalValue: string;
+  rankLabel: string;
+  rankEpithet: string;
+  oneCCSeal: string;
   footerLine1: string;
   footerLine2: string;
   filename: string;
@@ -61,17 +69,31 @@ function modeLabel(mode: string, lang: Lang): string {
     case 'campaign':
       return isZh ? '比邻星远航战役' : 'GRAND TOUR CAMPAIGN';
     case 'endless':
-      return isZh ? '无限大冒险 GT' : 'ENDLESS GT';
+      return isZh ? '无限大冒险' : 'ENDLESS GRAND TOUR';
     case 'boss_rush':
-      return isZh ? 'BOSS RUSH 连战' : 'BOSS RUSH';
+      return isZh ? '首领六连战' : 'BOSS RUSH';
     case 'caravan':
-      return isZh ? '2 分钟 CARAVAN' : '2-MIN CARAVAN';
+      return isZh ? '2 分钟疾速赛' : '2-MIN CARAVAN';
     case 'daily':
-      return isZh ? '每日特快 DAILY GT' : 'DAILY GRAND TOUR';
+      return isZh ? '每日特快' : 'DAILY GRAND TOUR';
     case 'practice':
-      return isZh ? '专项练习模式' : 'PRACTICE MODE';
+      return isZh ? '专项练习' : 'PRACTICE RUN';
     default:
       return mode.toUpperCase();
+  }
+}
+
+function difficultyLabel(diff: string, lang: Lang): string {
+  if (lang === 'en') return diff.toUpperCase();
+  switch (diff) {
+    case 'novice':
+      return '休闲';
+    case 'arcade':
+      return '街机';
+    case 'maniac':
+      return '狂热';
+    default:
+      return diff.toUpperCase();
   }
 }
 
@@ -82,25 +104,38 @@ export function buildReceiptLines(data: ReceiptData): ReceiptTextModel {
   const isZh = data.lang === 'zh';
   const id = sanitizeReceiptInitials(data.initials);
   const score = Math.max(0, Math.floor(data.score));
+  const stageNum = Math.max(1, data.stageReached);
 
   const rows: ReceiptRow[] = [
     { label: isZh ? '机台模式' : 'MODE', value: modeLabel(data.mode, data.lang) },
     { label: isZh ? '驾驶编号' : 'PILOT ID', value: id },
-    { label: isZh ? '抵达航段' : 'SECTOR', value: `STAGE 0${Math.max(1, data.stageReached)}` },
+    {
+      label: isZh ? '抵达航段' : 'SECTOR',
+      value: isZh ? `第 ${stageNum} 航段` : `STAGE 0${stageNum}`,
+    },
     { label: isZh ? '光年里程' : 'DISTANCE', value: `${data.ly.toFixed(2)} LY` },
     {
       label: isZh ? '夺回金拱门' : 'GOLDEN ARCHES',
-      value: `${data.arches} ${isZh ? '座' : 'PCS'}`,
+      value: isZh ? `${data.arches} 座` : `×${data.arches}`,
       highlight: true,
     },
-    { label: isZh ? '最高连击' : 'MAX COMBO', value: `${data.maxCombo} HIT` },
     {
-      label: isZh ? '上市清算' : 'LISTED / SERVED',
+      label: isZh ? '最高连击' : 'MAX COMBO',
+      value: isZh
+        ? `${data.maxCombo} 连击`
+        : `${data.maxCombo} ${data.maxCombo === 1 ? 'HIT' : 'HITS'}`,
+    },
+    {
+      label: isZh ? '上市清算' : 'FOES SERVED',
       value: `${data.enemiesListed}`,
     },
     {
       label: isZh ? '续币次数' : 'CONTINUES',
-      value: data.oneCC ? (isZh ? '0 (一币通关!)' : '0 (1CC!)') : String(data.continuesUsed),
+      value: data.oneCC
+        ? isZh
+          ? '0 (一币通关!)'
+          : '0 (1CC CLEAR!)'
+        : String(data.continuesUsed),
       highlight: data.oneCC,
     },
   ];
@@ -108,7 +143,7 @@ export function buildReceiptLines(data: ReceiptData): ReceiptTextModel {
   if (data.difficulty) {
     rows.push({
       label: isZh ? '难度档位' : 'DIFFICULTY',
-      value: data.difficulty.toUpperCase(),
+      value: difficultyLabel(data.difficulty, data.lang),
     });
   }
 
@@ -117,7 +152,7 @@ export function buildReceiptLines(data: ReceiptData): ReceiptTextModel {
       data.chassis === 'zero'
         ? isZh
           ? '零度苏打'
-          : 'ZERO-SODA'
+          : 'ZERO COLA'
         : data.chassis === 'lemon'
           ? isZh
             ? '海盐柠檬'
@@ -126,7 +161,7 @@ export function buildReceiptLines(data: ReceiptData): ReceiptTextModel {
             ? '经典焦糖'
             : 'CLASSIC COLA';
     rows.push({
-      label: isZh ? '可乐冰底盘' : 'ICE CHASSIS',
+      label: isZh ? '可乐冰底盘' : 'COLA ICE',
       value: chLabel,
     });
   }
@@ -139,28 +174,72 @@ export function buildReceiptLines(data: ReceiptData): ReceiptTextModel {
     });
   }
 
+  const statusKnown = typeof data.victory === 'boolean';
+  const statusClear = data.victory === true || (data.victory === undefined && data.oneCC);
+  const statusBanner =
+    data.victory === true
+      ? isZh
+        ? '★ 航程达成 · 凯旋结账 ★'
+        : '★ PROXIMA CLEAR · MISSION COMPLETE ★'
+      : data.victory === false
+        ? isZh
+          ? '— 远航中断 · 中途结账 —'
+          : '— GRAND TOUR ENDED · SETTLEMENT —'
+        : isZh
+          ? '· 远航战绩明细 ·'
+          : '· GRAND TOUR ORDER SUMMARY ·';
+
   return {
     storeTitle: 'UMIUSI GT',
-    storeSubtitle: isZh ? '比邻星特快 · 上市结账小票' : 'PROXIMA EXPRESS · ORDER RECEIPT',
+    storeSubtitle: isZh ? '比邻星特快 · 结账小票' : 'PROXIMA EXPRESS · ORDER RECEIPT',
     orderMeta: `${data.date}  ·  ${isZh ? '单号' : 'ORD'} #${String(score % 9999).padStart(4, '0')}`,
+    statusBanner,
+    statusClear,
+    statusKnown,
     rows,
     totalLabel: isZh ? '最终总分' : 'TOTAL SCORE',
     totalValue: score.toLocaleString('en-US'),
-    footerLine1: isZh ? '感谢乘坐冰镇可乐冰！' : 'THANK YOU FOR RIDING COLA ICE!',
+    rankLabel: isZh ? '综合评级' : 'FINAL RANK',
+    rankEpithet: data.rankTitle ?? (isZh ? `评级 ${data.rank}` : `GRADE ${data.rank}`),
+    oneCCSeal: isZh ? '★ 一币通关 ★' : '★ 1CC CLEAR ★',
+    footerLine1: isZh ? '感谢搭乘冰镇可乐冰，欢迎再来！' : 'THANKS FOR RIDING COLA ICE—SEE YA!',
     footerLine2: 'terranmmg.github.io/UmiusiGT',
     filename: `umiusi-gt-receipt-${id}-${score}.png`,
   };
 }
 
-function drawDashedRule(ctx: CanvasRenderingContext2D, x1: number, x2: number, y: number): void {
+function drawDashedRule(
+  ctx: CanvasRenderingContext2D,
+  x1: number,
+  x2: number,
+  y: number,
+  color = '#6E6254',
+): void {
   ctx.save();
-  ctx.strokeStyle = '#6E6254';
+  ctx.strokeStyle = color;
   ctx.lineWidth = 2;
   ctx.setLineDash([7, 6]);
   ctx.beginPath();
   ctx.moveTo(x1, y);
   ctx.lineTo(x2, y);
   ctx.stroke();
+  ctx.restore();
+}
+
+function drawDotLeader(
+  ctx: CanvasRenderingContext2D,
+  xStart: number,
+  xEnd: number,
+  y: number,
+): void {
+  if (xEnd - xStart < 14) return;
+  ctx.save();
+  ctx.fillStyle = 'rgba(110, 98, 84, 0.36)';
+  for (let x = xStart; x <= xEnd; x += 7) {
+    ctx.beginPath();
+    ctx.arc(x, y + 3, 1.15, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.restore();
 }
 
@@ -202,6 +281,52 @@ function drawSingleArchEmblem(ctx: CanvasRenderingContext2D, cx: number, cy: num
   ctx.beginPath();
   ctx.roundRect(12, 35.5, 24, 4, 1);
   ctx.fill();
+  ctx.restore();
+}
+
+function drawHollowRankStamp(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  rank: RankGrade,
+): void {
+  const color =
+    rank === 'SSS' || rank === 'S' || rank === 'A'
+      ? '#CF1E2C'
+      : rank === 'B'
+        ? '#1F56BA'
+        : '#48415E';
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(-0.17);
+
+  ctx.fillStyle = 'rgba(247, 241, 225, 0.72)';
+  ctx.beginPath();
+  ctx.arc(0, 0, 36, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(0, 0, 36, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.lineWidth = 2;
+  ctx.setLineDash([5, 4]);
+  ctx.beginPath();
+  ctx.arc(0, 0, 29, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = color;
+  ctx.font =
+    rank === 'SSS'
+      ? '900 22px "Arial Black", system-ui, sans-serif'
+      : '900 32px "Arial Black", system-ui, sans-serif';
+  ctx.fillText(rank, 0, 2);
   ctx.restore();
 }
 
@@ -271,133 +396,151 @@ export function renderReceiptCanvas(data: ReceiptData): HTMLCanvasElement {
 
   const left = 44;
   const width = w - 88;
-  const top = 36;
-  const height = h - 72;
+  const top = 32;
+  const height = h - 64;
   drawSerratedReceiptPaper(ctx, left, top, width, height);
 
   const cx = w / 2;
-  drawSingleArchEmblem(ctx, cx, top + 66, 66);
+  drawSingleArchEmblem(ctx, cx, top + 50, 56);
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#130D24';
-  ctx.font = '900 36px "Arial Black", "PingFang SC", system-ui, sans-serif';
-  ctx.fillText(model.storeTitle, cx, top + 122);
+  ctx.font = '900 32px "Arial Black", "PingFang SC", system-ui, sans-serif';
+  ctx.fillText(model.storeTitle, cx, top + 98);
 
-  ctx.font = '800 13.5px ui-monospace, "SF Mono", "PingFang SC", monospace';
+  ctx.font = '800 13px ui-monospace, "SF Mono", "PingFang SC", monospace';
   ctx.fillStyle = '#5C4F42';
-  ctx.fillText(model.storeSubtitle, cx, top + 150);
+  ctx.fillText(model.storeSubtitle, cx, top + 123);
 
-  ctx.font = '700 12px ui-monospace, "SF Mono", monospace';
+  ctx.font = '700 11.5px ui-monospace, "SF Mono", monospace';
   ctx.fillStyle = '#75685A';
-  ctx.fillText(model.orderMeta, cx, top + 172);
+  ctx.fillText(model.orderMeta, cx, top + 143);
 
-  drawDashedRule(ctx, left + 26, left + width - 26, top + 194);
+  // Outcome status banner pill
+  const bannerX = left + 28;
+  const bannerW = width - 56;
+  const bannerY = top + 158;
+  const bannerH = 28;
+  ctx.save();
+  ctx.fillStyle = model.statusClear
+    ? '#CF1E2C'
+    : model.statusKnown
+      ? '#241E38'
+      : '#E8DCC2';
+  ctx.strokeStyle = '#130D24';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(bannerX, bannerY, bannerW, bannerH, 6);
+  ctx.fill();
+  ctx.stroke();
 
-  // Itemized receipt lines
-  let ry = top + 222;
-  const lineStep = model.rows.length > 8 ? 29 : 32;
+  ctx.fillStyle = model.statusClear
+    ? '#FFE066'
+    : model.statusKnown
+      ? '#F4ECD8'
+      : '#130D24';
+  ctx.font = '900 12px ui-monospace, "SF Mono", "PingFang SC", monospace';
+  ctx.fillText(model.statusBanner, cx, bannerY + bannerH / 2 + 0.5);
+  ctx.restore();
+
+  drawDashedRule(ctx, left + 26, left + width - 26, top + 200);
+
+  // Itemized receipt lines with subtle thermal dot leaders
+  const labelFont = '800 13.5px ui-monospace, "SF Mono", "PingFang SC", monospace';
+  const valueFont = '900 14px ui-monospace, "SF Mono", "PingFang SC", monospace';
+  let ry = top + 224;
+  const lineStep = model.rows.length >= 10 ? 26 : 29;
+  const rowLeft = left + 28;
+  const rowRight = left + width - 28;
+
   for (const row of model.rows) {
+    ctx.font = labelFont;
+    const labelW = ctx.measureText(row.label).width;
+    ctx.font = valueFont;
+    const valueW = ctx.measureText(row.value).width;
+
+    drawDotLeader(ctx, rowLeft + labelW + 10, rowRight - valueW - 10, ry);
+
     ctx.textAlign = 'left';
-    ctx.font = '800 14px ui-monospace, "SF Mono", "PingFang SC", monospace';
+    ctx.font = labelFont;
     ctx.fillStyle = '#4B4036';
-    ctx.fillText(row.label, left + 28, ry);
+    ctx.fillText(row.label, rowLeft, ry);
 
     ctx.textAlign = 'right';
-    ctx.font = '900 14.5px ui-monospace, "SF Mono", "PingFang SC", monospace';
+    ctx.font = valueFont;
     ctx.fillStyle = row.highlight ? '#C9242C' : '#130D24';
-    ctx.fillText(row.value, left + width - 28, ry);
+    ctx.fillText(row.value, rowRight, ry);
     ry += lineStep;
   }
 
-  drawDashedRule(ctx, left + 26, left + width - 26, ry + 4);
+  const totalRuleY = ry - 8;
+  drawDashedRule(ctx, left + 26, left + width - 26, totalRuleY);
 
   // Total Score block
-  const totalY = ry + 36;
+  const totalY = totalRuleY + 32;
   ctx.textAlign = 'left';
   ctx.font = '900 16px ui-monospace, "SF Mono", "PingFang SC", monospace';
   ctx.fillStyle = '#130D24';
-  ctx.fillText(model.totalLabel, left + 28, totalY);
+  ctx.fillText(model.totalLabel, rowLeft, totalY);
 
   ctx.textAlign = 'right';
   ctx.font = '900 30px ui-monospace, "SF Mono", monospace';
   ctx.fillStyle = '#E8353E';
-  ctx.fillText(model.totalValue, left + width - 28, totalY);
+  ctx.fillText(model.totalValue, rowRight, totalY);
 
-  // Mini Combo Wave sub-screen
-  const waveX = left + 28;
-  const waveY = totalY + 34;
-  const waveW = width - 56;
-  const waveH = 68;
-  ctx.fillStyle = '#0B171D';
-  ctx.strokeStyle = '#130D24';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.roundRect(waveX, waveY, waveW, waveH, 6);
-  ctx.fill();
-  ctx.stroke();
-
-  const hist = data.comboHistory.length >= 2 ? data.comboHistory : [1, 1];
-  const maxYVal = hist.some((v) => v > 8) ? 16 : 8;
-  ctx.beginPath();
-  hist.forEach((v, i) => {
-    const px = waveX + 8 + (i / (hist.length - 1)) * (waveW - 16);
-    const py = waveY + waveH - 10 - (Math.min(maxYVal, Math.max(1, v)) - 1) / (maxYVal - 1) * (waveH - 20);
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  });
-  ctx.strokeStyle = maxYVal > 8 ? '#FFC928' : '#32E6B7';
-  ctx.lineWidth = 2.8;
-  ctx.stroke();
-
-  ctx.textAlign = 'left';
-  ctx.font = '800 10px ui-monospace, "SF Mono", monospace';
-  ctx.fillStyle = '#32E6B7';
-  ctx.fillText('COMBO WAVE', waveX + 10, waveY + 13);
-
-  // Angled Rank Rubber Stamp + optional 1CC seal
+  // Vintage double horizontal rule below Total Score
   ctx.save();
-  ctx.translate(left + width - 92, waveY + waveH + 62);
-  ctx.rotate(-0.14);
-  const stampColor = data.rank === 'SSS' || data.rank === 'S' ? '#E8353E' : '#1F56BA';
-  ctx.fillStyle = 'rgba(247, 241, 225, 0.85)';
-  ctx.strokeStyle = stampColor;
-  ctx.lineWidth = 5;
+  ctx.strokeStyle = '#130D24';
+  ctx.lineWidth = 2.5;
   ctx.beginPath();
-  ctx.roundRect(-56, -34, 112, 68, 10);
-  ctx.fill();
+  ctx.moveTo(left + 26, totalY + 24);
+  ctx.lineTo(left + width - 26, totalY + 24);
   ctx.stroke();
-
-  ctx.textAlign = 'center';
-  ctx.fillStyle = stampColor;
-  ctx.font = '900 10px ui-monospace, "SF Mono", monospace';
-  ctx.fillText('RANK', 0, -18);
-  ctx.font = '900 34px "Arial Black", system-ui, sans-serif';
-  ctx.fillText(data.rank, 0, 11);
   ctx.restore();
+  drawDashedRule(ctx, left + 26, left + width - 26, totalY + 29, '#6E6254');
 
+  // Dedicated bottom Barcode + Footer zone
+  const bcY = top + height - 94;
+  const bcX = left + 56;
+  const bcW = width - 112;
+
+  // Dedicated zero-overlap Stamp & Seal zone between double-rule and barcode
+  const stampY = Math.round((totalY + 29 + (bcY - 12)) / 2);
   if (data.oneCC) {
     ctx.save();
-    ctx.translate(left + 104, waveY + waveH + 62);
-    ctx.rotate(-0.08);
+    ctx.translate(cx - 72, stampY);
+    ctx.rotate(-0.07);
     ctx.fillStyle = '#FFC928';
     ctx.strokeStyle = '#130D24';
-    ctx.lineWidth = 3.5;
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.roundRect(-62, -22, 124, 44, 8);
+    ctx.roundRect(-72, -21, 144, 42, 8);
     ctx.fill();
     ctx.stroke();
     ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     ctx.fillStyle = '#130D24';
-    ctx.font = '900 15px ui-monospace, "SF Mono", monospace';
-    ctx.fillText('★ 1CC SEAL ★', 0, 1);
+    ctx.font = '900 14px ui-monospace, "SF Mono", "PingFang SC", monospace';
+    ctx.fillText(model.oneCCSeal, 0, 1);
     ctx.restore();
+
+    drawHollowRankStamp(ctx, cx + 96, stampY, data.rank);
+  } else {
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#6E6254';
+    ctx.font = '800 11px ui-monospace, "SF Mono", "PingFang SC", monospace';
+    ctx.fillText(model.rankLabel, left + 32, stampY - 13);
+
+    ctx.fillStyle = '#130D24';
+    ctx.font = '900 18px "Arial Black", "PingFang SC", system-ui, sans-serif';
+    ctx.fillText(model.rankEpithet, left + 32, stampY + 12);
+
+    drawHollowRankStamp(ctx, left + width - 78, stampY, data.rank);
   }
 
   // Deterministic retro barcode bars
-  const bcY = top + height - 102;
-  const bcX = left + 56;
-  const bcW = width - 112;
   let seed = Math.abs(data.score * 31 + data.arches * 97 + 1994) || 1994;
   ctx.fillStyle = '#130D24';
   let cursor = bcX;
@@ -405,17 +548,17 @@ export function renderReceiptCanvas(data: ReceiptData): HTMLCanvasElement {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     const barW = 2 + (seed % 4);
     const gap = 2 + ((seed >> 4) % 4);
-    ctx.fillRect(cursor, bcY, barW, 38);
+    ctx.fillRect(cursor, bcY, barW, 32);
     cursor += barW + gap;
   }
 
   ctx.textAlign = 'center';
-  ctx.font = '800 12px ui-monospace, "SF Mono", "PingFang SC", monospace';
+  ctx.font = '800 11.5px ui-monospace, "SF Mono", "PingFang SC", monospace';
   ctx.fillStyle = '#130D24';
-  ctx.fillText(model.footerLine1, cx, bcY + 56);
-  ctx.font = '700 11px ui-monospace, "SF Mono", monospace';
+  ctx.fillText(model.footerLine1, cx, bcY + 48);
+  ctx.font = '700 10.5px ui-monospace, "SF Mono", monospace';
   ctx.fillStyle = '#6E6254';
-  ctx.fillText(model.footerLine2, cx, bcY + 74);
+  ctx.fillText(model.footerLine2, cx, bcY + 66);
 
   return canvas;
 }

@@ -1726,6 +1726,8 @@ export class ArcadeApp {
       arches: h.arches,
       rank: h.rank,
       oneCC: h.state === 'victory' && h.oneCC,
+      victory: h.state === 'victory',
+      rankTitle: getDict(h.lang).ranks[h.rank],
       maxCombo: h.maxCombo,
       enemiesListed: h.enemiesListed,
       ly: h.ly,
@@ -1870,7 +1872,7 @@ export class ArcadeApp {
     this.q('#lbl-modes-chassis').textContent = dict.title.chassisHeading;
     this.q('#lbl-modes-daily').textContent = dict.title.dailyHeading;
     this.q('#lbl-modes-special').textContent = dict.title.specialModesHeading;
-    this.q('#ui-daily-btn-title').textContent = `${dict.v15.modeDaily} · ${dailyCfg.dateKey.slice(5)}`;
+    this.q('#ui-daily-btn-title').textContent = `${dict.v15.modeDailyFull} · ${dailyCfg.dateKey.slice(5)}`;
     this.q('#ui-daily-btn-go').textContent = dict.title.playGo;
     this.q('#ui-daily-mods').innerHTML = dailyCfg.modifiers
       .map((m) => `<span class="daily-mod-pill">★ ${dict.v15.dailyModifiers[m]}</span>`)

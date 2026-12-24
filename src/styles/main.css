@@ -1761,6 +1761,7 @@ input {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 6px;
   width: 100%;
   font-size: 13px;
   font-weight: 900;
@@ -1774,6 +1775,8 @@ input {
   padding: 1px 8px;
   font-size: 10.5px;
   font-weight: 900;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .daily-mods-row {
@@ -1801,7 +1804,7 @@ input {
 .modes-grid {
   width: 100%;
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
 }
 
@@ -2914,8 +2917,40 @@ input {
     min-height: 25px;
   }
 
+  .chassis-perk.hangar {
+    font-size: 9.5px;
+    padding: 4px 6px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .daily-banner-top {
+    font-size: 10.5px;
+    gap: 4px;
+  }
+
+  .daily-banner-title {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .daily-play-pill {
+    font-size: 9px;
+    padding: 1px 6px;
+  }
+
   .daily-mods-row {
     grid-template-columns: 1fr;
+  }
+
+  .modes-grid .arcade-btn.compact {
+    font-size: 9px;
+    padding: 7px 3px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .modal-card {
