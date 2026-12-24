@@ -25,6 +25,12 @@ export const EN_DICT: I18nDict = {
     startEndless: 'ENDLESS GT',
     leaderboard: 'HIGH SCORES',
     controlsHint: 'WASD/Arrows Move · Shift Focus · Space Dash · X Super',
+    modesBtn: 'MODES & ICE',
+    modesTitle: 'SORTIE HANGAR',
+    chassisHeading: 'COLA ICE CHASSIS',
+    dailyHeading: 'TODAY’S SEEDED CHALLENGE',
+    specialModesHeading: 'ARCADE MODES',
+    playGo: 'PLAY ▶',
   },
   hud: {
     score: 'SCORE',

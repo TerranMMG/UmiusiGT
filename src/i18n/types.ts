@@ -89,6 +89,12 @@ export interface I18nDict {
     startEndless: string;
     leaderboard: string;
     controlsHint: string;
+    modesBtn: string;
+    modesTitle: string;
+    chassisHeading: string;
+    dailyHeading: string;
+    specialModesHeading: string;
+    playGo: string;
   };
   hud: {
     score: string;

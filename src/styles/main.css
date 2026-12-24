@@ -852,9 +852,9 @@ input {
   position: relative;
   z-index: 1;
   width: 100%;
-  padding: 18px 14px 8px;
+  padding: 14px 14px 6px;
   text-align: center;
-  background: linear-gradient(to bottom, rgba(18, 14, 36, 0.9), rgba(18, 14, 36, 0.05));
+  background: linear-gradient(to bottom, rgba(18, 14, 36, 0.88), rgba(18, 14, 36, 0.04));
 }
 
 .title-logo {
@@ -896,12 +896,12 @@ input {
   position: relative;
   z-index: 1;
   width: 100%;
-  padding: 10px 20px 14px;
-  background: linear-gradient(to top, rgba(18, 14, 36, 0.94) 55%, rgba(18, 14, 36, 0));
+  padding: 20px 18px 14px;
+  background: linear-gradient(to top, rgba(18, 14, 36, 0.93) 64%, rgba(18, 14, 36, 0));
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
 }
 
 .blink-push {
@@ -937,6 +937,16 @@ input {
   font-size: 14px;
   font-weight: 900;
   box-shadow: 3px 3px 0 var(--ink);
+  transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.1s ease;
+}
+
+.arcade-btn:hover {
+  filter: brightness(1.05);
+}
+
+.arcade-btn:active {
+  transform: translate(1.5px, 1.5px);
+  box-shadow: 1.5px 1.5px 0 var(--ink);
 }
 
 .arcade-btn.primary {
@@ -979,20 +989,79 @@ input {
   box-shadow: 2px 2px 0 var(--ink);
 }
 
-.title-mode-grid {
-  width: 100%;
-  max-width: 300px;
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 6px;
+.title-hero-btn,
+.title-modes-btn {
+  max-width: 304px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+}
+
+.title-hero-btn {
+  padding: 10px 13px;
+  font-size: 14px;
+}
+
+.title-modes-btn {
+  padding: 8px 13px;
+  font-size: 12.5px;
+}
+
+.title-btn-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chassis-chip {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 900;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 2px solid var(--ink);
+  background: #130d24;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.chassis-chip::before {
+  content: '● ';
+}
+
+.chassis-chip.classic {
+  color: #f5a642;
+}
+
+.chassis-chip.zero {
+  color: #32e6b7;
+}
+
+.chassis-chip.lemon {
+  color: #ffe359;
+}
+
+.daily-mini-chip {
+  background: #ff66a6;
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 900;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .title-util-row {
   width: 100%;
-  max-width: 300px;
+  max-width: 304px;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 5px;
+  gap: 6px;
 }
 
 .util-btn {
@@ -1001,14 +1070,21 @@ input {
   color: var(--ink);
   border: 2px solid var(--ink);
   border-radius: 7px;
-  padding: 5px 4px;
+  padding: 6px 4px;
   font-size: 10.5px;
   font-weight: 900;
+  white-space: nowrap;
   box-shadow: 2px 2px 0 var(--ink);
+  transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.1s ease;
 }
 
 .util-btn:hover {
   background: #fff8e8;
+}
+
+.util-btn:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--ink);
 }
 
 /* v1.2 Retro CRT Phosphor TEST / SERVICE & Jukebox Modals */
@@ -1262,25 +1338,44 @@ input {
   gap: 6px;
 }
 
-/* ---------- v1.5 Chassis Selector, Daily GT, Gallery & Cabinet Themes ---------- */
+/* ---------- v1.5 Chassis Selector, Hangar Modal, Daily GT, Gallery & Cabinet Themes ---------- */
+.modes-card {
+  max-width: 446px;
+  max-height: 92%;
+  overflow-y: auto;
+  gap: 7px;
+  padding: 12px;
+}
+
 .chassis-bar {
   width: 100%;
-  max-width: 312px;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 5px;
+  gap: 6px;
+}
+
+.chassis-bar.hangar {
+  max-width: none;
+  width: 100%;
+  gap: 6px;
 }
 
 .chassis-pill {
   cursor: pointer;
   border: 2px solid var(--ink);
   border-radius: 7px;
-  padding: 4px 5px;
-  font-size: 10px;
+  padding: 7px 6px;
+  font-size: 11px;
   font-weight: 900;
-  background: rgba(24, 18, 42, 0.88);
+  background: rgba(24, 18, 42, 0.9);
   color: var(--cream);
   box-shadow: 2px 2px 0 var(--ink);
+  transition: transform 0.08s ease, box-shadow 0.08s ease;
+}
+
+.chassis-pill:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--ink);
 }
 
 .chassis-pill.active.classic {
@@ -1298,37 +1393,98 @@ input {
   color: var(--ink);
 }
 
-.chassis-perk {
-  max-width: 312px;
-  font-size: 9.5px;
+.chassis-perk.hangar {
+  max-width: none;
+  width: 100%;
+  padding: 5px 9px;
+  font-size: 11px;
   font-weight: 800;
+  background: #130d24;
   color: #fff6d6;
-  background: rgba(14, 10, 28, 0.78);
-  border-radius: 5px;
-  padding: 2px 8px;
+  border: 2px solid var(--ink);
+  border-radius: 7px;
   text-align: center;
 }
 
-.title-primary-row {
+.daily-banner-btn {
   width: 100%;
-  max-width: 312px;
+  cursor: pointer;
+  background: linear-gradient(135deg, #ff7eb6, #ff599e);
+  color: var(--ink);
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  padding: 8px 10px;
+  box-shadow: 3px 3px 0 var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  text-align: left;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.1s ease;
+}
+
+.daily-banner-btn:hover {
+  filter: brightness(1.04);
+}
+
+.daily-banner-btn:active {
+  transform: translate(1.5px, 1.5px);
+  box-shadow: 1.5px 1.5px 0 var(--ink);
+}
+
+.daily-banner-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.daily-play-pill {
+  background: var(--arch-yellow);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 10.5px;
+  font-weight: 900;
+}
+
+.daily-mods-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  width: 100%;
+}
+
+.daily-mod-pill {
+  background: rgba(19, 13, 36, 0.88);
+  color: #fff8e8;
+  border-radius: 5px;
+  padding: 2px 6px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.modes-grid {
+  width: 100%;
   display: grid;
-  grid-template-columns: 1.25fr 1fr;
+  grid-template-columns: repeat(2, 1fr);
   gap: 6px;
 }
 
-.arcade-btn.daily {
-  background: #ff66a6;
-  color: var(--ink);
+.modes-grid .arcade-btn.compact {
+  padding: 8px 8px;
+  font-size: 11.5px;
 }
 
-.title-mode-grid {
-  max-width: 312px;
-}
-
-.title-util-row.four {
-  max-width: 312px;
-  grid-template-columns: repeat(4, 1fr);
+.modes-footer {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1.45fr 1fr;
+  gap: 6px;
+  margin-top: 2px;
 }
 
 .board-tabs.five {
@@ -2111,6 +2267,43 @@ input {
 
   .keybind-grid {
     grid-template-columns: 1fr;
+  }
+
+  .title-top-band {
+    padding: 10px 10px 4px;
+  }
+
+  .title-logo {
+    font-size: 32px;
+  }
+
+  .title-sub {
+    font-size: 12px;
+  }
+
+  .title-tagline {
+    font-size: 9.5px;
+    padding: 2px 8px;
+  }
+
+  .title-actions {
+    padding: 14px 12px 10px;
+    gap: 5px;
+  }
+
+  .title-hero-btn {
+    padding: 8px 10px;
+    font-size: 13px;
+  }
+
+  .title-modes-btn {
+    padding: 7px 10px;
+    font-size: 11.5px;
+  }
+
+  .util-btn {
+    font-size: 10px;
+    padding: 5px 3px;
   }
 
   .modal-card {

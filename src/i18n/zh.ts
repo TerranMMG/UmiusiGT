@@ -25,6 +25,12 @@ export const ZH_DICT: I18nDict = {
     startEndless: '无限大冒险模式',
     leaderboard: '街机名人榜',
     controlsHint: 'WASD/方向键移动 · Shift 聚焦 · Space 冲刺 · X 大招',
+    modesBtn: '更多模式 / 换冰',
+    modesTitle: '出航机库 · 模式与换冰',
+    chassisHeading: '可乐冰底盘',
+    dailyHeading: '今日全球种子挑战',
+    specialModesHeading: '街机挑战模式',
+    playGo: '出击 ▶',
   },
   hud: {
     score: '得分',

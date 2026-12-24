@@ -108,9 +108,11 @@ export class ArcadeApp {
   private jukeboxOpen = false;
   private practiceOpen = false;
   private galleryOpen = false;
+  private modesOpen = false;
   private galleryTab: 'stamps' | 'postcards' | 'bio' | 'replays' = 'stamps';
   private previewArtId: ArtId | null = null;
   private lastGallerySig = '';
+  private lastModesSig = '';
   private oscMode: 'combo' | 'audio' = 'combo';
   private jukeboxSavedTrack: BgmTrack = 'title';
   private jukeboxMedalStep = 0;
@@ -215,7 +217,8 @@ export class ArcadeApp {
       this.serviceOpen ||
       this.jukeboxOpen ||
       this.practiceOpen ||
-      this.galleryOpen
+      this.galleryOpen ||
+      this.modesOpen
     );
   }
 
@@ -234,6 +237,7 @@ export class ArcadeApp {
     }
     this.practiceOpen = false;
     this.galleryOpen = false;
+    this.modesOpen = false;
     this.bindingAction = null;
     this.engine.setCapturingKey(false);
     this.syncModalState();
@@ -378,23 +382,18 @@ export class ArcadeApp {
                 </div>
                 <div class="title-actions">
                   <div class="blink-push" id="ui-push-start">PUSH 1P START</div>
-                  <div class="chassis-bar" id="grp-chassis"></div>
-                  <div class="chassis-perk" id="ui-chassis-perk"></div>
-                  <div class="title-primary-row">
-                    <button class="arcade-btn primary compact" id="btn-start-campaign" type="button"></button>
-                    <button class="arcade-btn daily compact" id="btn-start-daily" type="button"></button>
-                  </div>
-                  <div class="title-mode-grid">
-                    <button class="arcade-btn secondary compact" id="btn-start-endless" type="button"></button>
-                    <button class="arcade-btn warn compact" id="btn-start-bossrush" type="button"></button>
-                    <button class="arcade-btn mint compact" id="btn-start-caravan" type="button"></button>
-                    <button class="arcade-btn ghost compact" id="btn-open-practice" type="button"></button>
-                  </div>
-                  <div class="title-util-row four">
+                  <button class="arcade-btn primary title-hero-btn" id="btn-start-campaign" type="button">
+                    <span class="title-btn-label" id="ui-btn-campaign-label"></span>
+                    <span class="chassis-chip classic" id="ui-active-chassis-badge"></span>
+                  </button>
+                  <button class="arcade-btn secondary title-modes-btn" id="btn-open-modes" type="button">
+                    <span class="title-btn-label" id="ui-btn-modes-label"></span>
+                    <span class="daily-mini-chip" id="ui-modes-daily-chip"></span>
+                  </button>
+                  <div class="title-util-row">
                     <button class="util-btn" id="btn-leaderboard" type="button"></button>
                     <button class="util-btn" id="btn-open-gallery" type="button"></button>
                     <button class="util-btn" id="btn-open-jukebox" type="button"></button>
-                    <button class="util-btn" id="btn-open-service" type="button"></button>
                   </div>
                 </div>
               </div>
@@ -587,6 +586,35 @@ export class ArcadeApp {
                   <div class="btn-row">
                     <button class="service-btn warn" id="btn-jbx-stop" type="button">STOP</button>
                     <button class="service-btn primary" id="btn-jbx-close" type="button">CLOSE</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Sortie Hangar: Chassis Selector, Daily GT & Special Modes -->
+              <div class="overlay-layer hidden" id="ov-modes">
+                <div class="modal-card modes-card">
+                  <h2 class="modal-title" id="ui-modes-title">MODES</h2>
+                  <div class="opt-section-label" id="lbl-modes-chassis">CHASSIS</div>
+                  <div class="chassis-bar hangar" id="grp-chassis"></div>
+                  <div class="chassis-perk hangar" id="ui-chassis-perk"></div>
+                  <div class="opt-section-label" id="lbl-modes-daily">DAILY</div>
+                  <button class="daily-banner-btn" id="btn-start-daily" type="button">
+                    <div class="daily-banner-top">
+                      <span class="daily-banner-title" id="ui-daily-btn-title">DAILY GT</span>
+                      <span class="daily-play-pill" id="ui-daily-btn-go">PLAY ▶</span>
+                    </div>
+                    <div class="daily-mods-row" id="ui-daily-mods"></div>
+                  </button>
+                  <div class="opt-section-label" id="lbl-modes-special">ARCADE MODES</div>
+                  <div class="modes-grid">
+                    <button class="arcade-btn secondary compact" id="btn-start-endless" type="button"></button>
+                    <button class="arcade-btn warn compact" id="btn-start-bossrush" type="button"></button>
+                    <button class="arcade-btn mint compact" id="btn-start-caravan" type="button"></button>
+                    <button class="arcade-btn ghost compact" id="btn-open-practice" type="button"></button>
+                  </div>
+                  <div class="btn-row modes-footer">
+                    <button class="arcade-btn primary compact" id="btn-modes-campaign" type="button"></button>
+                    <button class="arcade-btn ghost compact" id="btn-modes-close" type="button"></button>
                   </div>
                 </div>
               </div>
@@ -995,6 +1023,9 @@ export class ArcadeApp {
     this.q('#btn-deck-start').addEventListener('click', () => this.launchMode('campaign'));
 
     this.q('#btn-start-campaign').addEventListener('click', () => this.launchMode('campaign'));
+    this.q('#btn-open-modes').addEventListener('click', () => this.openModesModal());
+    this.q('#btn-modes-campaign').addEventListener('click', () => this.launchMode('campaign'));
+    this.q('#btn-modes-close').addEventListener('click', () => this.closeModesModal());
     this.q('#btn-start-daily').addEventListener('click', () => this.launchMode('daily'));
     this.q('#btn-start-endless').addEventListener('click', () => this.launchMode('endless'));
     this.q('#btn-start-bossrush').addEventListener('click', () => this.launchMode('boss_rush'));
@@ -1002,7 +1033,6 @@ export class ArcadeApp {
     this.q('#btn-open-practice').addEventListener('click', () => this.openPracticeModal());
     this.q('#btn-open-gallery').addEventListener('click', () => this.openGalleryModal());
     this.q('#btn-open-jukebox').addEventListener('click', () => this.openJukeboxModal());
-    this.q('#btn-open-service').addEventListener('click', () => this.openServiceModal());
     this.q('#btn-gal-close').addEventListener('click', () => {
       this.galleryOpen = false;
       this.previewArtId = null;
@@ -1143,6 +1173,19 @@ export class ArcadeApp {
         this.engine.setKeyBindings(nextBindings);
         return;
       }
+      if (e.code === 'Escape' && this.isAnyModalOpen()) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (this.jukeboxOpen) this.closeJukeboxModal();
+        else if (this.serviceOpen) this.closeServiceModal();
+        else if (this.optionsOpen) this.closeOptionsModal();
+        else {
+          this.closeAllModals();
+          this.engine.audio.playSfx('ui');
+          if (this.latestHud) this.renderHud(this.latestHud);
+        }
+        return;
+      }
       const h = this.latestHud;
       if (!h || this.scoreSavedForRun || this.isAnyModalOpen() || h.mode === 'practice') return;
       if (h.state !== 'victory' && h.state !== 'gameover') return;
@@ -1207,10 +1250,11 @@ export class ArcadeApp {
       shellEl.className = `app-shell theme-${h.cabinetTheme}${h.touchDetected ? ' touch-active' : ''}`;
     }
 
-    // Coin-Slot Control Deck
+    // Coin-slot hardware deck buttons
     this.q('#ui-coin-label').textContent = `${dict.arcade.insertCoin} [5]`;
     this.q('#ui-credit-label').textContent = dict.arcade.credit;
     this.q('#ui-credit-val').textContent = String(h.credits).padStart(2, '0');
+    this.q('#btn-dip-screw').title = `${dict.v12.serviceBtn} [F2]`;
 
     // Left Cockpit Stickers
     this.q('#ui-ly-heading').textContent = dict.hud.ly;
@@ -1331,30 +1375,16 @@ export class ArcadeApp {
     this.q('#ui-title-sub').textContent = h.lang === 'zh' ? dict.brand.zhSub : dict.brand.enSub;
     this.q('#ui-title-tagline').textContent = dict.brand.tagline;
     this.q('#ui-push-start').textContent = dict.arcade.pushStart;
-    this.q('#btn-start-campaign').textContent = dict.title.startCampaign;
+    this.q('#ui-btn-campaign-label').textContent = dict.title.startCampaign;
+    const badgeEl = this.q('#ui-active-chassis-badge');
+    badgeEl.textContent = dict.v15.chassisNames[h.chassis];
+    badgeEl.className = `chassis-chip ${h.chassis}`;
     const dailyCfg = getDailyConfig();
-    this.q('#btn-start-daily').textContent = `${dict.v15.modeDaily} · ${dailyCfg.dateKey.slice(5)}`;
-    this.q('#btn-start-endless').textContent = dict.title.startEndless;
-    this.q('#btn-start-bossrush').textContent = dict.v12.modeBossRush;
-    this.q('#btn-start-caravan').textContent = dict.v12.modeCaravan;
-    this.q('#btn-open-practice').textContent = dict.v12.modePractice;
+    this.q('#ui-btn-modes-label').textContent = dict.title.modesBtn;
+    this.q('#ui-modes-daily-chip').textContent = `${dict.v15.modeDaily} ${dailyCfg.dateKey.slice(5)}`;
     this.q('#btn-leaderboard').textContent = dict.title.leaderboard;
     this.q('#btn-open-gallery').textContent = `${dict.v15.galleryBtn} ${h.trophiesUnlocked}/${h.trophiesTotal}`;
     this.q('#btn-open-jukebox').textContent = dict.v12.soundTestBtn;
-    this.q('#btn-open-service').textContent = dict.v12.serviceBtn;
-
-    const chGrp = this.q('#grp-chassis');
-    chGrp.innerHTML = CHASSIS_LIST.map(
-      (cid) =>
-        `<button class="chassis-pill ${cid}${h.chassis === cid ? ' active' : ''}" data-chassis="${cid}" type="button">${dict.v15.chassisNames[cid]}</button>`,
-    ).join('');
-    chGrp.querySelectorAll<HTMLButtonElement>('[data-chassis]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.engine.audio.playSfx('ui');
-        this.engine.setChassis(btn.dataset.chassis as ChassisId);
-      });
-    });
-    this.q('#ui-chassis-perk').textContent = dict.v15.chassisPerks[h.chassis];
 
     // Stage Intro Postcard
     this.q('#ov-intro').classList.toggle('hidden', h.state !== 'stage_intro');
@@ -1481,6 +1511,9 @@ export class ArcadeApp {
     this.q('#ov-jukebox').classList.toggle('hidden', !this.jukeboxOpen);
     if (this.jukeboxOpen) this.renderJukeboxModal(h);
 
+    this.q('#ov-modes').classList.toggle('hidden', !this.modesOpen);
+    if (this.modesOpen) this.renderModesModal(h);
+
     this.q('#ov-practice').classList.toggle('hidden', !this.practiceOpen);
     if (this.practiceOpen) this.renderPracticeModal(h);
 
@@ -1600,6 +1633,7 @@ export class ArcadeApp {
     this.optionsOpen = false;
     this.leaderboardOpen = false;
     this.practiceOpen = false;
+    this.modesOpen = false;
     this.jukeboxOpen = true;
     this.syncModalState();
     this.engine.audio.unlock();
@@ -1667,6 +1701,60 @@ export class ArcadeApp {
         });
       });
     }
+  }
+
+  private openModesModal(): void {
+    this.closeAllModals();
+    this.modesOpen = true;
+    this.lastModesSig = '';
+    this.syncModalState();
+    this.engine.audio.playSfx('ui');
+    if (this.latestHud) this.renderHud(this.latestHud);
+  }
+
+  private closeModesModal(): void {
+    this.modesOpen = false;
+    this.syncModalState();
+    this.engine.audio.playSfx('ui');
+    if (this.latestHud) this.renderHud(this.latestHud);
+  }
+
+  private renderModesModal(h: HudSnapshot): void {
+    const dailyCfg = getDailyConfig();
+    const sig = `${h.lang}:${h.chassis}:${dailyCfg.dateKey}`;
+    if (this.lastModesSig === sig) return;
+    this.lastModesSig = sig;
+
+    const dict = getDict(h.lang);
+    this.q('#ui-modes-title').textContent = dict.title.modesTitle;
+    this.q('#lbl-modes-chassis').textContent = dict.title.chassisHeading;
+    this.q('#lbl-modes-daily').textContent = dict.title.dailyHeading;
+    this.q('#lbl-modes-special').textContent = dict.title.specialModesHeading;
+    this.q('#ui-daily-btn-title').textContent = `${dict.v15.modeDaily} · ${dailyCfg.dateKey.slice(5)}`;
+    this.q('#ui-daily-btn-go').textContent = dict.title.playGo;
+    this.q('#ui-daily-mods').innerHTML = dailyCfg.modifiers
+      .map((m) => `<span class="daily-mod-pill">★ ${dict.v15.dailyModifiers[m]}</span>`)
+      .join('');
+    this.q('#btn-start-endless').textContent = dict.title.startEndless;
+    this.q('#btn-start-bossrush').textContent = dict.v12.modeBossRush;
+    this.q('#btn-start-caravan').textContent = dict.v12.modeCaravan;
+    this.q('#btn-open-practice').textContent = dict.v12.modePractice;
+    this.q('#btn-modes-campaign').textContent = dict.title.startCampaign;
+    this.q('#btn-modes-close').textContent = dict.overlays.closeBtn;
+
+    const chGrp = this.q('#grp-chassis');
+    chGrp.innerHTML = CHASSIS_LIST.map(
+      (cid) =>
+        `<button class="chassis-pill ${cid}${h.chassis === cid ? ' active' : ''}" data-chassis="${cid}" type="button">${dict.v15.chassisNames[cid]}</button>`,
+    ).join('');
+    chGrp.querySelectorAll<HTMLButtonElement>('[data-chassis]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.engine.audio.playSfx('ui');
+        this.lastModesSig = '';
+        this.engine.setChassis(btn.dataset.chassis as ChassisId);
+      });
+    });
+    this.q('#ui-chassis-perk').textContent = dict.v15.chassisPerks[h.chassis];
   }
 
   private openPracticeModal(): void {
