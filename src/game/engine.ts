@@ -38,9 +38,12 @@ import {
   STAGE_CLEAR_TALLY_TIME,
   TOTAL_LY,
 } from './constants.ts';
+import { GamepadPoller, type GamepadSample, createEmptyGamepadSample } from './input/gamepad.ts';
 import { ComicRenderer } from './render/sprites.ts';
 import {
   type ControlMode,
+  type KeyAction,
+  type KeyBindings,
   loadLeaderboard,
   loadSettings,
   saveSettings,
@@ -109,6 +112,15 @@ export class UmiusiEngine {
   private lang: Lang;
   private controlMode: ControlMode;
   private crt: boolean;
+  private highContrastBullets: boolean;
+  private reducedFlash: boolean;
+  private gamepadVibration: boolean;
+  private keyBindings: KeyBindings;
+  private gamepad = new GamepadPoller();
+  private lastPadSample: GamepadSample = createEmptyGamepadSample();
+  private wasPadConnected = false;
+  private onMenuNav: ((dir: 'up' | 'down' | 'left' | 'right' | 'confirm') => void) | null = null;
+  private playTimeSec = 0;
 
   private stageIndex = 0;
   private stageTime = 0;
@@ -154,6 +166,8 @@ export class UmiusiEngine {
   private attractIdleTimer = 0;
   private attractDemo = false;
   private leaderboardOpen = false;
+  private modalOpen = false;
+  private capturingKey = false;
 
   private arches = 0;
   private enemiesListed = 0;
@@ -190,6 +204,11 @@ export class UmiusiEngine {
   private pointerX = PLAYER_START_X;
   private pointerY = PLAYER_START_Y;
   private lastClickTime = 0;
+  private activeTouchId: number | null = null;
+  private touchLastX = 0;
+  private touchLastY = 0;
+  private touchFocusHeld = false;
+  private touchDetected = false;
 
   constructor(canvas: HTMLCanvasElement, onHud: (snap: HudSnapshot) => void) {
     this.canvas = canvas;
@@ -204,6 +223,10 @@ export class UmiusiEngine {
     this.lang = settings.lang;
     this.controlMode = settings.controlMode;
     this.crt = settings.crt;
+    this.highContrastBullets = settings.highContrastBullets;
+    this.reducedFlash = settings.reducedFlash;
+    this.gamepadVibration = settings.gamepadVibration;
+    this.keyBindings = { ...settings.keyBindings };
     this.audio.setMuted(settings.muted);
     this.audio.setVolume(settings.volume);
     this.hiScore = this.readHiScore('campaign');
@@ -284,9 +307,37 @@ export class UmiusiEngine {
     this.resizeCanvas();
   };
 
+  private matchesAction(code: string, action: KeyAction): boolean {
+    if (this.keyBindings[action] === code) return true;
+    const aliases: Record<KeyAction, readonly string[]> = {
+      up: ['ArrowUp'],
+      down: ['ArrowDown'],
+      left: ['ArrowLeft'],
+      right: ['ArrowRight'],
+      focus: ['ShiftRight'],
+      formation: ['KeyE'],
+      dash: ['KeyC'],
+      super: ['KeyK'],
+      pause: ['Escape'],
+    };
+    const list = aliases[action];
+    if (!list.includes(code)) return false;
+    // Allow secondary alias only if the user hasn't bound it explicitly to another action.
+    const allBound = Object.values(this.keyBindings);
+    return !allBound.includes(code);
+  }
+
+  private isActionHeld(action: KeyAction): boolean {
+    for (const code of this.keys) {
+      if (this.matchesAction(code, action)) return true;
+    }
+    return false;
+  }
+
   private handleKeyDown = (e: KeyboardEvent): void => {
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (this.capturingKey) return;
 
     this.audio.unlock();
     const code = e.code;
@@ -304,6 +355,7 @@ export class UmiusiEngine {
     }
 
     if (this.state === 'title') {
+      if (this.modalOpen || this.leaderboardOpen) return;
       this.attractIdleTimer = 0;
       if (code === 'Enter' || code === 'Space') {
         e.preventDefault();
@@ -351,7 +403,7 @@ export class UmiusiEngine {
       return;
     }
 
-    if (code === 'KeyP' || code === 'Escape') {
+    if (this.matchesAction(code, 'pause')) {
       if (this.state === 'playing' || this.state === 'paused' || this.state === 'warning') {
         this.togglePause();
       }
@@ -359,11 +411,11 @@ export class UmiusiEngine {
     }
 
     if (this.state === 'playing' || this.state === 'warning') {
-      if (code === 'KeyQ' || code === 'KeyE') {
+      if (this.matchesAction(code, 'formation')) {
         this.toggleFormation();
-      } else if (code === 'Space' || code === 'KeyC') {
+      } else if (this.matchesAction(code, 'dash')) {
         this.tryFizzDash();
-      } else if (code === 'KeyX' || code === 'KeyK') {
+      } else if (this.matchesAction(code, 'super')) {
         this.triggerIpo();
       }
     } else if (this.state === 'continue' && (code === 'Space' || code === 'Enter')) {
@@ -390,6 +442,22 @@ export class UmiusiEngine {
   }
 
   private handlePointerMove = (e: PointerEvent): void => {
+    if (e.pointerType === 'touch') {
+      if (this.activeTouchId !== e.pointerId) return;
+      e.preventDefault();
+      const pt = this.mapClientToLogical(e.clientX, e.clientY);
+      const dx = pt.x - this.touchLastX;
+      const dy = pt.y - this.touchLastY;
+      this.touchLastX = pt.x;
+      this.touchLastY = pt.y;
+      if (this.state === 'playing' || this.state === 'warning') {
+        const gain = this.player.focusing || this.touchFocusHeld ? 0.85 : 1.18;
+        this.player.x = clamp(this.player.x + dx * gain, 26, GAME_W - 26);
+        this.player.y = clamp(this.player.y + dy * gain, 44, GAME_H - 42);
+        this.player.bank += (clamp(dx / 8, -1, 1) - this.player.bank) * 0.45;
+      }
+      return;
+    }
     const pt = this.mapClientToLogical(e.clientX, e.clientY);
     this.pointerX = pt.x;
     this.pointerY = pt.y;
@@ -411,6 +479,23 @@ export class UmiusiEngine {
       this.advanceAfterStageClear();
       return;
     }
+    if (e.pointerType === 'touch') {
+      this.touchDetected = true;
+      e.preventDefault();
+      if (this.state === 'playing' || this.state === 'warning') {
+        const pt = this.mapClientToLogical(e.clientX, e.clientY);
+        this.activeTouchId = e.pointerId;
+        this.touchLastX = pt.x;
+        this.touchLastY = pt.y;
+        try {
+          this.canvas.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore unsupported pointer capture environments
+        }
+        this.emitHud();
+      }
+      return;
+    }
     if (this.state !== 'playing' && this.state !== 'warning') return;
     if (e.button === 2) {
       e.preventDefault();
@@ -429,6 +514,12 @@ export class UmiusiEngine {
     this.lastClickTime = now;
   };
 
+  private handlePointerUp = (e: PointerEvent): void => {
+    if (this.activeTouchId === e.pointerId) {
+      this.activeTouchId = null;
+    }
+  };
+
   private handleContextMenu = (e: MouseEvent): void => {
     if (this.state === 'playing' || this.state === 'warning') e.preventDefault();
   };
@@ -440,6 +531,8 @@ export class UmiusiEngine {
     window.addEventListener('blur', this.handleBlur);
     this.canvas.addEventListener('pointermove', this.handlePointerMove);
     this.canvas.addEventListener('pointerdown', this.handlePointerDown);
+    this.canvas.addEventListener('pointerup', this.handlePointerUp);
+    this.canvas.addEventListener('pointercancel', this.handlePointerUp);
     this.canvas.addEventListener('contextmenu', this.handleContextMenu);
   }
 
@@ -453,6 +546,8 @@ export class UmiusiEngine {
     window.removeEventListener('blur', this.handleBlur);
     this.canvas.removeEventListener('pointermove', this.handlePointerMove);
     this.canvas.removeEventListener('pointerdown', this.handlePointerDown);
+    this.canvas.removeEventListener('pointerup', this.handlePointerUp);
+    this.canvas.removeEventListener('pointercancel', this.handlePointerUp);
     this.canvas.removeEventListener('contextmenu', this.handleContextMenu);
   }
 
@@ -461,6 +556,54 @@ export class UmiusiEngine {
   public setLeaderboardOpen(open: boolean): void {
     this.leaderboardOpen = open;
     this.attractIdleTimer = 0;
+  }
+
+  public setModalOpen(open: boolean): void {
+    this.modalOpen = open;
+    this.attractIdleTimer = 0;
+  }
+
+  public setCapturingKey(capturing: boolean): void {
+    this.capturingKey = capturing;
+  }
+
+  public setMenuNavHandler(
+    handler: ((dir: 'up' | 'down' | 'left' | 'right' | 'confirm') => void) | null,
+  ): void {
+    this.onMenuNav = handler;
+  }
+
+  public setTouchFocus(held: boolean): void {
+    this.touchFocusHeld = Boolean(held);
+  }
+
+  public triggerDash(): void {
+    if (this.state !== 'playing' && this.state !== 'warning') return;
+    this.tryFizzDash();
+  }
+
+  public setKeyBindings(bindings: KeyBindings): void {
+    this.keyBindings = { ...bindings };
+    saveSettings({ keyBindings: this.keyBindings });
+    this.emitHud();
+  }
+
+  public setHighContrastBullets(on: boolean): void {
+    this.highContrastBullets = Boolean(on);
+    saveSettings({ highContrastBullets: this.highContrastBullets });
+    this.emitHud();
+  }
+
+  public setReducedFlash(on: boolean): void {
+    this.reducedFlash = Boolean(on);
+    saveSettings({ reducedFlash: this.reducedFlash });
+    this.emitHud();
+  }
+
+  public setGamepadVibration(on: boolean): void {
+    this.gamepadVibration = Boolean(on);
+    saveSettings({ gamepadVibration: this.gamepadVibration });
+    this.emitHud();
   }
 
   public insertCoin(): void {
@@ -520,6 +663,7 @@ export class UmiusiEngine {
     this.extendBannerTimer = 0;
     this.arches = 0;
     this.enemiesListed = 0;
+    this.playTimeSec = 0;
     this.continuesLeft = MAX_CONTINUES;
     this.continuesUsed = 0;
     this.stageClearBonus = 0;
@@ -681,6 +825,7 @@ export class UmiusiEngine {
     this.extendBannerTimer = 0;
     this.arches = 0;
     this.enemiesListed = 0;
+    this.playTimeSec = 0;
     this.continuesLeft = MAX_CONTINUES;
     this.continuesUsed = 0;
     this.stageClearBonus = 0;
@@ -772,9 +917,77 @@ export class UmiusiEngine {
 
   // ---------- Main Fixed-Step Loop ----------
 
+  private rumble(intensity: 'light' | 'medium' | 'heavy'): void {
+    this.gamepad.rumble(intensity, this.gamepadVibration && !this.reducedFlash);
+  }
+
+  private pollGamepadInputs(): void {
+    const pad = this.gamepad.poll();
+    this.lastPadSample = pad;
+    if (pad.connected !== this.wasPadConnected) {
+      this.wasPadConnected = pad.connected;
+      this.emitHud();
+    }
+    if (!pad.connected) return;
+
+    if (pad.coinPressed) {
+      this.insertCoin();
+      return;
+    }
+
+    if (this.attractDemo && (pad.confirmPressed || pad.pausePressed || pad.dashPressed || pad.superPressed)) {
+      this.stopAttractDemo();
+      return;
+    }
+
+    if (this.state === 'title') {
+      if (!this.modalOpen && !this.leaderboardOpen && pad.confirmPressed) {
+        this.audio.unlock();
+        this.startGame('campaign');
+      }
+      return;
+    }
+
+    if (this.state === 'stage_intro' && pad.confirmPressed) {
+      this.skipPostcard();
+      return;
+    }
+    if (this.state === 'stage_clear' && this.clearElapsed >= 1.2 && pad.confirmPressed) {
+      this.advanceAfterStageClear();
+      return;
+    }
+    if (this.state === 'continue' && pad.confirmPressed) {
+      this.useContinue();
+      return;
+    }
+    if (this.state === 'victory' || this.state === 'gameover') {
+      if (this.onMenuNav && !this.modalOpen && !this.leaderboardOpen) {
+        if (pad.navUp) this.onMenuNav('up');
+        else if (pad.navDown) this.onMenuNav('down');
+        else if (pad.navLeft) this.onMenuNav('left');
+        else if (pad.navRight) this.onMenuNav('right');
+        else if (pad.confirmPressed) this.onMenuNav('confirm');
+      }
+      return;
+    }
+
+    if (pad.pausePressed && (this.state === 'playing' || this.state === 'warning' || this.state === 'paused')) {
+      this.togglePause();
+      return;
+    }
+
+    if (this.state === 'playing' || this.state === 'warning') {
+      if (pad.formationPressed) this.toggleFormation();
+      if (pad.dashPressed) this.tryFizzDash();
+      if (pad.superPressed) this.triggerIpo();
+    }
+  }
+
   private loop = (now: number): void => {
     if (this.destroyed) return;
     this.rafId = requestAnimationFrame(this.loop);
+
+    this.pollGamepadInputs();
 
     const rawDt = (now - this.lastTimestamp) / 1000;
     this.lastTimestamp = now;
@@ -815,7 +1028,7 @@ export class UmiusiEngine {
     if (this.state === 'title') {
       this.updateParticles(dt);
       this.updatePopups(dt);
-      if (!this.leaderboardOpen) {
+      if (!this.leaderboardOpen && !this.modalOpen) {
         this.attractIdleTimer += rawDt;
         if (this.attractIdleTimer >= ATTRACT_IDLE_DELAY) {
           this.startAttractDemo();
@@ -920,6 +1133,7 @@ export class UmiusiEngine {
     } else {
       this.stageTime += dt;
     }
+    if (!this.attractDemo) this.playTimeSec += rawDt;
 
     // End attract demo gracefully after ~16 seconds
     if (this.attractDemo && this.stageTime >= 16) {
@@ -1074,15 +1288,19 @@ export class UmiusiEngine {
       return;
     }
 
-    const focusing = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    const focusing = this.isActionHeld('focus') || this.touchFocusHeld || this.lastPadSample.focus;
     p.focusing = focusing;
 
     let ix = 0;
     let iy = 0;
-    if (this.keys.has('ArrowLeft') || this.keys.has('KeyA')) ix -= 1;
-    if (this.keys.has('ArrowRight') || this.keys.has('KeyD')) ix += 1;
-    if (this.keys.has('ArrowUp') || this.keys.has('KeyW')) iy -= 1;
-    if (this.keys.has('ArrowDown') || this.keys.has('KeyS')) iy += 1;
+    if (this.isActionHeld('left')) ix -= 1;
+    if (this.isActionHeld('right')) ix += 1;
+    if (this.isActionHeld('up')) iy -= 1;
+    if (this.isActionHeld('down')) iy += 1;
+    if (ix === 0 && iy === 0 && this.lastPadSample.connected) {
+      ix = this.lastPadSample.moveX;
+      iy = this.lastPadSample.moveY;
+    }
 
     if (p.dashTimer > 0) {
       p.dashTimer -= dt;
@@ -1099,7 +1317,7 @@ export class UmiusiEngine {
       }
       this.spawnBubble(p.x, p.y, 2, PALETTE.iceCyan);
     } else if (ix !== 0 || iy !== 0) {
-      const len = Math.hypot(ix, iy);
+      const len = Math.max(1, Math.hypot(ix, iy));
       const speed = focusing ? PLAYER_FOCUS_SPEED : PLAYER_SPEED;
       p.vx = (ix / len) * speed;
       p.vy = (iy / len) * speed;
@@ -1146,16 +1364,21 @@ export class UmiusiEngine {
 
     let dx = 0;
     let dy = 0;
-    if (this.keys.has('ArrowLeft') || this.keys.has('KeyA')) dx -= 1;
-    if (this.keys.has('ArrowRight') || this.keys.has('KeyD')) dx += 1;
-    if (this.keys.has('ArrowUp') || this.keys.has('KeyW')) dy -= 1;
-    if (this.keys.has('ArrowDown') || this.keys.has('KeyS')) dy += 1;
+    if (this.isActionHeld('left')) dx -= 1;
+    if (this.isActionHeld('right')) dx += 1;
+    if (this.isActionHeld('up')) dy -= 1;
+    if (this.isActionHeld('down')) dy += 1;
+    if (dx === 0 && dy === 0 && this.lastPadSample.connected) {
+      dx = this.lastPadSample.moveX;
+      dy = this.lastPadSample.moveY;
+    }
     if (dx === 0 && dy === 0) dy = -1;
     const len = Math.hypot(dx, dy);
     p.dashDirX = dx / len;
     p.dashDirY = dy / len;
 
     this.audio.playSfx('dash');
+    this.rumble('light');
     const dict = getDict(this.lang);
     this.showSkillBanner(dict.popups.fizz, dict.hud.skillDashSub, PALETTE.iceCyan, 1.55);
     this.emitHud();
@@ -2168,6 +2391,7 @@ export class UmiusiEngine {
           this.addPopup(px, py, getDict(this.lang).popups.turretDown, PALETTE.ink, PALETTE.archYellow, 1.15, 1.55);
           this.addScoreFloat(px, py - 24, '+4500', PALETTE.slugYellow, 1.2);
           this.addScore(4500);
+          this.rumble('light');
         }
         return true;
       }
@@ -2217,6 +2441,7 @@ export class UmiusiEngine {
     this.addScoreFloat(b.x, b.y - 30, `+${bossPts}`, PALETTE.archYellow, 1.45);
     this.enemiesListed += 1;
     this.audio.playSfx('ipo');
+    this.rumble('heavy');
     this.addPopup(b.x, b.y, getDict(this.lang).popups.delisted, PALETTE.cream, PALETTE.dinerRed, 1.35, 1.7);
     this.spawnPickup('arch', b.x, b.y, 2000);
     this.spawnPickup('ice', b.x - 36, b.y + 12, 500);
@@ -2285,6 +2510,7 @@ export class UmiusiEngine {
 
   private executeIpoBlast(): void {
     const dict = getDict(this.lang);
+    this.rumble('heavy');
     this.showSkillBanner(dict.hud.skillSuperBanner, '', PALETTE.archYellow, IPO_ACTIVE_TIME);
     this.clearEnemyBulletsToFries(this.player.x, this.player.y, 1000, true);
     this.compactBullets();
@@ -2356,6 +2582,7 @@ export class UmiusiEngine {
     this.shakeMag = 12;
     this.screenFlash = 0.45;
     this.audio.playSfx('hurt');
+    this.rumble('medium');
     this.spawnExplosion(p.x, p.y, PALETTE.iceCyan, 16, true);
     this.clearEnemyBulletsToFries(p.x, p.y, PLAYER_HURT_CLEAR_R, false);
     this.speak('hurt_ice', 3.2);
@@ -2547,6 +2774,7 @@ export class UmiusiEngine {
       this.extendBannerTimer = 2.6;
       this.screenFlash = 0.35;
       this.audio.playSfx('extend');
+      this.rumble('medium');
     }
   }
 
@@ -2779,6 +3007,8 @@ export class UmiusiEngine {
       ipoActiveTimer: this.ipoActiveTimer,
       ipoBeamAlpha: this.ipoActiveTimer > 0 ? Math.min(1, this.ipoActiveTimer / 0.45) : 0,
       screenFlash: this.screenFlash,
+      highContrastBullets: this.highContrastBullets,
+      reducedFlash: this.reducedFlash,
       showArcadeHud,
       attractDemo: this.attractDemo,
       score: this.score,
@@ -2834,6 +3064,14 @@ export class UmiusiEngine {
       crt: this.crt,
       muted: this.audio.isMuted(),
       volume: this.audio.getVolume(),
+      highContrastBullets: this.highContrastBullets,
+      reducedFlash: this.reducedFlash,
+      gamepadVibration: this.gamepadVibration,
+      gamepadConnected: this.lastPadSample.connected,
+      touchDetected: this.touchDetected,
+      keyBindings: { ...this.keyBindings },
+      playTimeSec: this.playTimeSec,
+      stageReached: this.stageIndex + 1,
 
       stageIndex: this.stageIndex,
       endlessLoop: this.endlessLoop,

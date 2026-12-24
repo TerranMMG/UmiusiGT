@@ -474,9 +474,175 @@ input {
   width: 100%;
   height: 100%;
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   cursor: crosshair;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
+}
+
+.pad-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 7px;
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 900;
+  border: 2px solid #352d52;
+  background: #14111f;
+  color: #6c638a;
+  letter-spacing: 0.04em;
+}
+
+.pad-pill.connected {
+  background: #0d2b24;
+  border-color: var(--mint);
+  color: var(--mint);
+  box-shadow: 0 0 8px rgba(50, 230, 183, 0.45);
+}
+
+/* Touch Action Dock */
+.touch-dock {
+  display: none;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.app-shell.touch-active .touch-dock {
+  display: grid;
+}
+
+.touch-btn {
+  cursor: pointer;
+  min-height: 44px;
+  border: 2.5px solid #090612;
+  border-radius: 9px;
+  background: #2b2442;
+  color: var(--cream);
+  font-size: 11.5px;
+  font-weight: 900;
+  box-shadow: 0 3px 0 #090612;
+  touch-action: none;
+}
+
+.touch-btn:active,
+.touch-btn.active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #090612;
+  background: var(--cyan);
+  color: var(--ink);
+}
+
+.touch-btn.dash.ready {
+  background: var(--cyan);
+  color: var(--ink);
+}
+
+.touch-btn.super.ready {
+  background: var(--arch-yellow);
+  color: var(--ink);
+  box-shadow: 0 0 12px rgba(255, 201, 40, 0.7), 0 3px 0 #704900;
+}
+
+/* Options & Keybinds Modal */
+.options-card {
+  max-height: 90%;
+  overflow-y: auto;
+  gap: 7px;
+}
+
+.opt-section-label {
+  width: 100%;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 900;
+  color: #5b4d3f;
+  letter-spacing: 0.05em;
+  border-bottom: 2px solid #d7cbb3;
+  padding-bottom: 2px;
+}
+
+.opt-toggle-list {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.opt-toggle-row {
+  cursor: pointer;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 2px solid var(--ink);
+  background: #fff8e8;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.opt-toggle-row.active {
+  background: #e3fff7;
+}
+
+.opt-pill {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 900;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: #130d24;
+  color: #a89ec0;
+}
+
+.opt-toggle-row.active .opt-pill {
+  color: var(--mint);
+}
+
+.keybind-hint {
+  width: 100%;
+  background: #130d24;
+  color: var(--arch-yellow);
+  font-size: 11px;
+  font-weight: 900;
+  padding: 5px 8px;
+  border-radius: 6px;
+}
+
+.keybind-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 5px;
+}
+
+.keybind-row {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 5px 7px;
+  border-radius: 7px;
+  border: 2px solid var(--ink);
+  background: #fffdf6;
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.keybind-row.listening {
+  background: #ffe066;
 }
 
 .crt-overlay {
@@ -1204,9 +1370,19 @@ input {
 }
 
 /* ---------- Responsive Collapse ---------- */
+@media (pointer: coarse), (max-width: 920px) {
+  .touch-dock {
+    display: grid;
+  }
+}
+
 @media (max-width: 920px) {
+  .app-shell {
+    padding: 6px 8px 12px;
+  }
+
   .cabinet-grid {
-    grid-template-columns: minmax(300px, 536px);
+    grid-template-columns: minmax(280px, 536px);
     justify-content: center;
   }
 
@@ -1220,5 +1396,38 @@ input {
 
   .side-col.right {
     order: 3;
+  }
+}
+
+@media (max-width: 520px) {
+  .marquee-box {
+    padding: 5px 8px;
+  }
+
+  .marquee-sign {
+    padding: 2px 10px 2px 6px;
+  }
+
+  .brand-main {
+    font-size: 15px;
+  }
+
+  .brand-sub {
+    font-size: 9px;
+  }
+
+  .nav-controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .keybind-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .modal-card {
+    max-height: 92%;
+    overflow-y: auto;
+    padding: 11px;
   }
 }

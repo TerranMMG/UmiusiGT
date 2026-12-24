@@ -1,9 +1,16 @@
 import { MEDAL_VALUES, PLAYER_MAX_ICE } from '../game/constants.ts';
 import { UmiusiEngine } from '../game/engine.ts';
 import { ArtRegistry, type ArtId } from '../game/render/artRegistry.ts';
+import { downloadReceiptPng } from '../game/render/receiptCard.ts';
 import {
+  ARCADE_KEY_BINDINGS,
+  DEFAULT_KEY_BINDINGS,
+  KEY_ACTION_ORDER,
+  type KeyAction,
+  formatKeyCode,
   loadLeaderboard,
   qualifiesForBoard,
+  rebindKeyAction,
   saveScore,
   type StorageGameMode,
 } from '../game/storage.ts';
@@ -54,6 +61,10 @@ export class ArcadeApp {
   private engine!: UmiusiEngine;
   private latestHud: HudSnapshot | null = null;
   private leaderboardOpen = false;
+  private optionsOpen = false;
+  private bindingAction: KeyAction | null = null;
+  private receiptToastTimer = 0;
+  private lastBindLang = '';
   private leaderboardTab: StorageGameMode = 'campaign';
   private scoreSavedForRun = false;
   private lastCutinKey = '';
@@ -82,6 +93,27 @@ export class ArcadeApp {
       this.latestHud = snap;
       this.renderHud(snap);
     });
+    this.engine.setMenuNavHandler((dir) => this.handleGamepadMenuNav(dir));
+  }
+
+  private handleGamepadMenuNav(dir: 'up' | 'down' | 'left' | 'right' | 'confirm'): void {
+    const h = this.latestHud;
+    if (!h || this.scoreSavedForRun) return;
+    if (h.state !== 'victory' && h.state !== 'gameover') return;
+    if (!qualifiesForBoard(h.mode, h.score)) return;
+    if (dir === 'up') this.spinWheel(this.activeWheel, 1);
+    else if (dir === 'down') this.spinWheel(this.activeWheel, -1);
+    else if (dir === 'left') {
+      this.activeWheel = (this.activeWheel + 2) % 3;
+      this.engine.audio.playSfx('ui');
+      this.refreshWheelDisplay();
+    } else if (dir === 'right') {
+      this.activeWheel = (this.activeWheel + 1) % 3;
+      this.engine.audio.playSfx('ui');
+      this.refreshWheelDisplay();
+    } else if (dir === 'confirm') {
+      this.commitWheelScore();
+    }
   }
 
   private q<T extends HTMLElement>(selector: string): T {
@@ -105,6 +137,8 @@ export class ArcadeApp {
             <button class="rocker-btn" id="btn-lang" type="button">EN</button>
             <button class="rocker-btn" id="btn-ctrl" type="button">KB</button>
             <button class="rocker-btn" id="btn-crt" type="button">CRT</button>
+            <button class="rocker-btn" id="btn-opt" type="button">OPT</button>
+            <span class="pad-pill" id="ui-pad-pill">PAD</span>
             <button class="rocker-btn icon-btn" id="btn-mute" type="button" aria-label="Mute">${speakerIconSvg(false)}</button>
             <label class="vol-wrap">
               <span id="ui-vol-label">VOL</span>
@@ -292,9 +326,43 @@ export class ArcadeApp {
                   </div>
                   <div class="hidden" id="ui-saved-msg" style="font-size: 12px; font-weight: 900; color: #1f8a65;"></div>
                   <div class="btn-row">
+                    <button class="arcade-btn secondary" id="btn-receipt" type="button">PRINT RECEIPT</button>
+                  </div>
+                  <div class="hidden" id="ui-receipt-msg" style="font-size: 11px; font-weight: 800; color: #1f56ba;"></div>
+                  <div class="btn-row">
                     <button class="arcade-btn primary" id="btn-end-retry" type="button"></button>
                     <button class="arcade-btn ghost" id="btn-end-title" type="button"></button>
                   </div>
+                </div>
+              </div>
+
+              <!-- v1.1 Options & Keybinds Modal -->
+              <div class="overlay-layer hidden" id="ov-options">
+                <div class="modal-card options-card">
+                  <h2 class="modal-title" id="ui-opt-title">OPTIONS</h2>
+                  <div class="opt-section-label" id="ui-opt-acc-heading">ACCESSIBILITY</div>
+                  <div class="opt-toggle-list">
+                    <button class="opt-toggle-row" id="btn-opt-hc" type="button">
+                      <span id="lbl-opt-hc"></span>
+                      <span class="opt-pill" id="val-opt-hc">OFF</span>
+                    </button>
+                    <button class="opt-toggle-row" id="btn-opt-rf" type="button">
+                      <span id="lbl-opt-rf"></span>
+                      <span class="opt-pill" id="val-opt-rf">OFF</span>
+                    </button>
+                    <button class="opt-toggle-row" id="btn-opt-vib" type="button">
+                      <span id="lbl-opt-vib"></span>
+                      <span class="opt-pill" id="val-opt-vib">ON</span>
+                    </button>
+                  </div>
+                  <div class="opt-section-label" id="ui-opt-key-heading">KEYBINDS</div>
+                  <div class="keybind-hint hidden" id="ui-keybind-prompt"></div>
+                  <div class="keybind-grid" id="ui-keybind-grid"></div>
+                  <div class="btn-row">
+                    <button class="rocker-btn" id="btn-preset-wasd" type="button">WASD</button>
+                    <button class="rocker-btn" id="btn-preset-arcade" type="button">ARCADE</button>
+                  </div>
+                  <button class="arcade-btn primary" id="btn-opt-close" type="button"></button>
                 </div>
               </div>
 
@@ -321,6 +389,14 @@ export class ArcadeApp {
                   <button class="arcade-btn ghost" id="btn-board-close" type="button"></button>
                 </div>
               </div>
+            </div>
+
+            <!-- Touch Action Dock (shown on coarse pointers / narrow viewports) -->
+            <div class="touch-dock" id="ui-touch-dock">
+              <button class="touch-btn" id="btn-touch-focus" type="button">FOCUS</button>
+              <button class="touch-btn" id="btn-touch-form" type="button">FORM</button>
+              <button class="touch-btn dash" id="btn-touch-dash" type="button">DASH</button>
+              <button class="touch-btn super" id="btn-touch-super" type="button">SUPER!</button>
             </div>
 
             <!-- Physical Coin-Slot Control Deck -->
@@ -500,6 +576,91 @@ export class ArcadeApp {
       if (!this.latestHud) return;
       this.engine.setCrt(!this.latestHud.crt);
     });
+    this.q('#btn-opt').addEventListener('click', () => this.openOptionsModal());
+    this.q('#btn-opt-close').addEventListener('click', () => this.closeOptionsModal());
+    this.q('#btn-opt-hc').addEventListener('click', () => {
+      if (!this.latestHud) return;
+      this.engine.audio.playSfx('ui');
+      this.engine.setHighContrastBullets(!this.latestHud.highContrastBullets);
+    });
+    this.q('#btn-opt-rf').addEventListener('click', () => {
+      if (!this.latestHud) return;
+      this.engine.audio.playSfx('ui');
+      this.engine.setReducedFlash(!this.latestHud.reducedFlash);
+    });
+    this.q('#btn-opt-vib').addEventListener('click', () => {
+      if (!this.latestHud) return;
+      this.engine.audio.playSfx('ui');
+      this.engine.setGamepadVibration(!this.latestHud.gamepadVibration);
+    });
+    this.q('#btn-preset-wasd').addEventListener('click', () => {
+      this.bindingAction = null;
+      this.engine.setCapturingKey(false);
+      this.engine.audio.playSfx('ui');
+      this.engine.setKeyBindings({ ...DEFAULT_KEY_BINDINGS });
+      if (this.latestHud) this.renderKeybindGrid(this.latestHud);
+    });
+    this.q('#btn-preset-arcade').addEventListener('click', () => {
+      this.bindingAction = null;
+      this.engine.setCapturingKey(false);
+      this.engine.audio.playSfx('ui');
+      this.engine.setKeyBindings({ ...ARCADE_KEY_BINDINGS });
+      if (this.latestHud) this.renderKeybindGrid(this.latestHud);
+    });
+
+    // Touch Action Dock buttons (pointer events avoid 300ms click delay)
+    const touchFocus = this.q('#btn-touch-focus');
+    touchFocus.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.engine.setTouchFocus(true);
+      touchFocus.classList.add('active');
+    });
+    const endTouchFocus = (): void => {
+      this.engine.setTouchFocus(false);
+      touchFocus.classList.remove('active');
+    };
+    touchFocus.addEventListener('pointerup', endTouchFocus);
+    touchFocus.addEventListener('pointercancel', endTouchFocus);
+    touchFocus.addEventListener('pointerleave', endTouchFocus);
+    this.q('#btn-touch-form').addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.engine.toggleFormation();
+    });
+    this.q('#btn-touch-dash').addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.engine.triggerDash();
+    });
+    this.q('#btn-touch-super').addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.engine.triggerIpo();
+    });
+
+    this.q('#btn-receipt').addEventListener('click', () => {
+      if (!this.latestHud) return;
+      const initials = this.wheelIndices.map((i) => WHEEL_CHARS[i]).join('');
+      downloadReceiptPng({
+        lang: this.latestHud.lang,
+        mode: this.latestHud.mode,
+        initials,
+        score: this.latestHud.score,
+        arches: this.latestHud.arches,
+        rank: this.latestHud.rank,
+        oneCC: this.latestHud.oneCC,
+        maxCombo: this.latestHud.maxCombo,
+        enemiesListed: this.latestHud.enemiesListed,
+        ly: this.latestHud.ly,
+        stageReached: this.latestHud.stageReached,
+        continuesUsed: this.latestHud.continuesUsed,
+        comboHistory: this.latestHud.comboHistory,
+        date: new Date().toISOString().slice(0, 10),
+      });
+      this.engine.audio.playSfx('stamp');
+      const msg = this.q('#ui-receipt-msg');
+      msg.textContent = getDict(this.latestHud.lang).options.receiptSaved;
+      msg.classList.remove('hidden');
+      window.clearTimeout(this.receiptToastTimer);
+      this.receiptToastTimer = window.setTimeout(() => msg.classList.add('hidden'), 2800);
+    });
     this.q('#btn-mute').addEventListener('click', () => {
       if (!this.latestHud) return;
       this.engine.setMuted(!this.latestHud.muted);
@@ -571,10 +732,26 @@ export class ArcadeApp {
     this.q('#btn-end-title').addEventListener('click', () => this.engine.returnToTitle());
     this.q('#btn-save-score').addEventListener('click', () => this.commitWheelScore());
 
-    // Keyboard navigation for classic A–Z 3-slot Wheel Name Entry
+    // Keyboard navigation for Options key capture & classic A–Z 3-slot Wheel Name Entry
     window.addEventListener('keydown', (e) => {
+      if (this.bindingAction && this.latestHud) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.code === 'Escape') {
+          this.bindingAction = null;
+          this.engine.setCapturingKey(false);
+          this.renderKeybindGrid(this.latestHud);
+          return;
+        }
+        const nextBindings = rebindKeyAction(this.latestHud.keyBindings, this.bindingAction, e.code);
+        this.bindingAction = null;
+        this.engine.setCapturingKey(false);
+        this.engine.audio.playSfx('ui');
+        this.engine.setKeyBindings(nextBindings);
+        return;
+      }
       const h = this.latestHud;
-      if (!h || this.scoreSavedForRun) return;
+      if (!h || this.scoreSavedForRun || this.optionsOpen) return;
       if (h.state !== 'victory' && h.state !== 'gameover') return;
       if (!qualifiesForBoard(h.mode, h.score)) return;
       if (e.code === 'ArrowUp') {
@@ -611,6 +788,20 @@ export class ArcadeApp {
     this.q('#btn-ctrl').textContent = h.controlMode === 'keyboard' ? dict.nav.kbMode : dict.nav.mouseMode;
     this.q('#btn-crt').textContent = dict.nav.crt;
     this.q('#btn-crt').classList.toggle('active', h.crt);
+    this.q('#btn-opt').textContent = dict.nav.options;
+    this.q('#btn-opt').classList.toggle('active', this.optionsOpen);
+    const padPill = this.q('#ui-pad-pill');
+    padPill.textContent = dict.nav.padReady;
+    padPill.classList.toggle('connected', h.gamepadConnected);
+    this.root.querySelector('.app-shell')?.classList.toggle('touch-active', h.touchDetected);
+    this.q('#btn-touch-focus').textContent = dict.options.touchFocus;
+    this.q('#btn-touch-form').textContent = `${dict.options.touchForm}: ${h.formation === 'wide' ? dict.hud.wide : dict.hud.focus}`;
+    const tdBtn = this.q<HTMLButtonElement>('#btn-touch-dash');
+    tdBtn.textContent = dict.options.touchDash;
+    tdBtn.classList.toggle('ready', h.fizz >= 30);
+    const tsBtn = this.q<HTMLButtonElement>('#btn-touch-super');
+    tsBtn.textContent = dict.options.touchSuper;
+    tsBtn.classList.toggle('ready', h.fizz >= 100);
     this.q('#btn-mute').innerHTML = speakerIconSvg(h.muted);
     this.q('#ui-vol-label').textContent = dict.nav.volume;
     this.q<HTMLInputElement>('#input-vol').value = String(Math.round(h.volume * 100));
@@ -667,11 +858,24 @@ export class ArcadeApp {
       if (wEl) wEl.textContent = unlocked ? dict.crew[cid].weapon : dict.hud.locked;
     }
 
-    if (this.lastControlsLang !== h.lang) {
-      this.lastControlsLang = h.lang;
+    const bindKeySig = `${h.lang}:${Object.values(h.keyBindings).join(',')}`;
+    if (this.lastControlsLang !== bindKeySig) {
+      this.lastControlsLang = bindKeySig;
       this.q('#ui-controls-heading').textContent = dict.hud.controlsTitle;
+      const kb = h.keyBindings;
+      const ctrlRows = [
+        {
+          key: `${formatKeyCode(kb.up)}/${formatKeyCode(kb.left)}/${formatKeyCode(kb.down)}/${formatKeyCode(kb.right)}`,
+          desc: dict.controls[0]?.desc ?? 'Move',
+        },
+        { key: formatKeyCode(kb.focus), desc: dict.controls[1]?.desc ?? 'Focus' },
+        { key: formatKeyCode(kb.formation), desc: dict.controls[2]?.desc ?? 'Formation' },
+        { key: formatKeyCode(kb.dash), desc: dict.controls[3]?.desc ?? 'Dash' },
+        { key: formatKeyCode(kb.super), desc: dict.controls[4]?.desc ?? 'Super' },
+        { key: formatKeyCode(kb.pause), desc: dict.controls[5]?.desc ?? 'Pause' },
+      ];
       const ctrlList = this.q('#ui-controls-list');
-      ctrlList.innerHTML = dict.controls
+      ctrlList.innerHTML = ctrlRows
         .map(
           (c) => `<div class="control-row"><span class="kbd-badge">${c.key}</span><span>${c.desc}</span></div>`,
         )
@@ -706,7 +910,10 @@ export class ArcadeApp {
 
     // Overlays
     if (h.state === 'title') this.lastPostcardStage = -1;
-    this.q('#ov-title').classList.toggle('hidden', h.state !== 'title' || this.leaderboardOpen || h.attractDemo);
+    this.q('#ov-title').classList.toggle(
+      'hidden',
+      h.state !== 'title' || this.leaderboardOpen || this.optionsOpen || h.attractDemo,
+    );
     this.q('#ui-title-sub').textContent = h.lang === 'zh' ? dict.brand.zhSub : dict.brand.enSub;
     this.q('#ui-title-tagline').textContent = dict.brand.tagline;
     this.q('#ui-push-start').textContent = dict.arcade.pushStart;
@@ -811,12 +1018,88 @@ export class ArcadeApp {
       }
       this.q('#ui-saved-msg').classList.toggle('hidden', !this.scoreSavedForRun);
       this.q('#ui-saved-msg').textContent = dict.overlays.savedMsg;
+      this.q('#btn-receipt').textContent = dict.options.receiptBtn;
       this.q('#btn-end-retry').textContent = dict.overlays.restartBtn;
       this.q('#btn-end-title').textContent = dict.overlays.titleBtn;
     }
 
+    this.q('#ov-options').classList.toggle('hidden', !this.optionsOpen);
+    if (this.optionsOpen) this.renderOptionsModal(h);
+
     this.q('#ov-board').classList.toggle('hidden', !this.leaderboardOpen);
     if (this.leaderboardOpen) this.renderLeaderboard(h);
+  }
+
+  private openOptionsModal(): void {
+    this.optionsOpen = true;
+    this.leaderboardOpen = false;
+    this.bindingAction = null;
+    this.engine.setCapturingKey(false);
+    this.engine.setLeaderboardOpen(false);
+    this.engine.setModalOpen(true);
+    this.engine.audio.playSfx('ui');
+    if (this.latestHud) this.renderHud(this.latestHud);
+  }
+
+  private closeOptionsModal(): void {
+    this.optionsOpen = false;
+    this.bindingAction = null;
+    this.engine.setCapturingKey(false);
+    this.engine.setModalOpen(false);
+    this.engine.audio.playSfx('ui');
+    if (this.latestHud) this.renderHud(this.latestHud);
+  }
+
+  private renderOptionsModal(h: HudSnapshot): void {
+    const dict = getDict(h.lang);
+    this.q('#ui-opt-title').textContent = dict.options.title;
+    this.q('#ui-opt-acc-heading').textContent = dict.options.accessibilityHeading;
+    this.q('#lbl-opt-hc').textContent = dict.options.highContrastBullets;
+    this.q('#val-opt-hc').textContent = h.highContrastBullets ? 'ON' : 'OFF';
+    this.q('#btn-opt-hc').classList.toggle('active', h.highContrastBullets);
+    this.q('#lbl-opt-rf').textContent = dict.options.reducedFlash;
+    this.q('#val-opt-rf').textContent = h.reducedFlash ? 'ON' : 'OFF';
+    this.q('#btn-opt-rf').classList.toggle('active', h.reducedFlash);
+    this.q('#lbl-opt-vib').textContent = dict.options.gamepadVibration;
+    this.q('#val-opt-vib').textContent = h.gamepadVibration ? 'ON' : 'OFF';
+    this.q('#btn-opt-vib').classList.toggle('active', h.gamepadVibration);
+    this.q('#ui-opt-key-heading').textContent = dict.options.keybindsHeading;
+    this.q('#btn-preset-wasd').textContent = dict.options.presetWasd;
+    this.q('#btn-preset-arcade').textContent = dict.options.presetArcade;
+    this.q('#btn-opt-close').textContent = dict.overlays.closeBtn;
+    this.renderKeybindGrid(h);
+  }
+
+  private renderKeybindGrid(h: HudSnapshot): void {
+    const dict = getDict(h.lang);
+    const prompt = this.q('#ui-keybind-prompt');
+    prompt.textContent = dict.options.pressKeyPrompt;
+    prompt.classList.toggle('hidden', this.bindingAction === null);
+
+    const grid = this.q('#ui-keybind-grid');
+    const sig = `${h.lang}:${this.bindingAction ?? ''}:${Object.values(h.keyBindings).join(',')}`;
+    if (this.lastBindLang === sig) return;
+    this.lastBindLang = sig;
+
+    grid.innerHTML = KEY_ACTION_ORDER.map((act) => {
+      const listening = this.bindingAction === act;
+      const label = dict.options.keyActions[act];
+      const keyLabel = listening ? '...' : formatKeyCode(h.keyBindings[act]);
+      return `<button class="keybind-row${listening ? ' listening' : ''}" data-action="${act}" type="button">
+        <span>${label}</span>
+        <span class="kbd-badge">${keyLabel}</span>
+      </button>`;
+    }).join('');
+
+    grid.querySelectorAll<HTMLButtonElement>('.keybind-row').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const act = btn.dataset.action as KeyAction;
+        this.bindingAction = this.bindingAction === act ? null : act;
+        this.engine.setCapturingKey(this.bindingAction !== null);
+        this.engine.audio.playSfx('ui');
+        if (this.latestHud) this.renderKeybindGrid(this.latestHud);
+      });
+    });
   }
 
   private renderLeaderboard(h: HudSnapshot): void {

@@ -2,12 +2,65 @@ export type StorageGameMode = 'campaign' | 'endless';
 export type ControlMode = 'keyboard' | 'mouse';
 export type RankGrade = 'D' | 'C' | 'B' | 'A' | 'S' | 'SSS';
 
+export type KeyAction =
+  | 'up'
+  | 'down'
+  | 'left'
+  | 'right'
+  | 'focus'
+  | 'formation'
+  | 'dash'
+  | 'super'
+  | 'pause';
+
+export type KeyBindings = Record<KeyAction, string>;
+
+export const KEY_ACTION_ORDER: readonly KeyAction[] = [
+  'up',
+  'down',
+  'left',
+  'right',
+  'focus',
+  'formation',
+  'dash',
+  'super',
+  'pause',
+];
+
+export const DEFAULT_KEY_BINDINGS: KeyBindings = {
+  up: 'KeyW',
+  down: 'KeyS',
+  left: 'KeyA',
+  right: 'KeyD',
+  focus: 'ShiftLeft',
+  formation: 'KeyQ',
+  dash: 'Space',
+  super: 'KeyX',
+  pause: 'KeyP',
+};
+
+export const ARCADE_KEY_BINDINGS: KeyBindings = {
+  up: 'ArrowUp',
+  down: 'ArrowDown',
+  left: 'ArrowLeft',
+  right: 'ArrowRight',
+  focus: 'ShiftLeft',
+  formation: 'KeyV',
+  dash: 'KeyC',
+  super: 'KeyX',
+  pause: 'KeyP',
+};
+
 export interface GameSettings {
   lang: 'zh' | 'en';
   controlMode: ControlMode;
   crt: boolean;
   muted: boolean;
   volume: number;
+  highContrastBullets: boolean;
+  reducedFlash: boolean;
+  gamepadVibration: boolean;
+  keyBindings: KeyBindings;
 }
 
 export interface LeaderboardEntry {
@@ -35,6 +88,10 @@ const DEFAULT_SETTINGS: GameSettings = {
   crt: true,
   muted: false,
   volume: 0.65,
+  highContrastBullets: false,
+  reducedFlash: false,
+  gamepadVibration: true,
+  keyBindings: { ...DEFAULT_KEY_BINDINGS },
 };
 
 const SEED_ENTRIES: Record<StorageGameMode, readonly LeaderboardEntry[]> = {
@@ -91,6 +148,117 @@ function clampVolume(value: number, fallback: number): number {
   return value;
 }
 
+/**
+ * Validates key bindings, fills missing entries with defaults, and prevents duplicate codes.
+ */
+export function sanitizeKeyBindings(
+  raw: unknown,
+  base: KeyBindings = DEFAULT_KEY_BINDINGS,
+): KeyBindings {
+  const source =
+    typeof raw === 'object' && raw !== null && !Array.isArray(raw)
+      ? (raw as Partial<Record<KeyAction, unknown>>)
+      : {};
+  const result: KeyBindings = { ...base };
+  const used = new Set<string>();
+
+  for (const action of KEY_ACTION_ORDER) {
+    const candidate = source[action];
+    if (
+      typeof candidate === 'string' &&
+      candidate.trim().length > 0 &&
+      candidate.length <= 24 &&
+      !used.has(candidate)
+    ) {
+      result[action] = candidate;
+      used.add(candidate);
+    } else if (!used.has(base[action])) {
+      result[action] = base[action];
+      used.add(base[action]);
+    } else {
+      const fallback = Object.values(DEFAULT_KEY_BINDINGS).find((code) => !used.has(code));
+      if (fallback) {
+        result[action] = fallback;
+        used.add(fallback);
+      }
+    }
+  }
+  return result;
+}
+
+/**
+ * Formats a DOM KeyboardEvent.code into a concise cabinet key label.
+ */
+export function formatKeyCode(code: string): string {
+  if (!code) return '?';
+  if (code.startsWith('Key') && code.length === 4) return code.slice(3);
+  if (code.startsWith('Digit') && code.length === 6) return code.slice(5);
+  switch (code) {
+    case 'ArrowUp':
+      return '↑';
+    case 'ArrowDown':
+      return '↓';
+    case 'ArrowLeft':
+      return '←';
+    case 'ArrowRight':
+      return '→';
+    case 'ShiftLeft':
+    case 'ShiftRight':
+      return 'Shift';
+    case 'ControlLeft':
+    case 'ControlRight':
+      return 'Ctrl';
+    case 'AltLeft':
+    case 'AltRight':
+      return 'Alt';
+    case 'Space':
+      return 'Space';
+    case 'Escape':
+      return 'Esc';
+    case 'Enter':
+      return 'Enter';
+    case 'Tab':
+      return 'Tab';
+    case 'Backspace':
+      return 'Bksp';
+    case 'BracketLeft':
+      return '[';
+    case 'BracketRight':
+      return ']';
+    case 'Semicolon':
+      return ';';
+    case 'Quote':
+      return "'";
+    case 'Comma':
+      return ',';
+    case 'Period':
+      return '.';
+    case 'Slash':
+      return '/';
+    default:
+      return code;
+  }
+}
+
+/**
+ * Updates a single action binding and cleanly swaps if another action already uses that code.
+ */
+export function rebindKeyAction(
+  current: KeyBindings,
+  action: KeyAction,
+  nextCode: string,
+): KeyBindings {
+  const prevCode = current[action];
+  const updated: KeyBindings = { ...current };
+  for (const other of KEY_ACTION_ORDER) {
+    if (other !== action && updated[other] === nextCode) {
+      updated[other] = prevCode;
+    }
+  }
+  updated[action] = nextCode;
+  return updated;
+}
+
 function normalizeSettings(raw: Partial<GameSettings> | null | undefined, base: GameSettings = DEFAULT_SETTINGS): GameSettings {
   const source = raw ?? {};
   return {
@@ -99,6 +267,19 @@ function normalizeSettings(raw: Partial<GameSettings> | null | undefined, base: 
     crt: typeof source.crt === 'boolean' ? source.crt : base.crt,
     muted: typeof source.muted === 'boolean' ? source.muted : base.muted,
     volume: typeof source.volume === 'number' ? clampVolume(source.volume, base.volume) : base.volume,
+    highContrastBullets:
+      typeof source.highContrastBullets === 'boolean'
+        ? source.highContrastBullets
+        : base.highContrastBullets,
+    reducedFlash: typeof source.reducedFlash === 'boolean' ? source.reducedFlash : base.reducedFlash,
+    gamepadVibration:
+      typeof source.gamepadVibration === 'boolean'
+        ? source.gamepadVibration
+        : base.gamepadVibration,
+    keyBindings:
+      source.keyBindings !== undefined
+        ? sanitizeKeyBindings(source.keyBindings, base.keyBindings)
+        : { ...base.keyBindings },
   };
 }
 

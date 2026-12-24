@@ -29,6 +29,8 @@ export interface RenderContextData {
   ipoActiveTimer: number;
   ipoBeamAlpha: number;
   screenFlash: number;
+  highContrastBullets: boolean;
+  reducedFlash: boolean;
   showArcadeHud: boolean;
   attractDemo: boolean;
   score: number;
@@ -269,7 +271,9 @@ export class ComicRenderer {
 
     // Enemy bullets crisp on top for arcade readability!
     for (const b of data.bullets) {
-      if (!b.dead && b.owner === 'enemy') this.drawBullet(pctx, b, data.time);
+      if (!b.dead && b.owner === 'enemy') {
+        this.drawBullet(pctx, b, data.time, data.highContrastBullets);
+      }
     }
 
     if (data.player.dashTimer > 0) {
@@ -281,8 +285,9 @@ export class ComicRenderer {
     ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = '#0C091F';
     ctx.fillRect(0, 0, GAME_W, GAME_H);
-    const sx = Math.round(data.shakeX / PIX_SCALE) * PIX_SCALE;
-    const sy = Math.round(data.shakeY / PIX_SCALE) * PIX_SCALE;
+    const shakeScale = data.reducedFlash ? 0.25 : 1;
+    const sx = Math.round((data.shakeX * shakeScale) / PIX_SCALE) * PIX_SCALE;
+    const sy = Math.round((data.shakeY * shakeScale) / PIX_SCALE) * PIX_SCALE;
     ctx.drawImage(this.offCanvas, sx, sy, GAME_W, GAME_H);
     ctx.restore();
 
@@ -296,7 +301,8 @@ export class ComicRenderer {
     }
 
     if (data.screenFlash > 0.01) {
-      ctx.fillStyle = `rgba(255, 248, 214, ${Math.min(0.85, data.screenFlash)})`;
+      const flashAlpha = Math.min(data.reducedFlash ? 0.14 : 0.85, data.screenFlash);
+      ctx.fillStyle = `rgba(255, 248, 214, ${flashAlpha})`;
       ctx.fillRect(0, 0, GAME_W, GAME_H);
     }
 
@@ -742,7 +748,12 @@ export class ComicRenderer {
     }
   }
 
-  private drawBullet(pctx: CanvasRenderingContext2D, b: Bullet, time: number): void {
+  private drawBullet(
+    pctx: CanvasRenderingContext2D,
+    b: Bullet,
+    time: number,
+    highContrast = false,
+  ): void {
     const x = px(b.x);
     const y = px(b.y);
     if (b.owner === 'player') {
@@ -752,6 +763,12 @@ export class ComicRenderer {
       else if (b.style === 'puffer-spine') this.drawBlit(pctx, this.sprites.bPuffer, x, y);
       else this.drawBlit(pctx, this.sprites.bMantis, x, y);
     } else {
+      if (highContrast) {
+        const cr = Math.max(4, px(b.r) + 2);
+        const pulseCol = (Math.floor(time * 12) & 1) === 0 ? '#00FFFF' : '#FFFFFF';
+        drawPxRing(pctx, x, y, cr + 1, '#090612');
+        drawPxRing(pctx, x, y, cr, pulseCol);
+      }
       if (b.style === 'arch-boom') {
         const frame = Math.floor(time * 12 + b.spin) & 3;
         this.drawBlit(pctx, this.sprites.bArchBoom[frame], x, y);

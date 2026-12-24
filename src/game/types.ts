@@ -1,7 +1,7 @@
 import type { CrewId, DialogueKey, Lang, RankGrade, SpeakerId } from '../i18n/types.ts';
-import type { ControlMode } from './storage.ts';
+import type { ControlMode, KeyAction, KeyBindings } from './storage.ts';
 
-export type { CrewId, DialogueKey, Lang, RankGrade, SpeakerId, ControlMode };
+export type { CrewId, DialogueKey, Lang, RankGrade, SpeakerId, ControlMode, KeyAction, KeyBindings };
 
 export type GameMode = 'campaign' | 'endless';
 export type Formation = 'wide' | 'focus';
@@ -329,6 +329,14 @@ export interface HudSnapshot {
   crt: boolean;
   muted: boolean;
   volume: number;
+  highContrastBullets: boolean;
+  reducedFlash: boolean;
+  gamepadVibration: boolean;
+  gamepadConnected: boolean;
+  touchDetected: boolean;
+  keyBindings: KeyBindings;
+  playTimeSec: number;
+  stageReached: number;
 
   stageIndex: number;
   endlessLoop: number;

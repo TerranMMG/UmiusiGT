@@ -81,6 +81,8 @@ export interface I18nDict {
     pause: string;
     resume: string;
     volume: string;
+    options: string;
+    padReady: string;
   };
   title: {
     startCampaign: string;
@@ -201,6 +203,24 @@ export interface I18nDict {
     nameEntryTitle: string;
     nameEntryHint: string;
     confirmBtn: string;
+  };
+  options: {
+    title: string;
+    accessibilityHeading: string;
+    highContrastBullets: string;
+    reducedFlash: string;
+    gamepadVibration: string;
+    keybindsHeading: string;
+    presetWasd: string;
+    presetArcade: string;
+    pressKeyPrompt: string;
+    keyActions: Record<'up' | 'down' | 'left' | 'right' | 'focus' | 'formation' | 'dash' | 'super' | 'pause', string>;
+    touchFocus: string;
+    touchForm: string;
+    touchDash: string;
+    touchSuper: string;
+    receiptBtn: string;
+    receiptSaved: string;
   };
   dialogues: Record<DialogueKey, DialogueLine>;
 }
