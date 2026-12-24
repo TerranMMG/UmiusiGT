@@ -3,6 +3,21 @@ export type PixelSprite = HTMLCanvasElement;
 const OUTLINE = '#130D24';
 const FLASH_COLOR = '#FFFDF6';
 
+function mixHex(hex: string, targetHex: string, ratio: number): string {
+  const a = parseInt(hex.slice(1), 16);
+  const b = parseInt(targetHex.slice(1), 16);
+  const ar = (a >> 16) & 0xff;
+  const ag = (a >> 8) & 0xff;
+  const ab = a & 0xff;
+  const br = (b >> 16) & 0xff;
+  const bg = (b >> 8) & 0xff;
+  const bb = b & 0xff;
+  const r = Math.round(ar + (br - ar) * ratio);
+  const g = Math.round(ag + (bg - ag) * ratio);
+  const bl = Math.round(ab + (bb - ab) * ratio);
+  return `#${((1 << 24) | (r << 16) | (g << 8) | bl).toString(16).slice(1)}`;
+}
+
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
   c.width = w;
@@ -138,13 +153,20 @@ class PixelBuf {
     for (const [x, y] of add) this.set(x, y, color);
   }
 
-  public toCanvas(flash = false): PixelSprite {
+  public toCanvas(flash: boolean | 'boss' = false): PixelSprite {
     const [c, ctx] = makeCanvas(this.w, this.h);
     for (let y = 0; y < this.h; y++) {
       for (let x = 0; x < this.w; x++) {
         const col = this.grid[y * this.w + x];
         if (!col) continue;
-        setPx(ctx, x, y, flash ? FLASH_COLOR : col);
+        let out = col;
+        if (flash && col !== OUTLINE) {
+          out =
+            flash === 'boss'
+              ? mixHex(col, '#FFF8E8', 0.36)
+              : mixHex(col, FLASH_COLOR, 0.5);
+        }
+        setPx(ctx, x, y, out);
       }
     }
     return c;
@@ -842,7 +864,7 @@ export class PixelSpriteBank {
     // Captain Slug bridge dome
     drawLandSlugIntoBuf(b, 35, 22, 7, 5, false);
     b.outline();
-    return b.toCanvas(flash);
+    return b.toCanvas(flash ? 'boss' : false);
   }
 
   private bakeBurgerBoss(flash: boolean): PixelSprite {
@@ -886,7 +908,7 @@ export class PixelSpriteBank {
     b.circle(36, 32, 4.5, '#E8353E');
     b.rect(34, 30, 3, 2, '#FFFFFF');
     b.outline();
-    return b.toCanvas(flash);
+    return b.toCanvas(flash ? 'boss' : false);
   }
 
   private bakeBurgerTurret(flash: boolean): PixelSprite {
@@ -897,7 +919,7 @@ export class PixelSpriteBank {
     b.rect(9, 7, 2, 1, '#FFF6D6');
     b.rect(15, 7, 2, 1, '#FFF6D6');
     b.outline();
-    return b.toCanvas(flash);
+    return b.toCanvas(flash ? 'boss' : false);
   }
 
   private bakeEmperorBoss(flash: boolean): PixelSprite {
@@ -933,7 +955,7 @@ export class PixelSpriteBank {
     b.set(35, 21, '#C9FAFF');
     b.set(34, 22, '#C9FAFF');
     b.outline();
-    return b.toCanvas(flash);
+    return b.toCanvas(flash ? 'boss' : false);
   }
 
   private bakeArchTowerAlive(flash: boolean): PixelSprite {
@@ -942,7 +964,7 @@ export class PixelSpriteBank {
     b.rect(7, 25, 14, 6, '#A81C24');
     b.rect(9, 27, 10, 2, '#FFC928');
     b.outline();
-    return b.toCanvas(flash);
+    return b.toCanvas(flash ? 'boss' : false);
   }
 
   private bakeArchTowerRuined(): PixelSprite {

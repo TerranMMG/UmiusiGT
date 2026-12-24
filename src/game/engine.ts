@@ -2049,7 +2049,11 @@ export class UmiusiEngine {
   private damageEnemy(idx: number, b: Bullet): void {
     const e = this.enemies[idx];
     if (!e) return;
-    e.hitFlash = 0.08;
+    if (e.isMidBoss) {
+      if (e.hitFlash <= 0) e.hitFlash = 0.12;
+    } else {
+      e.hitFlash = 0.06;
+    }
     e.knockbackY = Math.max(-7, e.knockbackY - 2.6);
     if (b.slowOnHit) e.slowTimer = 1.6;
 
@@ -2148,7 +2152,7 @@ export class UmiusiEngine {
           this.spawnImpactSparks(b.x, b.y, PALETTE.iceCyan, 2);
           return true;
         }
-        pt.hitFlash = 0.08;
+        if (pt.hitFlash <= 0) pt.hitFlash = 0.12;
         pt.hp -= b.damage * (b.armorBreak ? 1.5 : 1) * ipoScale;
         this.spawnImpactSparks(b.x, b.y, PALETTE.archYellow, 3);
         this.audio.playSfx(b.armorBreak ? 'bonk' : 'hit');
@@ -2186,7 +2190,7 @@ export class UmiusiEngine {
                 : 1
             : 1;
       boss.hp -= b.damage * dmgMult * ipoScale;
-      boss.hitFlash = 0.07;
+      if (boss.hitFlash <= 0) boss.hitFlash = 0.12;
       this.spawnImpactSparks(b.x, b.y, PALETTE.cream, 2);
       this.audio.playSfx(b.armorBreak ? 'bonk' : 'hit');
       if (boss.hp <= 0) {

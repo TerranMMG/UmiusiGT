@@ -73,6 +73,12 @@ function px(v: number): number {
   return Math.round(v / PIX_SCALE);
 }
 
+function isBossFlashActive(hitFlash: number, time: number): boolean {
+  if (hitFlash <= 0) return false;
+  if (hitFlash > 0.12) return (Math.floor(time * 24) & 1) === 0;
+  return hitFlash > 0.088;
+}
+
 /** Draw a crisp integer-pixel circle outline using mid-point steps (zero AA!). */
 function drawPxRing(
   pctx: CanvasRenderingContext2D,
@@ -537,7 +543,7 @@ export class ComicRenderer {
     const x = px(e.x);
     const y = px(e.y + e.knockbackY);
     const frame = Math.floor(time * 6 + e.id) & 1;
-    const flash = e.hitFlash > 0;
+    const flash = e.isMidBoss ? isBossFlashActive(e.hitFlash, time) : e.hitFlash > 0;
 
     // Flare-mirror laser telegraph & pixel beam
     if (e.kind === 'flare-mirror' && (e.laserWarn > 0 || e.laserFire > 0)) {
@@ -557,7 +563,7 @@ export class ComicRenderer {
     if (e.isMidBoss) {
       pctx.fillStyle = '#130D24';
       pctx.fillRect(x - 21, y - 6, 42, 12);
-      pctx.fillStyle = flash ? '#FFFFFF' : '#D99414';
+      pctx.fillStyle = flash ? '#FFE8A3' : '#D99414';
       pctx.fillRect(x - 20, y - 5, 40, 10);
       pctx.fillStyle = '#FFC928';
       pctx.fillRect(x - 19, y - 3, 8, 4);
@@ -629,7 +635,7 @@ export class ComicRenderer {
   private drawBoss(pctx: CanvasRenderingContext2D, b: BossState, time: number): void {
     const x = px(b.x);
     const y = px(b.y + Math.sin(time * 3) * 4);
-    const flash = b.hitFlash > 0;
+    const flash = isBossFlashActive(b.hitFlash, time);
 
     // Laser warning / beam
     if (b.laserState === 'warn') {
@@ -677,7 +683,9 @@ export class ComicRenderer {
         const ty = y + px(pt.offsetY);
         this.drawBlit(
           pctx,
-          pt.hitFlash > 0 ? this.sprites.burgerTurretFlash : this.sprites.burgerTurret,
+          isBossFlashActive(pt.hitFlash, time)
+            ? this.sprites.burgerTurretFlash
+            : this.sprites.burgerTurret,
           tx,
           ty,
         );
@@ -697,7 +705,9 @@ export class ComicRenderer {
           pctx.fillRect(Math.min(x, tx), ty + 4, Math.abs(x - tx), 3);
           this.drawBlit(
             pctx,
-            pt.hitFlash > 0 ? this.sprites.archTowerAliveFlash : this.sprites.archTowerAlive,
+            isBossFlashActive(pt.hitFlash, time)
+              ? this.sprites.archTowerAliveFlash
+              : this.sprites.archTowerAlive,
             tx,
             ty - 2,
           );
