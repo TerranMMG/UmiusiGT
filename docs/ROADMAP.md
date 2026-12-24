@@ -28,7 +28,7 @@ Post-v1.0 development roadmap for **UMIUSI GT: The Proxima Grand Tour** — evol
 | **v1.0.0** | Public Launch | 3-Stage Campaign, Endless GT, 12 comic arts, 16-bit pixel playfield, 4 classic arcade soul packs, Web Audio 80s synth | Shipped |
 | **v1.1.0** | Quality & Feel | Gamepad + rumble, mobile relative-drag touch & action dock, key rebinding + accessibility, PWA offline install, receipt PNG export | Shipped |
 | **v1.2.0** | Arcade Soul Expansion | Hidden `TEST / SERVICE` DIP menu, visual filters, Sound Test + live audio oscilloscope, Stage/Boss Practice, Boss Rush, 2-Min Caravan | Shipped |
-| **v1.5.0** | Depth & Community | Multi-flavor Cola Ice chassis, Overfizz (`100%` hold multiplier), Daily Seed Grand Tour, Stamp Trophy Wall & Gallery, PRNG replay codes | Planned |
+| **v1.5.0** | Depth & Community | Multi-flavor Cola Ice chassis, Overfizz (`100%` hold multiplier), Daily Seed Grand Tour, Stamp Trophy Wall & Gallery, PRNG replay codes | Shipped |
 | **v2.0.0** | The Return Tour | 2-ALL Return Loop (`4.24 → 0.00 LY`), True Last Boss, Drive-Thru space sector, new marine crewmates, 2P local co-op, new BGM & comic art | Future |
 
 ---
@@ -61,13 +61,13 @@ Post-v1.0 development roadmap for **UMIUSI GT: The Proxima Grand Tour** — evol
 - [x] **Boss Rush Mode:** 6 back-to-back encounters (3 mid-bosses + 3 major bosses), full crew, millisecond speedrun timer, dedicated leaderboard tab.
 - [x] **2-Minute Caravan Mode:** Tightly choreographed 120-second high-density score-attack stage with blitz boss bonus, dedicated leaderboard tab.
 
-### v1.5.0 — Depth & Community Edition (Planned)
+### v1.5.0 — Depth & Community Edition (Shipped)
 
-- [ ] **Multi-Flavor Cola Ice Chassis:** Classic Caramel (balanced), Zero-Soda (score-attack, lower dash cost, bigger graze), Sea-Salt Lemon (1CC defense, heat resistant).
-- [ ] **Overfizz (`100%` Hold Risk-Reward):** Holding full Fizz without triggering the Super Move pushes combo multiplier past `x8.0` up to `x16.0`, venting to `0%` if hit.
-- [ ] **Daily Seed Grand Tour:** Date-seeded deterministic stage remix + daily modifiers (zero backend).
-- [ ] **Stamp Trophy Wall & Postcard/Marine Gallery:** Persistent achievement stamps unlocking borders/palettes, fullscreen gallery of comic art with fun marine biology cards.
-- [ ] **Deterministic PRNG Input Replays:** Replace simulation `Math.random()` with seeded PRNG to export compact replay codes and replace the default Attract Demo with personal best runs.
+- [x] **Multi-Flavor Cola Ice Chassis:** Classic Caramel (balanced), Zero-Soda (score-attack, 20% dash cost, wider graze, -1 start ice), Sea-Salt Lemon (1CC defense, heat resistant, +15% shot dmg, huge hurt clear) with distinct 16-bit pixel raft palettes.
+- [x] **Overfizz (`100%` Hold Risk-Reward):** Holding full Fizz without triggering the Super Move pushes combo multiplier past `x8.0` up to `x16.0` (with crackling gold aura & bonus Super points), venting to `0%` if hit.
+- [x] **Daily Seed Grand Tour:** UTC date-seeded deterministic stage remix + 2 daily modifiers (`solar_flare`, `double_fries`, `turbo_fizz`, `armor_convoy`, `glass_cannon`, `point_blank`) and a dedicated 5th leaderboard tab.
+- [x] **Stamp Trophy Wall & Postcard/Marine Gallery:** 16 persistent ink-stamped trophies unlocking 4 cabinet themes (`Candy`, `84 Miami Neon`, `Proxima Gold`, `Deep Abyss`), fullscreen 12-illustration comic gallery, and 6 real-prototype marine biology encyclopedia cards.
+- [x] **Deterministic PRNG Input Replays:** Separated simulation `Mulberry32` PRNG from cosmetic FX RNG, added compact `UGT1-...` RLE replay codes, replay playback tab, and personal-best Attract Demo override.
 
 ### v2.0.0 — The Return Tour Expansion (Future)
 
@@ -106,7 +106,7 @@ Post-v1.0 development roadmap for **UMIUSI GT: The Proxima Grand Tour** — evol
 | **v1.0.0** | 公开初版 | 三关战役、无限 GT、12 张漫画插画、16-bit 像素战区、四大老街机灵魂包、纯 Web Audio 80s 合成 | 已发布 |
 | **v1.1.0** | 品质与触感版 | 原生手柄与震动、手机相对拖拽与触控按钮栏、自定义改键与无障碍选项、PWA 离线安装、快餐小票战绩图导出 | 已发布 |
 | **v1.2.0** | 街机魂进阶版 | 隐藏 `TEST / SERVICE` DIP 菜单、复古视觉滤镜、Sound Test 音乐盒 + 实时音频示波器、选关/Boss 练习、Boss Rush、2 分钟 Caravan | 已发布 |
-| **v1.5.0** | 玩法深度版 | 多口味可乐冰底盘、满气 OVERFIZZ 过载倍率、每日种子挑战、邮戳成就墙与图鉴画廊、确定性 PRNG 录像回放码 | 计划中 |
+| **v1.5.0** | 玩法深度版 | 多口味可乐冰底盘、满气 OVERFIZZ 过载倍率、每日种子挑战、邮戳成就墙与图鉴画廊、确定性 PRNG 录像回放码 | 已发布 |
 | **v2.0.0** | 返航大更新 | 2-ALL 返航模式（`4.24 → 0.00 LY`）与隐藏真 Boss、新关段「太空得来速」、新海洋伙伴、2P 本地同屏双打、新 BGM 与插画 | 远期规划 |
 
 ---
@@ -139,13 +139,13 @@ Post-v1.0 development roadmap for **UMIUSI GT: The Proxima Grand Tour** — evol
 - [x] **Boss Rush 连战模式：** 全员满编连续迎战 3 位中场强敌 + 3 位关底首领，配备毫秒级速通计时器与独立榜单。
 - [x] **2 分钟 Caravan 限时刷分赛：** 专属 120 秒高密度波次编排与冲刺 Boss 奖励，配备独立榜单。
 
-### v1.5.0 — 玩法深度版（计划中）
+### v1.5.0 — 玩法深度版（已发布）
 
-- [ ] **多口味可乐冰底盘选机：** 经典焦糖可乐（均衡）、零度苏打冰（刷分流：低冲刺消耗与大擦弹）、海盐柠檬冰沙（1CC 稳健流：抗热浪与强聚焦）。
-- [ ] **满气过载（OVERFIZZ）风险回报：** 满气不放招继续擦弹击杀可将连击倍率从 `x8.0` 突破至 `x16.0`，受击则强制泄压归零。
-- [ ] **每日特快种子挑战（Daily GT）：** 基于当天日期的固定随机种子与每日趣味词条（零后端）。
-- [ ] **邮戳成就墙与明信片/生物图鉴：** 收集邮戳解锁机台边框/配色，全屏欣赏漫画插画并附趣味真实海洋生物科普卡片。
-- [ ] **确定性 PRNG 录像回放码：** 将仿真随机数替换为种子 PRNG，导出极短回放码并支持用个人最佳局替换默认待机演示。
+- [x] **多口味可乐冰底盘选机：** 经典焦糖可乐（均衡）、零度苏打冰（刷分流：20% 低耗冲刺、大擦弹、初始少 1 冰）、海盐柠檬冰沙（1CC 稳健流：抗热浪、伤害 +15%、护体清弹更大），并配备专属 16-bit 像素冰块配色。
+- [x] **满气过载（OVERFIZZ）风险回报：** 满气不放招继续擦弹击杀可将连击倍率从 `x8.0` 突破至 `x16.0`（附金色过载光环与放大招加分），受击则强制泄压归零。
+- [x] **每日特快种子挑战（Daily GT）：** 基于 UTC 日期的确定性随机种子与每日双词条（热浪/双倍薯条/极速充气/重甲编队/脆冰/贴脸暴击），配备第 5 个独立排行榜分页。
+- [x] **邮戳成就墙与明信片/生物图鉴：** 16 枚持久化邮戳解锁 4 套机台配色主题（糖果机台 / 84 迈阿密霓虹 / 比邻星鎏金 / 深海幽青）、12 张复古插画全屏预览及 6 张真实原型海洋生物志卡片。
+- [x] **确定性 PRNG 录像回放码：** 仿真层全面切换至可设种子 `Mulberry32` PRNG，支持导出紧凑 `UGT1-...` RLE 回放码、图鉴粘贴播放与「设为标题最佳待机演示」。
 
 ### v2.0.0 — 返航大更新（远期规划）
 

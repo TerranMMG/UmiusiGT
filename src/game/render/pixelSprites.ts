@@ -271,6 +271,8 @@ function drawLandSlugIntoBuf(
 
 export class PixelSpriteBank {
   public readonly colaIce: [PixelSprite, PixelSprite, PixelSprite];
+  public readonly colaIceZero: [PixelSprite, PixelSprite, PixelSprite];
+  public readonly colaIceLemon: [PixelSprite, PixelSprite, PixelSprite];
   public readonly flame: [PixelSprite, PixelSprite];
   public readonly umiusi: [PixelSprite, PixelSprite];
 
@@ -331,7 +333,21 @@ export class PixelSpriteBank {
   public readonly pkPower: PixelSprite;
 
   constructor() {
-    this.colaIce = [this.bakeColaIce(0), this.bakeColaIce(1), this.bakeColaIce(2)];
+    this.colaIce = [
+      this.bakeColaIce(0, 'classic'),
+      this.bakeColaIce(1, 'classic'),
+      this.bakeColaIce(2, 'classic'),
+    ];
+    this.colaIceZero = [
+      this.bakeColaIce(0, 'zero'),
+      this.bakeColaIce(1, 'zero'),
+      this.bakeColaIce(2, 'zero'),
+    ];
+    this.colaIceLemon = [
+      this.bakeColaIce(0, 'lemon'),
+      this.bakeColaIce(1, 'lemon'),
+      this.bakeColaIce(2, 'lemon'),
+    ];
     this.flame = [this.bakeFlame(0), this.bakeFlame(1)];
     this.umiusi = [this.bakeUmiusi(0), this.bakeUmiusi(1)];
 
@@ -399,21 +415,27 @@ export class PixelSpriteBank {
     this.pkPower = this.bakePkPower();
   }
 
-  private bakeColaIce(damage: number): PixelSprite {
+  private bakeColaIce(damage: number, flavor: 'classic' | 'zero' | 'lemon' = 'classic'): PixelSprite {
     const b = new PixelBuf(32, 30);
+    const pal =
+      flavor === 'zero'
+        ? { rimHi: '#E0FFFF', rimLo: '#32E6B7', c1: '#7589A6', c2: '#3E4B66', c3: '#22273D', c4: '#101221' }
+        : flavor === 'lemon'
+          ? { rimHi: '#FFFDE0', rimLo: '#63F2FF', c1: '#FFF380', c2: '#FFD13B', c3: '#E6A217', c4: '#996200' }
+          : { rimHi: '#C9FAFF', rimLo: '#63F2FF', c1: '#FFB85C', c2: '#E27C2D', c3: '#B84E16', c4: '#6E2808' };
     // Faceted 16-bit crystal cola ice block
     b.ellipse(16, 15, 13, 12, (x, y, nx, ny) => {
       if (Math.abs(nx) + Math.abs(ny) > 1.48) return null;
-      // Frosted cyan bevel rim
+      // Frosted bevel rim
       const edge = Math.abs(nx) > 0.78 || Math.abs(ny) > 0.76 || Math.abs(nx) + Math.abs(ny) > 1.28;
       if (edge) {
-        return x < 16 && y < 14 ? '#C9FAFF' : '#63F2FF';
+        return x < 16 && y < 14 ? pal.rimHi : pal.rimLo;
       }
-      // 4-shade caramel amber interior + diagonal facet dithering
-      if (x + y < 22) return '#FFB85C';
-      if (x + y < 27) return (x + y) % 2 === 0 ? '#FFB85C' : '#E27C2D';
-      if (x + y < 35) return (x + y) % 2 === 0 ? '#E27C2D' : '#B84E16';
-      return '#6E2808';
+      // 4-shade interior + diagonal facet dithering
+      if (x + y < 22) return pal.c1;
+      if (x + y < 27) return (x + y) % 2 === 0 ? pal.c1 : pal.c2;
+      if (x + y < 35) return (x + y) % 2 === 0 ? pal.c2 : pal.c3;
+      return pal.c4;
     });
     // Diagonal white crystal specular glint
     b.rect(8, 7, 5, 2, '#FFFFFF');

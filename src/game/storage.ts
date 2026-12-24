@@ -1,12 +1,14 @@
+import { type ChassisId, sanitizeChassisId } from './systems/chassis.ts';
 import {
   DEFAULT_DIP_SETTINGS,
   type Difficulty,
   type DipSettings,
   sanitizeDipSettings,
 } from './systems/dip.ts';
+import { type CabinetThemeId, sanitizeCabinetTheme } from './systems/trophies.ts';
 
-export type { Difficulty, DipSettings };
-export type StorageGameMode = 'campaign' | 'endless' | 'boss_rush' | 'caravan';
+export type { Difficulty, DipSettings, ChassisId, CabinetThemeId };
+export type StorageGameMode = 'campaign' | 'endless' | 'boss_rush' | 'caravan' | 'daily';
 export type ControlMode = 'keyboard' | 'mouse';
 export type RankGrade = 'D' | 'C' | 'B' | 'A' | 'S' | 'SSS';
 
@@ -70,6 +72,8 @@ export interface GameSettings {
   gamepadVibration: boolean;
   keyBindings: KeyBindings;
   dip: DipSettings;
+  chassis: ChassisId;
+  cabinetTheme: CabinetThemeId;
 }
 
 export interface LeaderboardEntry {
@@ -82,6 +86,7 @@ export interface LeaderboardEntry {
   date: string;
   difficulty?: Difficulty;
   clearTimeMs?: number;
+  chassis?: ChassisId;
 }
 
 const SETTINGS_KEY = 'umiusi_gt_settings_v1';
@@ -90,6 +95,7 @@ const LEADERBOARD_KEYS: Record<StorageGameMode, string> = {
   endless: 'umiusi_gt_leaderboard_endless_v1',
   boss_rush: 'umiusi_gt_leaderboard_boss_rush_v1',
   caravan: 'umiusi_gt_leaderboard_caravan_v1',
+  daily: 'umiusi_gt_leaderboard_daily_v1',
 };
 
 const MAX_LEADERBOARD_ENTRIES = 8;
@@ -106,6 +112,8 @@ const DEFAULT_SETTINGS: GameSettings = {
   gamepadVibration: true,
   keyBindings: { ...DEFAULT_KEY_BINDINGS },
   dip: { ...DEFAULT_DIP_SETTINGS },
+  chassis: 'classic',
+  cabinetTheme: 'candy',
 };
 
 const SEED_ENTRIES: Record<StorageGameMode, readonly LeaderboardEntry[]> = {
@@ -132,6 +140,11 @@ const SEED_ENTRIES: Record<StorageGameMode, readonly LeaderboardEntry[]> = {
     { initials: 'UMI', score: 124500, arches: 14, rank: 'SSS', oneCC: true, stageReached: 1, date: '1994-08-19', difficulty: 'arcade' },
     { initials: 'JLY', score: 96400, arches: 11, rank: 'S', oneCC: true, stageReached: 1, date: '1994-08-19', difficulty: 'arcade' },
     { initials: 'PUF', score: 72000, arches: 8, rank: 'A', oneCC: true, stageReached: 1, date: '1994-08-19', difficulty: 'arcade' },
+  ],
+  daily: [
+    { initials: 'UMI', score: 98500, arches: 12, rank: 'S', oneCC: true, stageReached: 1, date: '1994-08-19', difficulty: 'arcade', chassis: 'zero' },
+    { initials: 'PG1', score: 74200, arches: 9, rank: 'A', oneCC: true, stageReached: 1, date: '1994-08-19', difficulty: 'arcade', chassis: 'classic' },
+    { initials: 'LMN', score: 58400, arches: 7, rank: 'B', oneCC: false, stageReached: 1, date: '1994-08-19', difficulty: 'arcade', chassis: 'lemon' },
   ],
 };
 
@@ -328,6 +341,11 @@ function normalizeSettings(raw: Partial<GameSettings> | null | undefined, base: 
         ? sanitizeKeyBindings(source.keyBindings, base.keyBindings)
         : { ...base.keyBindings },
     dip,
+    chassis: source.chassis !== undefined ? sanitizeChassisId(source.chassis) : base.chassis,
+    cabinetTheme:
+      source.cabinetTheme !== undefined
+        ? sanitizeCabinetTheme(source.cabinetTheme)
+        : base.cabinetTheme,
   };
 }
 
@@ -373,6 +391,9 @@ function sanitizeEntry(raw: Partial<LeaderboardEntry>): LeaderboardEntry {
   }
   if (typeof raw.clearTimeMs === 'number' && Number.isFinite(raw.clearTimeMs) && raw.clearTimeMs > 0) {
     entry.clearTimeMs = Math.round(raw.clearTimeMs);
+  }
+  if (raw.chassis === 'classic' || raw.chassis === 'zero' || raw.chassis === 'lemon') {
+    entry.chassis = raw.chassis;
   }
   return entry;
 }

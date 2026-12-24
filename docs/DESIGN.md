@@ -14,7 +14,7 @@
 > - **Primary Logo:** `UMIUSI GT`
 > - **Genre:** Browser-based 1982–1999 retro-futuristic comic cabinet × 16-bit pixel-art vertical arcade shoot-'em-up (shmup)
 > - **Target Hosting:** GitHub Pages static site (`https://terranmmg.github.io/UmiusiGT/`, zero backend, `base: './'`)
-> - **Status:** v1.2.0 Public Release Specification
+> - **Status:** v1.5.0 Public Release Specification
 
 ---
 
@@ -145,7 +145,7 @@ public/assets/art/         # manifest.json + 12 retro-comic JPG illustrations
 #### Audio Engine (`src/game/audio/synth.ts`)
 - Zero external audio assets; all music and SFX are synthesized via the browser Web Audio API with soft dynamics compression.
 - **Audio Engine (`src/game/audio/synth.ts`):** 7 synthesized BGM tracks (`title`, `stage1`, `stage2`, `stage3`, `boss`, `caravan`, `victory`), 20 SFX, plus an `AnalyserNode` feeding the live Sound Test / right-bay oscilloscope.
-- **v1.1–v1.2 Additions:** `src/game/input/gamepad.ts` (Gamepad API + rumble), `src/game/render/receiptCard.ts` (thermal receipt PNG export), `src/game/systems/dip.ts` (`NOVICE`/`ARCADE`/`MANIAC` difficulty, `AUTO-DASH`, `ALWAYS HITBOX`, `DYNAMIC RANK`, `CLEAN`/`CRT`/`GAMEBOY`/`HALFTONE` filters), `src/game/systems/modes.ts` (Boss Rush 6-encounter gauntlet, 120s Caravan script, Practice launcher), plus PWA manifest/icons/Service Worker (`public/manifest.webmanifest`, `public/icons/`, `public/sw.js`).
+- **v1.5.0 Depth & Community Modules:** `src/game/systems/prng.ts` (seeded Mulberry32 PRNG separating sim from FX RNG), `chassis.ts` (`classic`/`zero`/`lemon` pixel rafts & stat perks), `daily.ts` (UTC-seeded Daily GT + 6 modifiers), `trophies.ts` (16 ink-stamped achievements + 4 unlockable cabinet themes), and `replay.ts` (`UGT1-...` binary RLE input replay codec & personal-best Attract Demo).
 - **20 SFX effects:** `shoot`, `hit`, `explode`, `graze`, `pickup`, `arch`, `powerup`, `dash`, `ipo`, `bonk`, `hurt`, `clear`, `ui`, `coin`, `warning`, `medal`, `extend`, `tally`, `stamp`, `wipe`.
 
 #### Persistence (`src/game/storage.ts`)
@@ -174,7 +174,7 @@ public/assets/art/         # manifest.json + 12 retro-comic JPG illustrations
 > - **主标 Logo**：`UMIUSI GT`
 > - **游戏类型**：网页端 1982–1999 复古未来主义平面漫画机台 × 16-bit 像素战区 · 纵版街机弹幕射击（Shmup）
 > - **目标部署**：GitHub Pages 静态托管（`https://terranmmg.github.io/UmiusiGT/`，零后端、`base: './'`）
-> - **文档状态**：v1.2.0 公开发布定稿
+> - **文档状态**：v1.5.0 公开发布定稿
 
 ---
 
@@ -305,7 +305,7 @@ public/assets/art/         # manifest.json + 12 张复古漫画 JPG 插画
 #### 音频引擎（`src/game/audio/synth.ts`）
 - 零外部音频文件，基于浏览器原生 Web Audio API 实时合成并经过软压缩限幅防爆音。
 - **音频引擎（`src/game/audio/synth.ts`）：** 7 首实时合成 BGM（`title`、`stage1`、`stage2`、`stage3`、`boss`、`caravan`、`victory`）与 20 种音效，并通过 `AnalyserNode` 驱动 Sound Test 音乐盒与右栏实时音频示波器。
-- **v1.1–v1.2 扩展模块：** `src/game/input/gamepad.ts`（手柄与震动）、`src/game/render/receiptCard.ts`（战绩小票 PNG 导出）、`src/game/systems/dip.ts`（难度/自动冲刺/常显判定/动态 Rank/四档画面滤镜）、`src/game/systems/modes.ts`（Boss Rush 六连战、2 分钟 Caravan 波次脚本与专项练习配置），以及适配 GitHub Pages 的 PWA 清单/图标/Service Worker。
+- **v1.5.0 深度与社区模块：** `src/game/systems/prng.ts`（确定性 `Mulberry32` PRNG 分离仿真与特效随机）、`chassis.ts`（三口味可乐冰像素底盘与属性差异）、`daily.ts`（UTC 日期种子每日特快与 6 种词条）、`trophies.ts`（16 枚邮戳成就与 4 套解锁机台配色主题）、`replay.ts`（`UGT1-...` 二进制 RLE 录像分享码与个人最佳待机演示）。
 - **20 种音效**：`shoot`、`hit`、`explode`、`graze`、`pickup`、`arch`、`powerup`、`dash`、`ipo`、`bonk`、`hurt`、`clear`、`ui`、`coin`、`warning`、`medal`、`extend`、`tally`、`stamp`、`wipe`。
 
 #### 本地存储（`src/game/storage.ts`）

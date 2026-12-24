@@ -17,6 +17,7 @@ export interface ReceiptData {
   date: string;
   difficulty?: string;
   clearTimeMs?: number;
+  chassis?: string;
 }
 
 export interface ReceiptRow {
@@ -65,6 +66,8 @@ function modeLabel(mode: string, lang: Lang): string {
       return isZh ? 'BOSS RUSH 连战' : 'BOSS RUSH';
     case 'caravan':
       return isZh ? '2 分钟 CARAVAN' : '2-MIN CARAVAN';
+    case 'daily':
+      return isZh ? '每日特快 DAILY GT' : 'DAILY GRAND TOUR';
     case 'practice':
       return isZh ? '专项练习模式' : 'PRACTICE MODE';
     default:
@@ -106,6 +109,25 @@ export function buildReceiptLines(data: ReceiptData): ReceiptTextModel {
     rows.push({
       label: isZh ? '难度档位' : 'DIFFICULTY',
       value: data.difficulty.toUpperCase(),
+    });
+  }
+
+  if (data.chassis) {
+    const chLabel =
+      data.chassis === 'zero'
+        ? isZh
+          ? '零度苏打'
+          : 'ZERO-SODA'
+        : data.chassis === 'lemon'
+          ? isZh
+            ? '海盐柠檬'
+            : 'SEA-SALT LEMON'
+          : isZh
+            ? '经典焦糖'
+            : 'CLASSIC COLA';
+    rows.push({
+      label: isZh ? '可乐冰底盘' : 'ICE CHASSIS',
+      value: chLabel,
     });
   }
 
@@ -316,14 +338,15 @@ export function renderReceiptCanvas(data: ReceiptData): HTMLCanvasElement {
   ctx.stroke();
 
   const hist = data.comboHistory.length >= 2 ? data.comboHistory : [1, 1];
+  const maxYVal = hist.some((v) => v > 8) ? 16 : 8;
   ctx.beginPath();
   hist.forEach((v, i) => {
     const px = waveX + 8 + (i / (hist.length - 1)) * (waveW - 16);
-    const py = waveY + waveH - 10 - (Math.min(8, Math.max(1, v)) - 1) / 7 * (waveH - 20);
+    const py = waveY + waveH - 10 - (Math.min(maxYVal, Math.max(1, v)) - 1) / (maxYVal - 1) * (waveH - 20);
     if (i === 0) ctx.moveTo(px, py);
     else ctx.lineTo(px, py);
   });
-  ctx.strokeStyle = '#32E6B7';
+  ctx.strokeStyle = maxYVal > 8 ? '#FFC928' : '#32E6B7';
   ctx.lineWidth = 2.8;
   ctx.stroke();
 

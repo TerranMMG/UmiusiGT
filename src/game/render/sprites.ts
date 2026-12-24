@@ -32,11 +32,16 @@ export interface RenderContextData {
   highContrastBullets: boolean;
   reducedFlash: boolean;
   alwaysShowHitbox: boolean;
-  gameMode: 'campaign' | 'endless' | 'boss_rush' | 'caravan' | 'practice';
+  gameMode: 'campaign' | 'endless' | 'boss_rush' | 'caravan' | 'daily' | 'practice';
   bossRushStep: number;
   bossRushTotal: number;
   runElapsedMs: number;
   caravanTimeLeft: number;
+  dailyDate: string;
+  replayPlaying: boolean;
+  replayLabel: string;
+  recentTrophyText: string | null;
+  overfizzLabel: string;
   showArcadeHud: boolean;
   attractDemo: boolean;
   score: number;
@@ -510,9 +515,22 @@ export class ComicRenderer {
       this.drawBlit(pctx, flameSpr, x + 9, y + 14);
     }
 
-    // Faceted 16-bit Cola Ice Raft + damage cracks
+    // Faceted 16-bit Cola Ice Raft + damage cracks (multi-flavor v1.5 chassis!)
     const dmgState = p.maxIce - p.ice >= 2 ? 2 : p.maxIce - p.ice === 1 ? 1 : 0;
-    this.drawBlit(pctx, this.sprites.colaIce[dmgState], x, y + 1);
+    const raftSet =
+      p.chassis === 'zero'
+        ? this.sprites.colaIceZero
+        : p.chassis === 'lemon'
+          ? this.sprites.colaIceLemon
+          : this.sprites.colaIce;
+    if (p.overfizzActive) {
+      const auraCol = (Math.floor(time * 16) & 1) === 0 ? '#FFC928' : '#63F2FF';
+      drawPxRing(pctx, x, y, 19 + Math.round(p.overfizz * 3), auraCol, true, Math.floor(time * 18));
+      if (p.overfizz > 0.5) {
+        drawPxRing(pctx, x, y, 23, '#FFF8E8', true, -Math.floor(time * 22));
+      }
+    }
+    this.drawBlit(pctx, raftSet[dmgState], x, y + 1);
 
     // Great Sea Slug pixel hero sitting atop raft
     this.drawBlit(pctx, this.sprites.umiusi[frame], x + Math.round(p.bank * 1.5), y - 2);
@@ -1097,13 +1115,36 @@ export class ComicRenderer {
       const cs = Math.floor((left % 1) * 100);
       stTxt = `TIME ${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
       stColor = left <= 15 && Math.floor(data.time * 8) % 2 === 0 ? PALETTE.dinerRed : PALETTE.archYellow;
+    } else if (data.gameMode === 'daily') {
+      stTxt = `DAILY ${data.dailyDate.slice(5)}`;
+      stColor = PALETTE.mantisEmerald;
     } else if (data.gameMode === 'practice') {
       stTxt = `PRACTICE ST-${data.stageIndex + 1}`;
       stColor = PALETTE.gaugeMint;
     }
+    if (data.replayPlaying) {
+      stTxt = `▶ ${data.replayLabel}`;
+      stColor = PALETTE.archYellow;
+    }
     ctx.strokeText(stTxt, GAME_W - 12, 16);
     ctx.fillStyle = stColor;
     ctx.fillText(stTxt, GAME_W - 12, 16);
+
+    if (data.recentTrophyText) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(19, 13, 36, 0.94)';
+      ctx.strokeStyle = PALETTE.archYellow;
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.roundRect(GAME_W / 2 - 178, 36, 356, 30, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.font = '900 12.5px "Arial Black", "PingFang SC", system-ui, sans-serif';
+      ctx.fillStyle = PALETTE.archYellow;
+      ctx.fillText(`★ ${data.recentTrophyText}`, GAME_W / 2, 51);
+      ctx.restore();
+    }
 
     if (data.boss && !data.boss.defeatedTimer) {
       const bx = 56;
@@ -1196,19 +1237,32 @@ export class ComicRenderer {
     ctx.fillStyle = '#1C1830';
     ctx.fillRect(fx, GAME_H - 19, fw, 10);
     const fizzFull = data.player.fizz >= 100;
-    ctx.fillStyle = fizzFull
-      ? Math.floor(data.time * 10) % 2 === 0
+    const isOverfizz = data.player.overfizzActive;
+    ctx.fillStyle = isOverfizz
+      ? Math.floor(data.time * 14) % 2 === 0
         ? PALETTE.archYellow
-        : PALETTE.white
-      : PALETTE.colaLight;
+        : PALETTE.iceCyan
+      : fizzFull
+        ? Math.floor(data.time * 10) % 2 === 0
+          ? PALETTE.archYellow
+          : PALETTE.white
+        : PALETTE.colaLight;
     ctx.fillRect(fx, GAME_H - 19, fw * Math.min(1, data.player.fizz / 100), 10);
-    ctx.strokeStyle = PALETTE.cream;
+    if (isOverfizz && data.player.overfizz > 0.02) {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(fx, GAME_H - 21, fw * Math.min(1, data.player.overfizz), 2);
+    }
+    ctx.strokeStyle = isOverfizz ? PALETTE.archYellow : PALETTE.cream;
     ctx.lineWidth = 1;
     ctx.strokeRect(fx, GAME_H - 19, fw, 10);
     ctx.textAlign = 'left';
     ctx.font = '900 10px ui-monospace, "SF Mono", "Menlo", monospace';
-    ctx.fillStyle = fizzFull ? PALETTE.archYellow : PALETTE.cream;
-    ctx.fillText(fizzFull ? 'MAX [X]' : `${Math.round(data.player.fizz)}%`, fx + fw + 6, GAME_H - 14);
+    ctx.fillStyle = isOverfizz || fizzFull ? PALETTE.archYellow : PALETTE.cream;
+    ctx.fillText(
+      isOverfizz ? data.overfizzLabel : fizzFull ? 'MAX [X]' : `${Math.round(data.player.fizz)}%`,
+      fx + fw + 6,
+      GAME_H - 14,
+    );
 
     ctx.textAlign = 'right';
     ctx.fillStyle = PALETTE.archYellow;

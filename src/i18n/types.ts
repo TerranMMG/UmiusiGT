@@ -263,5 +263,62 @@ export interface I18nDict {
     practiceNoRankHint: string;
     trackNames: Record<'title' | 'stage1' | 'stage2' | 'stage3' | 'boss' | 'caravan' | 'victory', string>;
   };
+  v15: {
+    chassisNames: Record<'classic' | 'zero' | 'lemon', string>;
+    chassisPerks: Record<'classic' | 'zero' | 'lemon', string>;
+    overfizzBanner: string;
+    overfizzBarLabel: string;
+    fizzVented: string;
+    modeDaily: string;
+    dailyTab: string;
+    todayBadge: string;
+    galleryBtn: string;
+    galleryTitle: string;
+    tabStamps: string;
+    tabPostcards: string;
+    tabEncyclopedia: string;
+    tabReplays: string;
+    themeLabel: string;
+    themeNames: Record<'candy' | 'miami84' | 'proxima_gold' | 'deep_abyss', string>;
+    themeLockPrefix: string;
+    stampUnlockedPrefix: string;
+    trophies: Record<
+      | 'first_launch'
+      | 'proxima_clear'
+      | 'one_cc'
+      | 'rank_sss'
+      | 'ipo_35'
+      | 'fry_max'
+      | 'overfizz_peak'
+      | 'secret_hunter'
+      | 'no_miss_stage'
+      | 'zero_soda_clear'
+      | 'lemon_cool'
+      | 'boss_rush_clear'
+      | 'caravan_100k'
+      | 'daily_runner'
+      | 'maniac_survivor'
+      | 'full_crew',
+      { name: string; desc: string }
+    >;
+    dailyModifiers: Record<
+      'solar_flare' | 'double_fries' | 'turbo_fizz' | 'armor_convoy' | 'glass_cannon' | 'point_blank',
+      string
+    >;
+    bioCards: Record<
+      'umiusi' | 'pigeon' | 'jellyfish' | 'pufferfish' | 'mantis' | 'slug-boss',
+      { species: string; fact: string }
+    >;
+    copyReplayBtn: string;
+    copiedReplayMsg: string;
+    setDemoBtn: string;
+    demoSavedMsg: string;
+    watchSavedDemoBtn: string;
+    noSavedDemoMsg: string;
+    replayPlaceholder: string;
+    watchReplayBtn: string;
+    invalidReplayMsg: string;
+    replayHudTag: string;
+  };
   dialogues: Record<DialogueKey, DialogueLine>;
 }

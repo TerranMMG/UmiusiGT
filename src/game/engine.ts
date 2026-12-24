@@ -7,7 +7,6 @@ import {
   CONTINUE_SECONDS,
   EXTEND_THRESHOLDS,
   FIXED_DT,
-  FIZZ_DASH_COST,
   FIZZ_DASH_DURATION,
   FIZZ_DASH_SPEED,
   FIZZ_GRAZE_GAIN,
@@ -25,11 +24,8 @@ import {
   MEDAL_VALUES,
   PALETTE,
   PLAYER_FOCUS_SPEED,
-  PLAYER_GRAZE_R,
   PLAYER_HITBOX_R,
-  PLAYER_HURT_CLEAR_R,
   PLAYER_IFRAMES,
-  PLAYER_MAX_ICE,
   PLAYER_SPEED,
   PLAYER_START_ICE,
   PLAYER_START_X,
@@ -49,6 +45,16 @@ import {
   saveSettings,
 } from './storage.ts';
 import {
+  type ChassisId,
+  getChassisSpec,
+  sanitizeChassisId,
+} from './systems/chassis.ts';
+import {
+  type DailyConfig,
+  buildDailyWaves,
+  getDailyConfig,
+} from './systems/daily.ts';
+import {
   DEFAULT_DIP_SETTINGS,
   type DipSettings,
   getDifficultyTuning,
@@ -64,6 +70,33 @@ import {
   buildCaravanWaves,
   sanitizePracticeConfig,
 } from './systems/modes.ts';
+import { createRng, getUtcDateKey } from './systems/prng.ts';
+import {
+  INP_DASH,
+  INP_DOWN,
+  INP_FOCUS,
+  INP_FORM,
+  INP_LEFT,
+  INP_RIGHT,
+  INP_SUPER,
+  INP_UP,
+  type ReplayHeader,
+  type ReplayTickInput,
+  decodeReplay,
+  encodeReplay,
+  loadBestReplayCode,
+  saveBestReplayCode,
+} from './systems/replay.ts';
+import {
+  type CabinetThemeId,
+  TROPHY_ORDER,
+  type TrophyId,
+  evaluateTrophies,
+  isThemeUnlocked,
+  loadUnlockedTrophies,
+  sanitizeCabinetTheme,
+  unlockTrophies,
+} from './systems/trophies.ts';
 import { CREW_ORDER, createBoss, ENEMY_STATS, STAGES } from './systems/stages.ts';
 import type {
   BgProp,
@@ -133,6 +166,27 @@ export class UmiusiEngine {
   private gamepadVibration: boolean;
   private keyBindings: KeyBindings;
   private dip: DipSettings;
+  private chassis: ChassisId = 'classic';
+  private cabinetTheme: CabinetThemeId = 'candy';
+  private simRng = createRng(19940819);
+  private fxRng = createRng(19940820);
+  private runSeed = 19940819;
+  private dailyConfig: DailyConfig = getDailyConfig();
+  private overfizzIdleTimer = 0;
+  private ipoConvertCount = 0;
+  private maxIpoConvert = 0;
+  private secretPropsDestroyed = 0;
+  private replayRecording: ReplayTickInput[] = [];
+  private replayPlaying = false;
+  private replayTicks: ReplayTickInput[] = [];
+  private replayCursor = 0;
+  private replayHeader: ReplayHeader | null = null;
+  private lastReplayCode: string | null = null;
+  private hasSavedDemo = false;
+  private touchedThisTick = false;
+  private unlockedTrophies: TrophyId[] = [];
+  private recentTrophyId: TrophyId | null = null;
+  private recentTrophyTimer = 0;
   private rankLevel = 0;
   private bossRushStep = 0;
   private bossRushDelay = 0;
@@ -251,6 +305,13 @@ export class UmiusiEngine {
     this.gamepadVibration = settings.gamepadVibration;
     this.keyBindings = { ...settings.keyBindings };
     this.dip = { ...settings.dip };
+    this.chassis = sanitizeChassisId(settings.chassis);
+    this.cabinetTheme = sanitizeCabinetTheme(settings.cabinetTheme);
+    this.unlockedTrophies = loadUnlockedTrophies();
+    if (!isThemeUnlocked(this.cabinetTheme, this.unlockedTrophies.length)) {
+      this.cabinetTheme = 'candy';
+    }
+    this.hasSavedDemo = Boolean(loadBestReplayCode());
     this.crt = this.dip.visualFilter === 'crt';
     this.audio.setMuted(settings.muted);
     this.audio.setVolume(settings.volume);
@@ -273,25 +334,40 @@ export class UmiusiEngine {
     return board.length > 0 ? board[0].score : 0;
   }
 
+  private hasDailyMod(mod: DailyConfig['modifiers'][number]): boolean {
+    return this.mode === 'daily' && this.dailyConfig.modifiers.includes(mod);
+  }
+
   private getEffectiveTuning() {
     const base = getDifficultyTuning(this.dip.difficulty);
+    const ch = getChassisSpec(this.chassis);
     const rankFactor = this.dip.dynamicRank ? this.rankLevel : 0;
+    const dailyScore = this.hasDailyMod('glass_cannon') ? 1.4 : 1.0;
+    const dailyFire = this.hasDailyMod('turbo_fizz') ? 0.85 : 1.0;
     return {
       ...base,
       bulletSpeedMult: base.bulletSpeedMult * (1 + rankFactor * 0.1),
-      fireIntervalMult: base.fireIntervalMult * (1 - rankFactor * 0.15),
+      fireIntervalMult: base.fireIntervalMult * (1 - rankFactor * 0.15) * dailyFire,
+      heatRateMult: base.heatRateMult * ch.heatRateMult,
+      scoreMult: base.scoreMult * ch.scoreMult * dailyScore,
     };
   }
 
   private makeInitialPlayer(): PlayerState {
+    const ch = getChassisSpec(this.chassis);
+    const maxIce = ch.maxIce;
+    const startIce = Math.max(1, Math.min(maxIce, this.dip.startIce + ch.baseIceDelta));
     return {
       x: PLAYER_START_X,
       y: PLAYER_START_Y,
       vx: 0,
       vy: 0,
-      ice: PLAYER_START_ICE,
-      maxIce: PLAYER_MAX_ICE,
+      ice: startIce,
+      maxIce,
       fizz: 30,
+      overfizz: 0,
+      overfizzActive: false,
+      chassis: this.chassis,
       heat: 0,
       weaponLv: 1,
       crew: ['pigeon'],
@@ -320,14 +396,14 @@ export class UmiusiEngine {
     for (let i = 0; i < 72; i++) {
       const layer = (i % 3) as 0 | 1 | 2;
       this.stars.push({
-        x: Math.random() * GAME_W,
-        y: Math.random() * GAME_H,
+        x: this.fxRng.next() * GAME_W,
+        y: this.fxRng.next() * GAME_H,
         size: layer === 0 ? 1.5 : layer === 1 ? 2.4 : 3.2,
         speed: layer === 0 ? 32 : layer === 1 ? 74 : 138,
         layer,
         color:
           i % 7 === 0 ? PALETTE.iceCyan : i % 11 === 0 ? PALETTE.archYellow : PALETTE.cream,
-        twinkle: Math.random() * Math.PI * 2,
+        twinkle: this.fxRng.next() * Math.PI * 2,
       });
     }
   }
@@ -384,8 +460,8 @@ export class UmiusiEngine {
       return;
     }
 
-    // Wake up cleanly from Attract-Mode Demo
-    if (this.attractDemo) {
+    // Wake up cleanly from Attract-Mode Demo or Replay
+    if (this.attractDemo || this.replayPlaying) {
       this.stopAttractDemo();
       return;
     }
@@ -491,6 +567,7 @@ export class UmiusiEngine {
         this.player.x = clamp(this.player.x + dx * gain, 26, GAME_W - 26);
         this.player.y = clamp(this.player.y + dy * gain, 44, GAME_H - 42);
         this.player.bank += (clamp(dx / 8, -1, 1) - this.player.bank) * 0.45;
+        this.touchedThisTick = true;
       }
       return;
     }
@@ -650,8 +727,101 @@ export class UmiusiEngine {
     this.emitHud();
   }
 
+  public setChassis(id: ChassisId): void {
+    this.chassis = sanitizeChassisId(id);
+    this.player.chassis = this.chassis;
+    saveSettings({ chassis: this.chassis });
+    this.emitHud();
+  }
+
+  public setCabinetTheme(id: CabinetThemeId): void {
+    const clean = sanitizeCabinetTheme(id);
+    if (!isThemeUnlocked(clean, this.unlockedTrophies.length)) return;
+    this.cabinetTheme = clean;
+    saveSettings({ cabinetTheme: clean });
+    this.emitHud();
+  }
+
+  public saveLastRunAsDemo(): boolean {
+    if (!this.lastReplayCode) return false;
+    saveBestReplayCode(this.lastReplayCode);
+    this.hasSavedDemo = true;
+    this.emitHud();
+    return true;
+  }
+
+  public startReplay(code: string, isDemo = false): boolean {
+    const decoded = decodeReplay(code);
+    if (!decoded) return false;
+    this.audio.unlock();
+    this.attractIdleTimer = 0;
+    this.replayPlaying = true;
+    this.attractDemo = isDemo;
+    this.replayTicks = decoded.ticks;
+    this.replayCursor = 0;
+    this.replayHeader = decoded.header;
+    this.runSeed = decoded.header.seed;
+    this.simRng = createRng(this.runSeed);
+    this.mode = decoded.header.mode;
+    this.chassis = decoded.header.chassis;
+    this.dip = { ...decoded.header.dip };
+    if (decoded.header.mode === 'daily') {
+      this.dailyConfig = getDailyConfig(decoded.header.dailyDate);
+    }
+    this.score = 0;
+    this.combo = 0;
+    this.maxCombo = 0;
+    this.comboTimer = 0;
+    this.multiplier = 1;
+    this.comboHistory = Array(32).fill(1);
+    this.medalStep = 0;
+    this.arches = 0;
+    this.enemiesListed = 0;
+    this.rankLevel = 0;
+    this.bossRushStep = 0;
+    this.runElapsedMs = 0;
+    this.caravanTimeLeft = CARAVAN_DURATION_SEC;
+    this.continuesLeft = 0;
+    this.continuesUsed = 0;
+    this.player = this.makeInitialPlayer();
+    this.clearArenaEntities();
+    if (this.mode === 'endless') {
+      this.player.crew = ['pigeon', 'jellyfish', 'pufferfish', 'mantis'];
+      this.player.weaponLv = 2;
+      this.beginStage(0);
+    } else if (this.mode === 'boss_rush') {
+      this.player.crew = ['pigeon', 'jellyfish', 'pufferfish', 'mantis'];
+      this.player.weaponLv = 3;
+      this.player.fizz = 50;
+      this.startBossRushEncounter(0);
+    } else if (this.mode === 'caravan') {
+      this.player.crew = ['pigeon', 'jellyfish', 'pufferfish', 'mantis'];
+      this.player.weaponLv = 3;
+      this.stageIndex = 1;
+      this.waves = buildCaravanWaves();
+      this.state = 'playing';
+      this.audio.playBgm('caravan');
+    } else if (this.mode === 'daily') {
+      this.stageIndex = this.dailyConfig.stageIndex;
+      this.waves = buildDailyWaves(this.dailyConfig);
+      this.state = 'playing';
+      this.audio.playBgm(STAGES[this.stageIndex].bgm);
+    } else {
+      this.beginStage(0);
+    }
+    if (this.state === 'stage_intro') this.state = 'playing';
+    this.emitHud();
+    return true;
+  }
+
   private startAttractDemo(): void {
+    const saved = loadBestReplayCode();
+    if (saved && this.startReplay(saved, true)) {
+      return;
+    }
     this.attractDemo = true;
+    this.replayPlaying = false;
+    this.simRng = createRng(19940819);
     this.stageIndex = 0;
     this.stageTime = 0;
     this.endlessLoop = 0;
@@ -671,13 +841,90 @@ export class UmiusiEngine {
 
   private stopAttractDemo(): void {
     this.attractDemo = false;
+    this.replayPlaying = false;
+    this.replayTicks = [];
+    this.replayCursor = 0;
+    this.replayHeader = null;
     this.attractIdleTimer = 0;
     this.returnToTitle();
   }
 
+  private checkTrophies(
+    extra: Parameters<typeof evaluateTrophies>[0] extends infer T ? Partial<T> : never = {},
+  ): void {
+    if (this.attractDemo || this.replayPlaying || this.mode === 'practice') return;
+    const newlyEarned = evaluateTrophies(
+      {
+        mode: this.mode,
+        chassis: this.chassis,
+        difficulty: this.dip.difficulty,
+        crewCount: this.player.crew.length,
+        medalStep: this.medalStep,
+        maxIpoConvert: this.maxIpoConvert,
+        overfizz: this.player.overfizz,
+        secretPropsDestroyed: this.secretPropsDestroyed,
+        score: this.score,
+        rank: this.computeRank(),
+        oneCC: isAuthenticOneCC(this.continuesUsed, this.dip),
+        ...extra,
+      },
+      new Set(this.unlockedTrophies),
+    );
+    if (newlyEarned.length > 0) {
+      const res = unlockTrophies(newlyEarned);
+      this.unlockedTrophies = res.unlocked;
+      if (res.newlyAdded.length > 0) {
+        this.recentTrophyId = res.newlyAdded[0];
+        this.recentTrophyTimer = 3.2;
+        this.audio.playSfx('stamp');
+      }
+    }
+  }
+
+  private finalizeReplay(): void {
+    if (this.attractDemo || this.replayPlaying || this.mode === 'practice') return;
+    if (this.replayRecording.length === 0) return;
+    const header: ReplayHeader = {
+      v: 1,
+      mode: this.mode,
+      seed: this.runSeed,
+      chassis: this.chassis,
+      dip: { ...this.dip },
+      ...(this.mode === 'daily' ? { dailyDate: this.dailyConfig.dateKey } : {}),
+      score: this.score,
+      rank: this.computeRank(),
+      initials: 'UMI',
+      totalTicks: this.replayRecording.length,
+    };
+    this.lastReplayCode = encodeReplay(header, this.replayRecording);
+  }
+
+  private enterEndState(victory: boolean): void {
+    this.state = victory ? 'victory' : 'gameover';
+    this.audio.playBgm(victory ? 'victory' : 'none');
+    if (victory && this.mode !== 'practice') {
+      const rank = this.computeRank();
+      this.speak(rank === 'S' || rank === 'SSS' ? 'victory_s' : 'victory_normal', 8.0);
+    }
+    if (this.replayPlaying) {
+      this.replayPlaying = false;
+      this.emitHud();
+      return;
+    }
+    this.finalizeReplay();
+    this.checkTrophies({ victory });
+    this.emitHud();
+  }
+
   public startGame(mode: GameMode, practiceCfg?: PracticeConfig): void {
     this.audio.unlock();
-    if (this.attractDemo) this.attractDemo = false;
+    if (this.attractDemo || this.replayPlaying) {
+      this.attractDemo = false;
+      this.replayPlaying = false;
+      this.replayTicks = [];
+      this.replayCursor = 0;
+      this.replayHeader = null;
+    }
     this.attractIdleTimer = 0;
     if (mode !== 'practice') {
       if (this.credits <= 0) this.credits = 1;
@@ -687,6 +934,20 @@ export class UmiusiEngine {
       this.audio.playSfx('ui');
     }
     this.mode = mode;
+    if (mode === 'daily') {
+      this.dailyConfig = getDailyConfig(getUtcDateKey());
+      this.runSeed = this.dailyConfig.seed;
+    } else {
+      this.runSeed = ((Date.now() ^ 0x5f3759df) >>> 0) || 19940819;
+    }
+    this.simRng = createRng(this.runSeed);
+    this.replayRecording = [];
+    this.lastReplayCode = null;
+    this.overfizzIdleTimer = 0;
+    this.ipoConvertCount = 0;
+    this.maxIpoConvert = 0;
+    this.secretPropsDestroyed = 0;
+
     this.hiScore = mode === 'practice' ? 0 : Math.max(this.hiScore, this.readHiScore(mode));
     this.stageIndex = 0;
     this.endlessLoop = 0;
@@ -708,7 +969,7 @@ export class UmiusiEngine {
     this.runElapsedMs = 0;
     this.caravanTimeLeft = CARAVAN_DURATION_SEC;
     this.continuesLeft =
-      mode === 'boss_rush' || mode === 'caravan' ? 0 : MAX_CONTINUES;
+      mode === 'boss_rush' || mode === 'caravan' || mode === 'daily' ? 0 : MAX_CONTINUES;
     this.continuesUsed = 0;
     this.stageClearBonus = 0;
     this.tally = null;
@@ -716,16 +977,20 @@ export class UmiusiEngine {
     this.spokeHeatwave = false;
     this.spokeHighGraze = false;
     this.player = this.makeInitialPlayer();
-    this.player.ice = Math.min(PLAYER_MAX_ICE, this.dip.startIce);
+
+    if (mode !== 'practice') {
+      this.checkTrophies({ runStarted: true });
+    }
 
     if (mode === 'endless') {
       this.player.crew = ['pigeon', 'jellyfish', 'pufferfish', 'mantis'];
       this.player.weaponLv = 2;
+      this.checkTrophies();
     } else if (mode === 'boss_rush') {
       this.player.crew = ['pigeon', 'jellyfish', 'pufferfish', 'mantis'];
       this.player.weaponLv = 3;
       this.player.fizz = 50;
-      this.player.ice = PLAYER_MAX_ICE;
+      this.player.ice = this.player.maxIce;
       this.clearArenaEntities();
       this.startBossRushEncounter(0);
       return;
@@ -743,11 +1008,29 @@ export class UmiusiEngine {
       this.audio.playBgm('caravan');
       this.emitHud();
       return;
+    } else if (mode === 'daily') {
+      if (this.hasDailyMod('armor_convoy')) {
+        this.player.crew = ['pigeon', 'mantis'];
+      }
+      if (this.hasDailyMod('glass_cannon')) {
+        this.player.ice = Math.min(2, this.player.maxIce);
+      }
+      this.player.weaponLv = 2;
+      this.clearArenaEntities();
+      this.stageIndex = this.dailyConfig.stageIndex;
+      this.stageTime = 0;
+      this.stageArches = 0;
+      this.stageNoMiss = true;
+      this.waves = buildDailyWaves(this.dailyConfig);
+      this.state = 'playing';
+      this.audio.playBgm(STAGES[this.stageIndex].bgm);
+      this.emitHud();
+      return;
     } else if (mode === 'practice') {
       this.practiceConfig = sanitizePracticeConfig(practiceCfg ?? this.practiceConfig);
       this.player.crew = [...this.practiceConfig.crew];
       this.player.weaponLv = this.practiceConfig.weaponLv;
-      this.player.ice = PLAYER_MAX_ICE;
+      this.player.ice = this.player.maxIce;
       this.player.fizz = 50;
       this.clearArenaEntities();
       if (this.practiceConfig.startAtBoss) {
@@ -929,9 +1212,7 @@ export class UmiusiEngine {
 
   public giveUpContinue(): void {
     if (this.state !== 'continue') return;
-    this.state = 'gameover';
-    this.audio.playBgm('none');
-    this.emitHud();
+    this.enterEndState(false);
   }
 
   public returnToTitle(): void {
@@ -1033,7 +1314,17 @@ export class UmiusiEngine {
     if ((this.state !== 'playing' && this.state !== 'warning') || this.player.fizz < FIZZ_MAX || this.ipoActiveTimer > 0) {
       return;
     }
+    const overBonus = this.player.overfizz > 0.1 ? Math.round(this.player.overfizz * 12000) : 0;
+    if (overBonus > 0) {
+      this.score += overBonus;
+      this.addScoreFloat(this.player.x, this.player.y - 36, `+${overBonus}`, PALETTE.archYellow, 1.35);
+    }
     this.player.fizz = 0;
+    this.player.overfizz = 0;
+    this.player.overfizzActive = false;
+    this.overfizzIdleTimer = 0;
+    this.ipoConvertCount = 0;
+    this.multiplier = this.calcMultiplier(this.combo);
     this.player.heat = Math.max(0, this.player.heat - 60);
     this.player.iframeTimer = Math.max(this.player.iframeTimer, IPO_ACTIVE_TIME + 0.7);
     this.cutinTimer = IPO_CUTIN_TIME;
@@ -1166,6 +1457,10 @@ export class UmiusiEngine {
     this.time += dt;
     this.screenFlash = Math.max(0, this.screenFlash - rawDt * 2.2);
     this.extendBannerTimer = Math.max(0, this.extendBannerTimer - rawDt);
+    if (this.recentTrophyTimer > 0) {
+      this.recentTrophyTimer -= rawDt;
+      if (this.recentTrophyTimer <= 0) this.recentTrophyId = null;
+    }
     if (this.skillBanner) {
       this.skillBanner.life -= rawDt;
       if (this.skillBanner.life <= 0) this.skillBanner = null;
@@ -1310,16 +1605,18 @@ export class UmiusiEngine {
             1.45,
             1.8,
           );
-          this.state = 'victory';
-          this.audio.playBgm('victory');
-          this.emitHud();
+          this.enterEndState(true);
           return;
         }
       }
     }
 
-    // End attract demo gracefully after ~16 seconds
-    if (this.attractDemo && this.stageTime >= 16) {
+    // End attract demo gracefully after ~16–18s or when replay finishes
+    if (this.replayPlaying && this.replayCursor >= this.replayTicks.length) {
+      this.stopAttractDemo();
+      return;
+    }
+    if (this.attractDemo && this.stageTime >= (this.replayPlaying ? 18 : 16)) {
       this.stopAttractDemo();
       return;
     }
@@ -1375,39 +1672,39 @@ export class UmiusiEngine {
       s.y += s.speed * speedBoost * dt;
       if (s.y > GAME_H + 8) {
         s.y = -8;
-        s.x = Math.random() * GAME_W;
+        s.x = this.fxRng.next() * GAME_W;
       }
     }
 
     this.propSpawnTimer -= dt;
     if (this.propSpawnTimer <= 0) {
       this.propSpawnTimer = this.stageIndex === 1 ? 1.1 : 1.65;
-      const side = Math.random() < 0.5 ? 0.12 + Math.random() * 0.16 : 0.72 + Math.random() * 0.16;
+      const side = this.simRng.next() < 0.5 ? 0.12 + this.simRng.next() * 0.16 : 0.72 + this.simRng.next() * 0.16;
       const kind: BgProp['kind'] =
         this.stageIndex === 0
-          ? Math.random() < 0.5
+          ? this.simRng.next() < 0.5
             ? 'arch-beacon'
             : 'lamp'
           : this.stageIndex === 1
-            ? Math.random() < 0.65
+            ? this.simRng.next() < 0.65
               ? 'fry'
               : 'burger-sat'
             : 'arch-tower';
       const destructible =
-        kind !== 'lamp' && Math.random() < (this.stageIndex === 1 ? 0.45 : 0.34);
+        kind !== 'lamp' && this.simRng.next() < (this.stageIndex === 1 ? 0.45 : 0.34);
       this.bgProps.push({
         x: GAME_W * side,
         y: -46,
-        speed: this.stageIndex === 1 ? 95 + Math.random() * 45 : 70 + Math.random() * 25,
-        scale: destructible ? 1.08 : 0.72 + Math.random() * 0.42,
-        rot: kind === 'fry' ? Math.random() * Math.PI : 0,
-        vrot: kind === 'fry' ? (Math.random() - 0.5) * 1.4 : 0,
+        speed: this.stageIndex === 1 ? 95 + this.simRng.next() * 45 : 70 + this.simRng.next() * 25,
+        scale: destructible ? 1.08 : 0.72 + this.simRng.next() * 0.42,
+        rot: kind === 'fry' ? this.simRng.next() * Math.PI : 0,
+        vrot: kind === 'fry' ? (this.simRng.next() - 0.5) * 1.4 : 0,
         kind,
         destructible,
         hp: destructible ? 45 : 0,
         maxHp: destructible ? 45 : 0,
         hitFlash: 0,
-        secretKind: destructible ? (Math.random() < 0.5 ? 'crown' : 'arch') : undefined,
+        secretKind: destructible ? (this.simRng.next() < 0.5 ? 'crown' : 'arch') : undefined,
       });
     }
     for (let i = this.bgProps.length - 1; i >= 0; i--) {
@@ -1421,7 +1718,8 @@ export class UmiusiEngine {
 
   private updateHeatwave(dt: number): void {
     const cfg = STAGES[this.stageIndex];
-    if (!cfg.hasHeatwave || this.attractDemo) {
+    const hasHeat = cfg.hasHeatwave || this.hasDailyMod('solar_flare');
+    if (!hasHeat || this.attractDemo) {
       this.heatwaveActive = false;
       this.player.heat = Math.max(0, this.player.heat - dt * 15);
       return;
@@ -1457,6 +1755,68 @@ export class UmiusiEngine {
     p.pufferPuffTimer = Math.max(0, p.pufferPuffTimer - dt);
     p.mantisPunchTimer = Math.max(0, p.mantisPunchTimer - dt);
 
+    // Overfizz decay when holding 100% Fizz idle for > 2.5s
+    if (p.overfizzActive) {
+      this.overfizzIdleTimer += dt;
+      if (this.overfizzIdleTimer > 2.5) {
+        p.overfizz = Math.max(0, p.overfizz - dt * 0.15);
+        this.multiplier = this.calcMultiplier(this.combo);
+      }
+    }
+
+    if (this.replayPlaying) {
+      const tick = this.replayTicks[this.replayCursor++];
+      if (tick) {
+        p.focusing = Boolean(tick.mask & INP_FOCUS);
+        if (tick.mask & INP_FORM) this.toggleFormation();
+        if (tick.mask & INP_DASH) this.tryFizzDash();
+        if (tick.mask & INP_SUPER) this.triggerIpo();
+        if (p.dashTimer > 0) {
+          p.dashTimer -= dt;
+          p.x += p.dashDirX * FIZZ_DASH_SPEED * dt;
+          p.y += p.dashDirY * FIZZ_DASH_SPEED * dt;
+          if (this.simRng.next() < 0.7) {
+            this.foams.push({
+              x: p.x + (this.simRng.next() - 0.5) * 14,
+              y: p.y + (this.simRng.next() - 0.5) * 10,
+              r: FOAM_WAKE_R,
+              life: FOAM_WAKE_LIFE,
+              maxLife: FOAM_WAKE_LIFE,
+            });
+          }
+          this.spawnBubble(p.x, p.y, 2, PALETTE.iceCyan);
+        } else if (tick.pointer) {
+          const dx = tick.pointer.x - p.x;
+          p.x = clamp(tick.pointer.x, 26, GAME_W - 26);
+          p.y = clamp(tick.pointer.y, 44, GAME_H - 42);
+          p.bank += (clamp(dx / 12, -1, 1) - p.bank) * Math.min(1, dt * 12);
+        } else {
+          let rix = 0;
+          let riy = 0;
+          if (tick.mask & INP_LEFT) rix -= 1;
+          if (tick.mask & INP_RIGHT) rix += 1;
+          if (tick.mask & INP_UP) riy -= 1;
+          if (tick.mask & INP_DOWN) riy += 1;
+          if (rix !== 0 || riy !== 0) {
+            const len = Math.max(1, Math.hypot(rix, riy));
+            const ch = getChassisSpec(p.chassis);
+            const speed = p.focusing
+              ? PLAYER_FOCUS_SPEED * ch.focusSpeedMult
+              : PLAYER_SPEED * ch.speedMult;
+            p.x += (rix / len) * speed * dt;
+            p.y += (riy / len) * speed * dt;
+            p.bank += (rix - p.bank) * Math.min(1, dt * 12);
+          } else {
+            p.bank *= 0.85;
+          }
+        }
+        p.x = clamp(p.x, 26, GAME_W - 26);
+        p.y = clamp(p.y, 44, GAME_H - 42);
+      }
+      this.firePlayerWeapons(dt);
+      return;
+    }
+
     if (this.attractDemo) {
       // Friendly AI pilot dodges nearby bullets gently & sweeps beneath enemies
       const desiredX =
@@ -1472,6 +1832,7 @@ export class UmiusiEngine {
       return;
     }
 
+    const ch = getChassisSpec(p.chassis);
     const focusing = this.isActionHeld('focus') || this.touchFocusHeld || this.lastPadSample.focus;
     p.focusing = focusing;
 
@@ -1490,10 +1851,10 @@ export class UmiusiEngine {
       p.dashTimer -= dt;
       p.x += p.dashDirX * FIZZ_DASH_SPEED * dt;
       p.y += p.dashDirY * FIZZ_DASH_SPEED * dt;
-      if (Math.random() < 0.7) {
+      if (this.simRng.next() < 0.7) {
         this.foams.push({
-          x: p.x + (Math.random() - 0.5) * 14,
-          y: p.y + (Math.random() - 0.5) * 10,
+          x: p.x + (this.simRng.next() - 0.5) * 14,
+          y: p.y + (this.simRng.next() - 0.5) * 10,
           r: FOAM_WAKE_R,
           life: FOAM_WAKE_LIFE,
           maxLife: FOAM_WAKE_LIFE,
@@ -1502,7 +1863,9 @@ export class UmiusiEngine {
       this.spawnBubble(p.x, p.y, 2, PALETTE.iceCyan);
     } else if (ix !== 0 || iy !== 0) {
       const len = Math.max(1, Math.hypot(ix, iy));
-      const speed = focusing ? PLAYER_FOCUS_SPEED : PLAYER_SPEED;
+      const speed = focusing
+        ? PLAYER_FOCUS_SPEED * ch.focusSpeedMult
+        : PLAYER_SPEED * ch.speedMult;
       p.vx = (ix / len) * speed;
       p.vy = (iy / len) * speed;
       p.x += p.vx * dt;
@@ -1512,7 +1875,9 @@ export class UmiusiEngine {
       const dx = this.pointerX - p.x;
       const dy = this.pointerY - p.y;
       const d = Math.hypot(dx, dy);
-      const speed = focusing ? PLAYER_FOCUS_SPEED : PLAYER_SPEED * 1.15;
+      const speed = focusing
+        ? PLAYER_FOCUS_SPEED * ch.focusSpeedMult
+        : PLAYER_SPEED * 1.15 * ch.speedMult;
       if (d > 4) {
         const move = Math.min(d, speed * dt);
         p.vx = (dx / d) * (move / dt);
@@ -1532,14 +1897,36 @@ export class UmiusiEngine {
     p.x = clamp(p.x, 26, GAME_W - 26);
     p.y = clamp(p.y, 44, GAME_H - 42);
 
+    // Record compact input tick for replay code export (non-practice runs only)
+    if (this.mode !== 'practice' && this.replayRecording.length < 21600) {
+      let mask = 0;
+      if (iy < -0.2) mask |= INP_UP;
+      if (iy > 0.2) mask |= INP_DOWN;
+      if (ix < -0.2) mask |= INP_LEFT;
+      if (ix > 0.2) mask |= INP_RIGHT;
+      if (focusing) mask |= INP_FOCUS;
+      if ((this.controlMode === 'mouse' && this.pointerActive) || this.touchedThisTick) {
+        this.replayRecording.push({ mask, pointer: { x: p.x, y: p.y } });
+      } else {
+        this.replayRecording.push({ mask });
+      }
+      this.touchedThisTick = false;
+    }
+
     this.firePlayerWeapons(dt);
   }
 
   private tryFizzDash(isAuto = false): void {
     const p = this.player;
-    if (p.dashCooldown > 0 || p.dashTimer > 0 || p.fizz < FIZZ_DASH_COST) return;
+    const dashCost = getChassisSpec(p.chassis).dashCost;
+    if (p.dashCooldown > 0 || p.dashTimer > 0 || p.fizz < dashCost) return;
 
-    p.fizz -= FIZZ_DASH_COST;
+    p.fizz -= dashCost;
+    if (p.fizz < FIZZ_MAX) {
+      p.overfizzActive = false;
+      p.overfizz = 0;
+      this.multiplier = this.calcMultiplier(this.combo);
+    }
     p.dashTimer = FIZZ_DASH_DURATION;
     p.dashCooldown = 0.36;
     p.iframeTimer = Math.max(p.iframeTimer, isAuto ? FIZZ_DASH_DURATION + 0.55 : FIZZ_DASH_DURATION + 0.14);
@@ -1744,7 +2131,7 @@ export class UmiusiEngine {
       vx,
       vy,
       r: style === 'salt' ? 6 : 5,
-      damage,
+      damage: Math.round(damage * getChassisSpec(this.player.chassis).shotDmgMult),
       age: 0,
       maxAge: 2.0,
       pierce,
@@ -1782,7 +2169,7 @@ export class UmiusiEngine {
       slowOnHit: false,
       armorBreak: false,
       grazed: false,
-      spin: Math.random() * Math.PI * 2,
+      spin: this.simRng.next() * Math.PI * 2,
       dead: false,
     });
   }
@@ -1806,6 +2193,13 @@ export class UmiusiEngine {
     }
 
     if (this.attractDemo || this.mode === 'boss_rush') return;
+
+    if (this.mode === 'daily') {
+      if (!this.bossSpawned && this.stageTime >= this.dailyConfig.durationSec) {
+        this.beginBossWarning(this.dailyConfig.bossKind, 0.92);
+      }
+      return;
+    }
 
     if (this.mode === 'caravan') {
       if (!this.bossSpawned && this.stageTime >= CARAVAN_BOSS_TIME_SEC) {
@@ -1897,7 +2291,7 @@ export class UmiusiEngine {
       shieldHp,
       maxShieldHp: shieldHp,
       age: 0,
-      fireTimer: isMidBoss ? 0.9 : 0.65 + Math.random() * 0.6,
+      fireTimer: isMidBoss ? 0.9 : 0.65 + this.simRng.next() * 0.6,
       paramA: sp.paramA ?? 1,
       paramB: sp.paramB ?? 0,
       hitFlash: 0,
@@ -1925,7 +2319,7 @@ export class UmiusiEngine {
       e.hitFlash = Math.max(0, e.hitFlash - dt);
       e.slowTimer = Math.max(0, e.slowTimer - dt);
       e.knockbackY *= Math.pow(0.05, dt);
-      const speedMult = e.slowTimer > 0 ? 0.55 : 1;
+      const speedMult = (e.slowTimer > 0 ? 0.55 : 1) * (this.hasDailyMod('double_fries') ? 1.12 : 1);
 
       if (e.motion === 'midboss') {
         const hoverY = 148;
@@ -2101,10 +2495,10 @@ export class UmiusiEngine {
 
     if (b.defeatedTimer > 0) {
       b.defeatedTimer -= dt;
-      if (Math.random() < 0.65) {
+      if (this.fxRng.next() < 0.65) {
         this.spawnExplosion(
-          b.x + (Math.random() - 0.5) * 140,
-          b.y + (Math.random() - 0.5) * 90,
+          b.x + (this.fxRng.next() - 0.5) * 140,
+          b.y + (this.fxRng.next() - 0.5) * 90,
           PALETTE.orangeHot,
           10,
           true,
@@ -2435,7 +2829,8 @@ export class UmiusiEngine {
         if (consumed) b.dead = true;
       } else {
         const d2 = distSq(b.x, b.y, p.x, p.y);
-        if (!b.grazed && d2 < (PLAYER_GRAZE_R + b.r) ** 2 && d2 > (PLAYER_HITBOX_R + b.r) ** 2) {
+        const grazeR = getChassisSpec(p.chassis).grazeRadius;
+        if (!b.grazed && d2 < (grazeR + b.r) ** 2 && d2 > (PLAYER_HITBOX_R + b.r) ** 2) {
           b.grazed = true;
           this.onGraze(b.x, b.y);
         }
@@ -2452,6 +2847,8 @@ export class UmiusiEngine {
     const prop = this.bgProps[idx];
     if (!prop) return;
     this.bgProps.splice(idx, 1);
+    this.secretPropsDestroyed += 1;
+    this.checkTrophies();
     const dict = getDict(this.lang);
     this.spawnExplosion(prop.x, prop.y, PALETTE.archYellow, 14, true);
     this.audio.playSfx('wipe');
@@ -2540,11 +2937,23 @@ export class UmiusiEngine {
     this.enemiesListed += 1;
     this.registerCombo();
 
-    // Point-blank close-range bonus (+25%)
+    // Point-blank close-range bonus (+25%, or +60% on Daily point_blank modifier)
     const close = distSq(e.x, e.y, this.player.x, this.player.y) <= POINT_BLANK_R * POINT_BLANK_R;
-    const rawPts = close ? Math.round(e.score * 1.25) : e.score;
+    const closeMult = this.hasDailyMod('point_blank') ? 1.6 : 1.25;
+    const rawPts = close ? Math.round(e.score * closeMult) : e.score;
     const awarded = this.addScore(rawPts);
-    this.player.fizz = clamp(this.player.fizz + (e.dropsArch || e.isMidBoss ? 8 : 3), 0, FIZZ_MAX);
+    const fizzBoost = this.hasDailyMod('turbo_fizz') ? 1.5 : 1;
+    this.player.fizz = clamp(this.player.fizz + (e.dropsArch || e.isMidBoss ? 8 : 3) * fizzBoost, 0, FIZZ_MAX);
+    if (this.player.fizz >= FIZZ_MAX) {
+      if (!this.player.overfizzActive) {
+        this.player.overfizzActive = true;
+        this.addPopup(this.player.x, this.player.y - 30, getDict(this.lang).v15.overfizzBanner, PALETTE.ink, PALETTE.archYellow, 1.08);
+      }
+      this.player.overfizz = clamp(this.player.overfizz + (e.isMidBoss ? 0.18 : 0.04), 0, 1);
+      this.overfizzIdleTimer = 0;
+      this.multiplier = this.calcMultiplier(this.combo);
+      if (this.player.overfizz >= 0.99) this.checkTrophies();
+    }
     this.spawnExplosion(e.x, e.y, e.dropsArch || e.isMidBoss ? PALETTE.archYellow : PALETTE.orangeHot, e.isMidBoss ? 20 : 10, true);
     if (!this.attractDemo) this.audio.playSfx('explode');
 
@@ -2583,9 +2992,9 @@ export class UmiusiEngine {
       this.bossRushDelay = 1.3;
     }
 
-    const fryCount = e.isMidBoss ? 8 : e.dropsArch ? 4 : 2;
+    const fryCount = (e.isMidBoss ? 8 : e.dropsArch ? 4 : 2) * (this.hasDailyMod('double_fries') ? 2 : 1);
     for (let i = 0; i < fryCount; i++) {
-      this.spawnPickup('fries', e.x + (Math.random() - 0.5) * 28, e.y + (Math.random() - 0.5) * 18, 100);
+      this.spawnPickup('fries', e.x + (this.simRng.next() - 0.5) * 28, e.y + (this.simRng.next() - 0.5) * 18, 100);
     }
     if (e.dropsArch) this.spawnPickup('arch', e.x, e.y, 1000);
     if (e.dropsCrate) this.spawnPickup('crate', e.x, e.y, 600);
@@ -2605,7 +3014,7 @@ export class UmiusiEngine {
 
     const dict = getDict(this.lang);
     if (fromIpo) {
-      const label = Math.random() < 0.5 ? dict.popups.listed : dict.popups.listedForced;
+      const label = this.fxRng.next() < 0.5 ? dict.popups.listed : dict.popups.listedForced;
       this.addPopup(e.x, e.y, label, PALETTE.cream, PALETTE.dinerRed, 1.0);
     } else if (close && !this.attractDemo && !e.isMidBoss) {
       this.addPopup(e.x, e.y - 24, dict.arcade.pointBlank, PALETTE.ink, PALETTE.iceCyan, 0.82);
@@ -2638,7 +3047,7 @@ export class UmiusiEngine {
           this.hitstopTimer = 0.06;
           this.spawnExplosion(px, py, PALETTE.archYellow, 20, true);
           for (let i = 0; i < 8; i++) {
-            this.spawnPickup('fries', px + (Math.random() - 0.5) * 32, py + (Math.random() - 0.5) * 24, 150);
+            this.spawnPickup('fries', px + (this.simRng.next() - 0.5) * 32, py + (this.simRng.next() - 0.5) * 24, 150);
           }
           this.spawnPickup('soda', px, py, 500);
           this.addPopup(px, py, getDict(this.lang).popups.turretDown, PALETTE.ink, PALETTE.archYellow, 1.15, 1.55);
@@ -2708,10 +3117,7 @@ export class UmiusiEngine {
     if (this.mode === 'boss_rush') {
       if (this.player.ice < this.player.maxIce) this.player.ice += 1;
       if (this.bossRushStep >= BOSS_RUSH_ENCOUNTERS.length - 1) {
-        this.state = 'victory';
-        this.audio.playBgm('victory');
-        this.speak('victory_s', 6.0);
-        this.emitHud();
+        this.enterEndState(true);
       } else {
         this.startBossRushEncounter(this.bossRushStep + 1);
       }
@@ -2722,18 +3128,24 @@ export class UmiusiEngine {
       const timeBonus = 30000 + Math.round(this.caravanTimeLeft * 500);
       this.stageClearBonus = timeBonus;
       this.addScore(timeBonus);
-      this.state = 'victory';
-      this.audio.playBgm('victory');
-      this.speak('victory_s', 6.0);
-      this.emitHud();
+      this.enterEndState(true);
+      return;
+    }
+
+    if (this.mode === 'daily') {
+      this.stageClearBonus = 15000;
+      this.addScore(15000);
+      this.enterEndState(true);
       return;
     }
 
     if (this.mode === 'practice') {
-      this.state = 'victory';
-      this.audio.playBgm('victory');
-      this.emitHud();
+      this.enterEndState(true);
       return;
+    }
+
+    if (this.stageNoMiss) {
+      this.checkTrophies({ stageNoMissClear: true, stageIndexCleared: this.stageIndex });
     }
 
     const stageBonus = 5000;
@@ -2773,11 +3185,7 @@ export class UmiusiEngine {
   private advanceAfterStageClear(): void {
     this.tally = null;
     if (this.mode === 'campaign' && this.stageIndex >= STAGES.length - 1) {
-      this.state = 'victory';
-      this.audio.playBgm('victory');
-      const rank = this.computeRank();
-      this.speak(rank === 'S' || rank === 'SSS' ? 'victory_s' : 'victory_normal', 8.0);
-      this.emitHud();
+      this.enterEndState(true);
       return;
     }
 
@@ -2841,7 +3249,20 @@ export class UmiusiEngine {
   }
 
   private onGraze(bx: number, by: number): void {
-    this.player.fizz = clamp(this.player.fizz + FIZZ_GRAZE_GAIN, 0, FIZZ_MAX);
+    const ch = getChassisSpec(this.player.chassis);
+    const modMult =
+      (this.hasDailyMod('solar_flare') ? 1.5 : 1) * (this.hasDailyMod('turbo_fizz') ? 1.5 : 1);
+    this.player.fizz = clamp(this.player.fizz + FIZZ_GRAZE_GAIN * ch.grazeFizzMult * modMult, 0, FIZZ_MAX);
+    if (this.player.fizz >= FIZZ_MAX) {
+      if (!this.player.overfizzActive) {
+        this.player.overfizzActive = true;
+        this.addPopup(this.player.x, this.player.y - 30, getDict(this.lang).v15.overfizzBanner, PALETTE.ink, PALETTE.archYellow, 1.08);
+      }
+      this.player.overfizz = clamp(this.player.overfizz + 0.055, 0, 1);
+      this.overfizzIdleTimer = 0;
+      this.multiplier = this.calcMultiplier(this.combo);
+      if (this.player.overfizz >= 0.99) this.checkTrophies();
+    }
     this.player.wobble = Math.min(1, this.player.wobble + 0.35);
     this.addScore(150);
     if (!this.attractDemo) this.audio.playSfx('graze');
@@ -2854,17 +3275,26 @@ export class UmiusiEngine {
 
   private hurtPlayer(fromHeat: boolean): void {
     const p = this.player;
+    const ch = getChassisSpec(p.chassis);
     if (this.attractDemo || (p.iframeTimer > 0 && !fromHeat)) return;
 
     if (
       !fromHeat &&
       this.dip.autoDash &&
-      p.fizz >= FIZZ_DASH_COST &&
+      p.fizz >= ch.dashCost &&
       p.dashCooldown <= 0 &&
       p.dashTimer <= 0
     ) {
       this.tryFizzDash(true);
       return;
+    }
+
+    if (p.overfizzActive) {
+      p.fizz = 0;
+      p.overfizz = 0;
+      p.overfizzActive = false;
+      this.overfizzIdleTimer = 0;
+      this.addPopup(p.x, p.y - 30, getDict(this.lang).v15.fizzVented, PALETTE.cream, PALETTE.dinerRed, 1.05);
     }
 
     p.ice -= 1;
@@ -2881,7 +3311,7 @@ export class UmiusiEngine {
     this.audio.playSfx('hurt');
     this.rumble('medium');
     this.spawnExplosion(p.x, p.y, PALETTE.iceCyan, 16, true);
-    this.clearEnemyBulletsToFries(p.x, p.y, PLAYER_HURT_CLEAR_R, false);
+    this.clearEnemyBulletsToFries(p.x, p.y, ch.hurtClearR, false);
     this.speak('hurt_ice', 3.2);
 
     if (p.ice <= 0) {
@@ -2890,8 +3320,7 @@ export class UmiusiEngine {
         this.state = 'continue';
         this.continueTimer = CONTINUE_SECONDS;
       } else {
-        this.state = 'gameover';
-        this.audio.playBgm('none');
+        this.enterEndState(false);
       }
     }
     this.emitHud();
@@ -2899,16 +3328,25 @@ export class UmiusiEngine {
 
   private clearEnemyBulletsToFries(cx: number, cy: number, radius: number, convertToFries: boolean): void {
     const r2 = radius * radius;
+    let converted = 0;
     for (let i = 0; i < this.bullets.length; i++) {
       const b = this.bullets[i];
       if (b.dead || b.owner !== 'enemy') continue;
       if (distSq(b.x, b.y, cx, cy) <= r2) {
         if (convertToFries) {
           this.spawnPickup('fries', b.x, b.y, 100, true);
+          converted += 1;
         } else {
           this.spawnBubble(b.x, b.y, 2, PALETTE.icePale);
         }
         b.dead = true;
+      }
+    }
+    if (convertToFries && this.ipoActiveTimer > 0 && converted > 0) {
+      this.ipoConvertCount += converted;
+      if (this.ipoConvertCount > this.maxIpoConvert) {
+        this.maxIpoConvert = this.ipoConvertCount;
+        if (this.maxIpoConvert >= 35) this.checkTrophies();
       }
     }
   }
@@ -2918,8 +3356,8 @@ export class UmiusiEngine {
       kind,
       x,
       y,
-      vx: (Math.random() - 0.5) * 44,
-      vy: -65 - Math.random() * 35,
+      vx: (this.simRng.next() - 0.5) * 44,
+      vy: -65 - this.simRng.next() * 35,
       r: kind === 'fries' ? 10 : 16,
       age: 0,
       magnetized: magnet,
@@ -2983,6 +3421,7 @@ export class UmiusiEngine {
         );
       }
       this.medalStep = Math.min(MEDAL_VALUES.length - 1, this.medalStep + 1);
+      if (this.medalStep === 5) this.checkTrophies();
       p.fizz = clamp(p.fizz + 0.9, 0, FIZZ_MAX);
       return;
     }
@@ -3019,6 +3458,7 @@ export class UmiusiEngine {
       const nextCrew = CREW_ORDER.find((c) => !p.crew.includes(c));
       if (nextCrew) {
         p.crew.push(nextCrew);
+        this.checkTrophies();
         if (nextCrew === 'jellyfish') this.speak('recruit_jellyfish', 4.4);
         else if (nextCrew === 'pufferfish') this.speak('recruit_pufferfish', 4.4);
         else if (nextCrew === 'mantis') this.speak('recruit_mantis', 4.4);
@@ -3046,7 +3486,9 @@ export class UmiusiEngine {
   }
 
   private calcMultiplier(combo: number): number {
-    return Math.min(8.0, Number((1 + Math.floor(combo / 3) * 0.5).toFixed(1)));
+    const base = Math.min(8.0, 1 + Math.floor(combo / 3) * 0.5);
+    const overMult = this.player.overfizzActive ? 1 + 0.15 + this.player.overfizz * 0.85 : 1;
+    return Number((base * overMult).toFixed(1));
   }
 
   private addScore(base: number): number {
@@ -3078,14 +3520,14 @@ export class UmiusiEngine {
   private spawnBubble(x: number, y: number, count: number, color: string): void {
     for (let i = 0; i < count; i++) {
       this.particles.push({
-        x: x + (Math.random() - 0.5) * 14,
-        y: y + (Math.random() - 0.5) * 14,
-        vx: (Math.random() - 0.5) * 80,
-        vy: -30 - Math.random() * 80,
-        size: 3 + Math.random() * 4,
+        x: x + (this.fxRng.next() - 0.5) * 14,
+        y: y + (this.fxRng.next() - 0.5) * 14,
+        vx: (this.fxRng.next() - 0.5) * 80,
+        vy: -30 - this.fxRng.next() * 80,
+        size: 3 + this.fxRng.next() * 4,
         color,
         stroke: true,
-        life: 0.4 + Math.random() * 0.25,
+        life: 0.4 + this.fxRng.next() * 0.25,
         maxLife: 0.65,
         kind: 'bubble',
         rot: 0,
@@ -3096,17 +3538,17 @@ export class UmiusiEngine {
 
   private spawnImpactSparks(x: number, y: number, color: string, count: number): void {
     for (let i = 0; i < count; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const spd = 90 + Math.random() * 140;
+      const a = this.fxRng.next() * Math.PI * 2;
+      const spd = 90 + this.fxRng.next() * 140;
       this.particles.push({
         x,
         y,
         vx: Math.cos(a) * spd,
         vy: Math.sin(a) * spd,
-        size: 3.5 + Math.random() * 2.5,
+        size: 3.5 + this.fxRng.next() * 2.5,
         color,
         stroke: false,
-        life: 0.14 + Math.random() * 0.08,
+        life: 0.14 + this.fxRng.next() * 0.08,
         maxLife: 0.22,
         kind: 'spark',
         rot: a,
@@ -3132,16 +3574,16 @@ export class UmiusiEngine {
     });
     if (comicFireball) {
       for (let f = 0; f < 4; f++) {
-        const a = (f / 4) * Math.PI * 2 + Math.random() * 0.5;
+        const a = (f / 4) * Math.PI * 2 + this.fxRng.next() * 0.5;
         this.particles.push({
           x: x + Math.cos(a) * 10,
           y: y + Math.sin(a) * 10,
           vx: Math.cos(a) * 38,
           vy: Math.sin(a) * 38,
-          size: 13 + Math.random() * 7,
+          size: 13 + this.fxRng.next() * 7,
           color: PALETTE.orangeHot,
           stroke: true,
-          life: 0.32 + Math.random() * 0.14,
+          life: 0.32 + this.fxRng.next() * 0.14,
           maxLife: 0.46,
           kind: 'fireball',
           rot: 0,
@@ -3150,21 +3592,21 @@ export class UmiusiEngine {
       }
     }
     for (let i = 0; i < count; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const spd = 65 + Math.random() * 195;
+      const a = this.fxRng.next() * Math.PI * 2;
+      const spd = 65 + this.fxRng.next() * 195;
       this.particles.push({
         x,
         y,
         vx: Math.cos(a) * spd,
         vy: Math.sin(a) * spd,
-        size: 4 + Math.random() * 6,
+        size: 4 + this.fxRng.next() * 6,
         color: i % 3 === 0 ? PALETTE.cream : color,
         stroke: true,
-        life: 0.35 + Math.random() * 0.25,
+        life: 0.35 + this.fxRng.next() * 0.25,
         maxLife: 0.6,
         kind: i % 2 === 0 ? 'shard' : 'star',
-        rot: Math.random() * Math.PI,
-        vrot: (Math.random() - 0.5) * 12,
+        rot: this.fxRng.next() * Math.PI,
+        vrot: (this.fxRng.next() - 0.5) * 12,
       });
     }
   }
@@ -3212,7 +3654,7 @@ export class UmiusiEngine {
       scale,
       life: duration,
       maxLife: duration,
-      tilt: (Math.random() - 0.5) * 0.14,
+      tilt: (this.fxRng.next() - 0.5) * 0.14,
     });
   }
 
@@ -3291,8 +3733,8 @@ export class UmiusiEngine {
   private draw(): void {
     const dict = getDict(this.lang);
     const stageCopy = dict.stages[this.stageIndex];
-    const sx = (Math.random() - 0.5) * this.shakeMag * 1.8;
-    const sy = (Math.random() - 0.5) * this.shakeMag * 1.8;
+    const sx = (this.fxRng.next() - 0.5) * this.shakeMag * 1.8;
+    const sy = (this.fxRng.next() - 0.5) * this.shakeMag * 1.8;
     const showArcadeHud =
       this.state === 'playing' ||
       this.state === 'warning' ||
@@ -3317,6 +3759,15 @@ export class UmiusiEngine {
       bossRushTotal: BOSS_RUSH_ENCOUNTERS.length,
       runElapsedMs: this.runElapsedMs,
       caravanTimeLeft: this.caravanTimeLeft,
+      dailyDate: this.dailyConfig.dateKey,
+      replayPlaying: this.replayPlaying,
+      replayLabel: this.replayHeader
+        ? `${dict.v15.replayHudTag} · ${this.replayHeader.initials}`
+        : dict.v15.replayHudTag,
+      recentTrophyText: this.recentTrophyId
+        ? `${dict.v15.stampUnlockedPrefix}: ${dict.v15.trophies[this.recentTrophyId].name}`
+        : null,
+      overfizzLabel: dict.v15.overfizzBarLabel,
       showArcadeHud,
       attractDemo: this.attractDemo,
       score: this.score,
@@ -3393,6 +3844,21 @@ export class UmiusiEngine {
       caravanTimeLeft: this.caravanTimeLeft,
       practiceConfig: { ...this.practiceConfig, crew: [...this.practiceConfig.crew] },
       currentBgm: this.audio.getCurrentTrack(),
+      chassis: this.chassis,
+      cabinetTheme: this.cabinetTheme,
+      overfizz: this.player.overfizz,
+      overfizzActive: this.player.overfizzActive,
+      dailyDate: this.dailyConfig.dateKey,
+      dailyModifiers: [...this.dailyConfig.modifiers],
+      replayPlaying: this.replayPlaying,
+      replayLabel: this.replayHeader
+        ? `${dict.v15.replayHudTag} · ${this.replayHeader.initials}`
+        : dict.v15.replayHudTag,
+      lastReplayCode: this.lastReplayCode,
+      hasSavedDemo: this.hasSavedDemo,
+      recentTrophyId: this.recentTrophyId,
+      trophiesUnlocked: this.unlockedTrophies.length,
+      trophiesTotal: TROPHY_ORDER.length,
 
       stageIndex: this.stageIndex,
       endlessLoop: this.endlessLoop,

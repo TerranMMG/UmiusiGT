@@ -1,7 +1,10 @@
 import type { CrewId, DialogueKey, Lang, RankGrade, SpeakerId } from '../i18n/types.ts';
 import type { ControlMode, KeyAction, KeyBindings } from './storage.ts';
+import type { ChassisId } from './systems/chassis.ts';
+import type { DailyModifierId } from './systems/daily.ts';
 import type { Difficulty, DipSettings, VisualFilter } from './systems/dip.ts';
 import type { PracticeConfig } from './systems/modes.ts';
+import type { CabinetThemeId, TrophyId } from './systems/trophies.ts';
 
 export type {
   CrewId,
@@ -16,9 +19,13 @@ export type {
   DipSettings,
   VisualFilter,
   PracticeConfig,
+  ChassisId,
+  DailyModifierId,
+  CabinetThemeId,
+  TrophyId,
 };
 
-export type GameMode = 'campaign' | 'endless' | 'boss_rush' | 'caravan' | 'practice';
+export type GameMode = 'campaign' | 'endless' | 'boss_rush' | 'caravan' | 'daily' | 'practice';
 export type Formation = 'wide' | 'focus';
 
 export type GameState =
@@ -79,6 +86,9 @@ export interface PlayerState {
   ice: number;
   maxIce: number;
   fizz: number;
+  overfizz: number;
+  overfizzActive: boolean;
+  chassis: ChassisId;
   heat: number;
   weaponLv: number;
   crew: CrewId[];
@@ -360,6 +370,19 @@ export interface HudSnapshot {
   caravanTimeLeft: number;
   practiceConfig: PracticeConfig;
   currentBgm: string;
+  chassis: ChassisId;
+  cabinetTheme: CabinetThemeId;
+  overfizz: number;
+  overfizzActive: boolean;
+  dailyDate: string;
+  dailyModifiers: DailyModifierId[];
+  replayPlaying: boolean;
+  replayLabel: string;
+  lastReplayCode: string | null;
+  hasSavedDemo: boolean;
+  recentTrophyId: TrophyId | null;
+  trophiesUnlocked: number;
+  trophiesTotal: number;
 
   stageIndex: number;
   endlessLoop: number;
