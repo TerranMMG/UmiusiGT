@@ -1,4 +1,4 @@
-const CACHE_NAME = 'umiusi-gt-cache-v1.5.5';
+const CACHE_NAME = 'umiusi-gt-cache-v1.5.6';
 const PRECACHE_URLS = [
   './',
   './index.html',

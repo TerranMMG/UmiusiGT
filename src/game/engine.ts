@@ -71,6 +71,7 @@ import {
   sanitizePracticeConfig,
 } from './systems/modes.ts';
 import { createRng, getUtcDateKey } from './systems/prng.ts';
+import { computeFinalRank, computeStageGrade } from './systems/ranking.ts';
 import {
   INP_DASH,
   INP_DOWN,
@@ -235,6 +236,9 @@ export class UmiusiEngine {
   // Pack B: Stage no-miss, arches per stage & score EXTEND!!
   private stageArches = 0;
   private stageNoMiss = true;
+  private stageHits = 0;
+  private stageStartScore = 0;
+  private stageContinuesUsed = 0;
   private nextExtendIdx = 0;
   private extendBannerTimer = 0;
 
@@ -580,7 +584,7 @@ export class UmiusiEngine {
 
   private handlePointerDown = (e: PointerEvent): void => {
     this.audio.unlock();
-    if (this.attractDemo) {
+    if (this.attractDemo || this.replayPlaying) {
       this.stopAttractDemo();
       return;
     }
@@ -839,14 +843,54 @@ export class UmiusiEngine {
     this.emitHud();
   }
 
-  private stopAttractDemo(): void {
+  public exitDemoToTitle(silent = false): void {
+    if (!this.attractDemo && !this.replayPlaying) return;
     this.attractDemo = false;
     this.replayPlaying = false;
     this.replayTicks = [];
     this.replayCursor = 0;
     this.replayHeader = null;
     this.attractIdleTimer = 0;
+    if (silent) {
+      this.mode = 'campaign';
+      this.clearArenaEntities();
+      this.state = 'title';
+      this.stageIndex = 0;
+      this.stageTime = 0;
+      this.endlessLoop = 0;
+      this.score = 0;
+      this.combo = 0;
+      this.maxCombo = 0;
+      this.comboTimer = 0;
+      this.multiplier = 1;
+      this.comboHistory = Array(32).fill(1);
+      this.medalStep = 0;
+      this.nextExtendIdx = 0;
+      this.extendBannerTimer = 0;
+      this.arches = 0;
+      this.enemiesListed = 0;
+      this.playTimeSec = 0;
+      this.continuesLeft = MAX_CONTINUES;
+      this.continuesUsed = 0;
+      this.stageClearBonus = 0;
+      this.stageArches = 0;
+      this.stageNoMiss = true;
+      this.stageHits = 0;
+      this.stageStartScore = 0;
+      this.stageContinuesUsed = 0;
+      this.tally = null;
+      this.player = this.makeInitialPlayer();
+      this.dialogue = null;
+      this.lastDialogueKey = null;
+      this.audio.playBgm('title');
+      this.emitHud();
+      return;
+    }
     this.returnToTitle();
+  }
+
+  private stopAttractDemo(): void {
+    this.exitDemoToTitle(false);
   }
 
   private checkTrophies(
@@ -900,16 +944,15 @@ export class UmiusiEngine {
   }
 
   private enterEndState(victory: boolean): void {
+    if (this.attractDemo || this.replayPlaying) {
+      this.stopAttractDemo();
+      return;
+    }
     this.state = victory ? 'victory' : 'gameover';
     this.audio.playBgm(victory ? 'victory' : 'none');
     if (victory && this.mode !== 'practice') {
       const rank = this.computeRank();
       this.speak(rank === 'S' || rank === 'SSS' ? 'victory_s' : 'victory_normal', 8.0);
-    }
-    if (this.replayPlaying) {
-      this.replayPlaying = false;
-      this.emitHud();
-      return;
     }
     this.finalizeReplay();
     this.checkTrophies({ victory });
@@ -972,6 +1015,11 @@ export class UmiusiEngine {
       mode === 'boss_rush' || mode === 'caravan' || mode === 'daily' ? 0 : MAX_CONTINUES;
     this.continuesUsed = 0;
     this.stageClearBonus = 0;
+    this.stageArches = 0;
+    this.stageNoMiss = true;
+    this.stageHits = 0;
+    this.stageStartScore = 0;
+    this.stageContinuesUsed = 0;
     this.tally = null;
     this.spokeEnemyHint = false;
     this.spokeHeatwave = false;
@@ -1117,6 +1165,9 @@ export class UmiusiEngine {
     this.stageTime = 0;
     this.stageArches = 0;
     this.stageNoMiss = true;
+    this.stageHits = 0;
+    this.stageStartScore = this.score;
+    this.stageContinuesUsed = 0;
     this.enemies = [];
     this.bullets = [];
     this.foams = [];
@@ -1155,6 +1206,10 @@ export class UmiusiEngine {
   }
 
   public togglePause(): void {
+    if (this.attractDemo || this.replayPlaying) {
+      this.stopAttractDemo();
+      return;
+    }
     if (this.state === 'playing' || this.state === 'warning') {
       this.state = 'paused';
       this.audio.playSfx('ui');
@@ -1167,6 +1222,10 @@ export class UmiusiEngine {
   }
 
   public resume(): void {
+    if (this.attractDemo || this.replayPlaying) {
+      this.stopAttractDemo();
+      return;
+    }
     if (this.state === 'paused') {
       this.state = this.warningTimer > 0 ? 'warning' : 'playing';
       this.audio.playSfx('ui');
@@ -1196,6 +1255,7 @@ export class UmiusiEngine {
     this.audio.playSfx('powerup');
     this.continuesLeft -= 1;
     this.continuesUsed += 1;
+    this.stageContinuesUsed += 1;
     if (this.credits > 0) this.credits -= 1;
     this.player.ice = PLAYER_START_ICE;
     this.player.fizz = 75;
@@ -1241,6 +1301,11 @@ export class UmiusiEngine {
     this.continuesLeft = MAX_CONTINUES;
     this.continuesUsed = 0;
     this.stageClearBonus = 0;
+    this.stageArches = 0;
+    this.stageNoMiss = true;
+    this.stageHits = 0;
+    this.stageStartScore = 0;
+    this.stageContinuesUsed = 0;
     this.tally = null;
     this.player = this.makeInitialPlayer();
     this.dialogue = null;
@@ -1380,7 +1445,7 @@ export class UmiusiEngine {
       return;
     }
 
-    if (this.attractDemo && (pad.confirmPressed || pad.pausePressed || pad.dashPressed || pad.superPressed)) {
+    if ((this.attractDemo || this.replayPlaying) && (pad.confirmPressed || pad.pausePressed || pad.dashPressed || pad.superPressed)) {
       this.stopAttractDemo();
       return;
     }
@@ -3129,14 +3194,16 @@ export class UmiusiEngine {
     if (this.mode === 'caravan') {
       const timeBonus = 30000 + Math.round(this.caravanTimeLeft * 500);
       this.stageClearBonus = timeBonus;
-      this.addScore(timeBonus);
+      this.score += timeBonus;
+      this.checkExtend();
       this.enterEndState(true);
       return;
     }
 
     if (this.mode === 'daily') {
       this.stageClearBonus = 15000;
-      this.addScore(15000);
+      this.score += 15000;
+      this.checkExtend();
       this.enterEndState(true);
       return;
     }
@@ -3156,15 +3223,15 @@ export class UmiusiEngine {
     const noMissBonus = this.stageNoMiss ? 10000 : 0;
     const totalBonus = stageBonus + archBonus + iceBonus + noMissBonus;
     this.stageClearBonus = totalBonus;
-    this.addScore(totalBonus);
+    this.score += totalBonus;
+    this.checkExtend();
 
-    const grade: TallyBreakdown['grade'] = this.stageNoMiss
-      ? 'S'
-      : this.player.ice >= 3
-        ? 'A'
-        : this.player.ice >= 2
-          ? 'B'
-          : 'C';
+    const grade: TallyBreakdown['grade'] = computeStageGrade({
+      stageHits: this.stageHits,
+      continuesUsedInStage: this.stageContinuesUsed,
+      stageArches: this.stageArches,
+      stageScore: Math.max(0, this.score - this.stageStartScore),
+    });
     this.tally = {
       stageBonus,
       archBonus,
@@ -3302,6 +3369,7 @@ export class UmiusiEngine {
     p.ice -= 1;
     this.rankLevel = Math.max(0, this.rankLevel - 0.25);
     this.stageNoMiss = false;
+    this.stageHits += 1;
     this.medalStep = 0;
     p.iframeTimer = PLAYER_IFRAMES;
     p.wobble = 1;
@@ -3710,14 +3778,26 @@ export class UmiusiEngine {
   }
 
   private computeRank(): RankGrade {
-    const oneCC = this.continuesUsed === 0;
-    const pts = this.score + this.arches * 1200 + this.player.ice * 3500 + (oneCC ? 18000 : 0);
-    if (oneCC && pts >= 145000) return 'SSS';
-    if (pts >= 105000) return 'S';
-    if (pts >= 75000) return 'A';
-    if (pts >= 48000) return 'B';
-    if (pts >= 28000) return 'C';
-    return 'D';
+    const victory = this.state === 'victory';
+    const stageReached =
+      this.mode === 'endless'
+        ? this.endlessLoop * 3 + this.stageIndex + 1
+        : this.mode === 'boss_rush'
+          ? this.bossRushStep + 1
+          : this.stageIndex + 1;
+    return computeFinalRank({
+      mode: this.mode,
+      victory,
+      oneCC: victory && isAuthenticOneCC(this.continuesUsed, this.dip),
+      score: this.score,
+      arches: this.arches,
+      stageReached,
+      endlessLoop: this.endlessLoop,
+      bossRushStep: this.bossRushStep,
+      ly: this.getCurrentLy(),
+      continuesUsed: this.continuesUsed,
+      playTimeSec: this.playTimeSec,
+    });
   }
 
   private getCurrentLy(): number {

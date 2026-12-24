@@ -414,7 +414,7 @@ export class ArcadeApp {
                   <img class="postcard-img" id="img-intro-card" alt="GT Postcard" />
                   <p class="modal-blurb" id="ui-intro-blurb"></p>
                   <button class="arcade-btn primary" id="btn-launch" type="button"></button>
-                  <div style="font-size: 10.5px; font-weight: 700; color: #6b5f51;" id="ui-skip-hint"></div>
+                  <div class="modal-hint" id="ui-skip-hint"></div>
                 </div>
               </div>
 
@@ -663,7 +663,7 @@ export class ArcadeApp {
                   <div class="practice-grid cols-5" id="grp-prc-shot"></div>
                   <div class="opt-section-label" id="lbl-prc-crew">CREW</div>
                   <div class="practice-grid cols-2" id="grp-prc-crew"></div>
-                  <div style="font-size: 10.5px; font-weight: 800; color: #6b5f51;" id="ui-prc-note"></div>
+                  <div class="modal-hint" id="ui-prc-note"></div>
                   <div class="modal-footer-row">
                     <button class="arcade-btn primary compact" id="btn-prc-launch" type="button"></button>
                     <button class="arcade-btn ghost compact" id="btn-prc-close" type="button"></button>
@@ -1021,7 +1021,13 @@ export class ArcadeApp {
       const val = Number((e.target as HTMLInputElement).value) / 100;
       this.engine.setVolume(val);
     });
-    this.q('#btn-pause').addEventListener('click', () => this.engine.togglePause());
+    this.q('#btn-pause').addEventListener('click', () => {
+      if (this.latestHud && (this.latestHud.attractDemo || this.latestHud.replayPlaying)) {
+        this.engine.exitDemoToTitle(false);
+        return;
+      }
+      this.engine.togglePause();
+    });
     this.q('#btn-ipo').addEventListener('click', () => this.engine.triggerIpo());
     this.q('#ui-formation-pill').addEventListener('click', () => this.engine.toggleFormation());
 
@@ -1139,6 +1145,7 @@ export class ArcadeApp {
     });
 
     this.q('#btn-leaderboard').addEventListener('click', () => {
+      this.exitDemoIfActive();
       this.closeAllModals();
       this.leaderboardOpen = true;
       this.syncModalState();
@@ -1278,7 +1285,12 @@ export class ArcadeApp {
     this.q('#btn-mute').innerHTML = speakerIconSvg(h.muted);
     this.q('#ui-vol-label').textContent = dict.nav.volume;
     this.q<HTMLInputElement>('#input-vol').value = String(Math.round(h.volume * 100));
-    this.q('#btn-pause').textContent = h.state === 'paused' ? dict.nav.resume : dict.nav.pause;
+    const pauseBtn = this.q<HTMLButtonElement>('#btn-pause');
+    pauseBtn.textContent = h.state === 'paused' ? dict.nav.resume : dict.nav.pause;
+    pauseBtn.disabled =
+      h.attractDemo ||
+      h.replayPlaying ||
+      (h.state !== 'playing' && h.state !== 'warning' && h.state !== 'paused');
     const frameEl = this.q('#ui-stage-frame');
     frameEl.className = `stage-frame filter-${h.dip.visualFilter}`;
     const shellEl = this.root.querySelector<HTMLElement>('.app-shell');
@@ -1454,7 +1466,10 @@ export class ArcadeApp {
     }
 
     // Pause
-    this.q('#ov-pause').classList.toggle('hidden', h.state !== 'paused');
+    this.q('#ov-pause').classList.toggle(
+      'hidden',
+      h.state !== 'paused' || h.attractDemo || h.replayPlaying,
+    );
     this.q('#ui-pause-title').textContent = dict.overlays.pausedTitle;
     this.q('#btn-resume').textContent = dict.overlays.resumeBtn;
     this.q('#btn-restart').textContent = dict.overlays.restartBtn;
@@ -1572,7 +1587,14 @@ export class ArcadeApp {
     if (this.leaderboardOpen) this.renderLeaderboard(h);
   }
 
+  private exitDemoIfActive(): void {
+    if (this.latestHud && (this.latestHud.attractDemo || this.latestHud.replayPlaying)) {
+      this.engine.exitDemoToTitle(true);
+    }
+  }
+
   private openOptionsModal(): void {
+    this.exitDemoIfActive();
     this.closeAllModals();
     this.optionsOpen = true;
     this.syncModalState();
@@ -1590,7 +1612,10 @@ export class ArcadeApp {
   }
 
   private openServiceModal(): void {
-    if (this.latestHud && (this.latestHud.state === 'playing' || this.latestHud.state === 'warning')) {
+    const h = this.latestHud;
+    if (h && (h.attractDemo || h.replayPlaying)) {
+      this.engine.exitDemoToTitle(true);
+    } else if (h && (h.state === 'playing' || h.state === 'warning')) {
       this.engine.togglePause();
     }
     this.closeAllModals();
@@ -1767,6 +1792,7 @@ export class ArcadeApp {
   }
 
   private openJukeboxModal(): void {
+    this.exitDemoIfActive();
     if (!this.jukeboxOpen) {
       this.jukeboxSavedTrack = this.engine.audio.getCurrentTrack();
     }
@@ -1846,6 +1872,7 @@ export class ArcadeApp {
   }
 
   private openModesModal(): void {
+    this.exitDemoIfActive();
     this.closeAllModals();
     this.modesOpen = true;
     this.lastModesSig = '';
@@ -1900,6 +1927,7 @@ export class ArcadeApp {
   }
 
   private openPracticeModal(): void {
+    this.exitDemoIfActive();
     this.closeAllModals();
     this.practiceOpen = true;
     this.syncModalState();
@@ -2022,6 +2050,7 @@ export class ArcadeApp {
   }
 
   private openGalleryModal(): void {
+    this.exitDemoIfActive();
     this.closeAllModals();
     this.galleryOpen = true;
     this.lastGallerySig = '';
