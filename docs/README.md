@@ -18,6 +18,7 @@ Index of all public documentation for **UMIUSI GT: The Proxima Grand Tour**.
 | --- | --- |
 | [`../README.md`](../README.md#english) | Project overview, live demo, controls, local development, and GitHub Pages deployment |
 | [`DESIGN.md`](DESIGN.md#english) | Full bilingual design & technical specification: lore, crew roster, visual pipeline, tuning parameters, stages, audio, storage, and deployment |
+| [`ROADMAP.md`](ROADMAP.md#english) | Post-v1.0 roadmap covering v1.1, v1.2, v1.5, and v2.0 expansion milestones |
 | [`../NOTICE.md`](../NOTICE.md#english) | Independence disclaimer, dependency licenses, artwork & audio asset declarations |
 | [`../LICENSE`](../LICENSE) | MIT License text |
 
@@ -56,6 +57,7 @@ Index of all public documentation for **UMIUSI GT: The Proxima Grand Tour**.
 | --- | --- |
 | [`../README.md`](../README.md#中文) | 项目简介、在线试玩、按键操作、本地开发与 GitHub Pages 部署 |
 | [`DESIGN.md`](DESIGN.md#中文) | 完整中英文策划与技术方案：世界观、伙伴编队、美术管线、数值参数、关卡流程、音频、存档与部署 |
+| [`ROADMAP.md`](ROADMAP.md#中文) | 发布后更新路线图（v1.1 / v1.2 / v1.5 / v2.0 演进规划） |
 | [`../NOTICE.md`](../NOTICE.md#中文) | 独立声明、依赖协议、美术与音频资产来源说明 |
 | [`../LICENSE`](../LICENSE) | MIT 开源协议全文 |
 

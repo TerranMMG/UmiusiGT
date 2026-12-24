@@ -9,6 +9,7 @@
   &nbsp;&nbsp;|&nbsp;&nbsp;
   <a href="https://terranmmg.github.io/UmiusiGT/">Play Online</a> &nbsp;·&nbsp;
   <a href="docs/DESIGN.md#english">Design &amp; Architecture</a> &nbsp;·&nbsp;
+  <a href="docs/ROADMAP.md#english">Roadmap</a> &nbsp;·&nbsp;
   <a href="docs/README.md#english">Docs</a> &nbsp;·&nbsp;
   <a href="NOTICE.md#english">Notices</a>
 </p>
@@ -81,6 +82,7 @@ Automated via [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) usi
 ### Documentation
 
 - **Design & Architecture:** [docs/DESIGN.md](docs/DESIGN.md#english) — Full lore, compliance rules, crew roster, tuning tables, stages, audio, storage, and deployment details.
+- **Roadmap:** [docs/ROADMAP.md](docs/ROADMAP.md#english) — Planned post-v1.0 expansions (v1.1–v2.0).
 - **Documentation Index:** [docs/README.md](docs/README.md#english) — Quick facts and document map.
 - **Third-Party Notices:** [NOTICE.md](NOTICE.md#english) — Independence disclaimer, dependencies, and asset declarations.
 
@@ -99,6 +101,7 @@ Asset declarations, independence disclaimers, and tooling credits are listed in 
   &nbsp;&nbsp;|&nbsp;&nbsp;
   <a href="https://terranmmg.github.io/UmiusiGT/">在线试玩</a> &nbsp;·&nbsp;
   <a href="docs/DESIGN.md#中文">策划与技术方案</a> &nbsp;·&nbsp;
+  <a href="docs/ROADMAP.md#中文">更新路线图</a> &nbsp;·&nbsp;
   <a href="docs/README.md#中文">文档索引</a> &nbsp;·&nbsp;
   <a href="NOTICE.md#中文">第三方声明</a>
 </p>
@@ -175,6 +178,7 @@ npm run preview    # 预览 dist/ 生产构建
 ### 相关文档
 
 - **策划与技术方案：** [docs/DESIGN.md](docs/DESIGN.md#中文) — 完整世界观、合规规范、伙伴编队、数值参数、关卡流程、音频、存档与部署说明。
+- **更新路线图：** [docs/ROADMAP.md](docs/ROADMAP.md#中文) — 发布后 v1.1–v2.0 演进规划。
 - **文档索引：** [docs/README.md](docs/README.md#中文) — 快速概览与文档导航。
 - **第三方声明：** [NOTICE.md](NOTICE.md#中文) — 独立声明、依赖协议及美术/音频素材说明。
 
