@@ -166,4 +166,25 @@ test('receiptCard builds localized receipt lines and deterministic PNG filename'
   });
   assert.equal(en.filename, 'umiusi-gt-receipt-UMI-8800.png');
   assert.ok(en.rows.some((r) => r.label === 'CONTINUES' && r.value === '2'));
+
+  const goZeroCont = buildReceiptLines({
+    lang: 'zh',
+    mode: 'daily',
+    initials: 'UMI',
+    score: 2387,
+    arches: 0,
+    rank: 'D',
+    oneCC: false,
+    maxCombo: 1,
+    enemiesListed: 1,
+    ly: 3.06,
+    stageReached: 3,
+    continuesUsed: 0,
+    comboHistory: [1, 1],
+    date: '2026-12-24',
+  });
+  const contRow = goZeroCont.rows.find((r) => r.label === '续币次数');
+  assert.ok(contRow);
+  assert.equal(contRow.value, '0');
+  assert.equal(Boolean(contRow.highlight), false);
 });

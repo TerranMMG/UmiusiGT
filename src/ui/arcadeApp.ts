@@ -653,16 +653,16 @@ export class ArcadeApp {
                 <div class="modal-card practice-card">
                   <h2 class="modal-title" id="ui-prc-title">PRACTICE</h2>
                   <div class="opt-section-label" id="lbl-prc-stage">SECTOR</div>
-                  <div class="btn-row" id="grp-prc-stage"></div>
+                  <div class="practice-grid cols-3" id="grp-prc-stage"></div>
                   <div class="opt-section-label" id="lbl-prc-entry">ENTRY</div>
-                  <div class="btn-row">
+                  <div class="practice-grid cols-2">
                     <button class="arcade-seg-btn active" id="btn-prc-full" type="button"></button>
                     <button class="arcade-seg-btn" id="btn-prc-boss" type="button"></button>
                   </div>
                   <div class="opt-section-label" id="lbl-prc-shot">SHOT LV</div>
-                  <div class="btn-row" id="grp-prc-shot"></div>
+                  <div class="practice-grid cols-5" id="grp-prc-shot"></div>
                   <div class="opt-section-label" id="lbl-prc-crew">CREW</div>
-                  <div class="btn-row" id="grp-prc-crew"></div>
+                  <div class="practice-grid cols-2" id="grp-prc-crew"></div>
                   <div style="font-size: 10.5px; font-weight: 800; color: #6b5f51;" id="ui-prc-note"></div>
                   <div class="modal-footer-row">
                     <button class="arcade-btn primary compact" id="btn-prc-launch" type="button"></button>
@@ -890,7 +890,7 @@ export class ArcadeApp {
       score: this.latestHud.score,
       arches: this.latestHud.arches,
       rank: this.latestHud.rank,
-      oneCC: this.latestHud.oneCC,
+      oneCC: this.latestHud.state === 'victory' && this.latestHud.oneCC,
       stageReached: this.latestHud.stageReached,
       date: new Date().toISOString().slice(0, 10),
       difficulty: this.latestHud.dip.difficulty,
@@ -1725,7 +1725,7 @@ export class ArcadeApp {
       score: h.score,
       arches: h.arches,
       rank: h.rank,
-      oneCC: h.oneCC,
+      oneCC: h.state === 'victory' && h.oneCC,
       maxCombo: h.maxCombo,
       enemiesListed: h.enemiesListed,
       ly: h.ly,
