@@ -1,9 +1,24 @@
 import type { CrewId, DialogueKey, Lang, RankGrade, SpeakerId } from '../i18n/types.ts';
 import type { ControlMode, KeyAction, KeyBindings } from './storage.ts';
+import type { Difficulty, DipSettings, VisualFilter } from './systems/dip.ts';
+import type { PracticeConfig } from './systems/modes.ts';
 
-export type { CrewId, DialogueKey, Lang, RankGrade, SpeakerId, ControlMode, KeyAction, KeyBindings };
+export type {
+  CrewId,
+  DialogueKey,
+  Lang,
+  RankGrade,
+  SpeakerId,
+  ControlMode,
+  KeyAction,
+  KeyBindings,
+  Difficulty,
+  DipSettings,
+  VisualFilter,
+  PracticeConfig,
+};
 
-export type GameMode = 'campaign' | 'endless';
+export type GameMode = 'campaign' | 'endless' | 'boss_rush' | 'caravan' | 'practice';
 export type Formation = 'wide' | 'focus';
 
 export type GameState =
@@ -337,6 +352,14 @@ export interface HudSnapshot {
   keyBindings: KeyBindings;
   playTimeSec: number;
   stageReached: number;
+  dip: DipSettings;
+  rankLevel: number;
+  bossRushStep: number;
+  bossRushTotal: number;
+  runElapsedMs: number;
+  caravanTimeLeft: number;
+  practiceConfig: PracticeConfig;
+  currentBgm: string;
 
   stageIndex: number;
   endlessLoop: number;

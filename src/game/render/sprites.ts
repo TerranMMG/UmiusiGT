@@ -31,6 +31,12 @@ export interface RenderContextData {
   screenFlash: number;
   highContrastBullets: boolean;
   reducedFlash: boolean;
+  alwaysShowHitbox: boolean;
+  gameMode: 'campaign' | 'endless' | 'boss_rush' | 'caravan' | 'practice';
+  bossRushStep: number;
+  bossRushTotal: number;
+  runElapsedMs: number;
+  caravanTimeLeft: number;
   showArcadeHud: boolean;
   attractDemo: boolean;
   score: number;
@@ -259,7 +265,7 @@ export class ComicRenderer {
       this.drawBoss(pctx, data.boss, data.time);
     }
 
-    this.drawPlayer(pctx, data.player, data.time);
+    this.drawPlayer(pctx, data.player, data.time, data.alwaysShowHitbox);
 
     for (const mf of data.muzzleFlashes) {
       this.drawMuzzleFlash(pctx, mf);
@@ -482,7 +488,12 @@ export class ComicRenderer {
     }
   }
 
-  private drawPlayer(pctx: CanvasRenderingContext2D, p: PlayerState, time: number): void {
+  private drawPlayer(
+    pctx: CanvasRenderingContext2D,
+    p: PlayerState,
+    time: number,
+    alwaysShowHitbox = false,
+  ): void {
     const x = px(p.x);
     const y = px(p.y);
     const blink = p.iframeTimer > 0 && Math.floor(p.iframeTimer * 18) % 2 === 0;
@@ -534,8 +545,8 @@ export class ComicRenderer {
       }
     });
 
-    // Exact 10px core hitbox pixel indicator in Focus mode
-    if (p.focusing) {
+    // Exact 10px core hitbox pixel indicator in Focus mode or DIP Always-Hitbox
+    if (p.focusing || alwaysShowHitbox) {
       const hr = px(PLAYER_HITBOX_R);
       drawPxRing(pctx, x, y, hr + 4 + (frame === 1 ? 1 : 0), '#63F2FF', true, Math.floor(time * 12));
       fillPxDisk(pctx, x, y, hr, '#130D24');
@@ -1070,9 +1081,28 @@ export class ComicRenderer {
     ctx.fillText(hiTxt, GAME_W / 2, 16);
 
     ctx.textAlign = 'right';
-    const stTxt = `ST-${data.stageIndex + 1} ${data.ly.toFixed(2)}LY`;
+    let stTxt = `ST-${data.stageIndex + 1} ${data.ly.toFixed(2)}LY`;
+    let stColor: string = PALETTE.iceCyan;
+    if (data.gameMode === 'boss_rush') {
+      const sec = data.runElapsedMs / 1000;
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      const cs = Math.floor((data.runElapsedMs % 1000) / 10);
+      stTxt = `BR ${data.bossRushStep + 1}/${data.bossRushTotal} ${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
+      stColor = PALETTE.archYellow;
+    } else if (data.gameMode === 'caravan') {
+      const left = Math.max(0, data.caravanTimeLeft);
+      const m = Math.floor(left / 60);
+      const s = Math.floor(left % 60);
+      const cs = Math.floor((left % 1) * 100);
+      stTxt = `TIME ${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
+      stColor = left <= 15 && Math.floor(data.time * 8) % 2 === 0 ? PALETTE.dinerRed : PALETTE.archYellow;
+    } else if (data.gameMode === 'practice') {
+      stTxt = `PRACTICE ST-${data.stageIndex + 1}`;
+      stColor = PALETTE.gaugeMint;
+    }
     ctx.strokeText(stTxt, GAME_W - 12, 16);
-    ctx.fillStyle = PALETTE.iceCyan;
+    ctx.fillStyle = stColor;
     ctx.fillText(stTxt, GAME_W - 12, 16);
 
     if (data.boss && !data.boss.defeatedTimer) {

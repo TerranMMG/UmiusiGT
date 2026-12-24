@@ -4,7 +4,40 @@
  * in real time with soft dynamics compression to prevent clipping.
  */
 
-export type BgmTrack = 'title' | 'stage1' | 'stage2' | 'stage3' | 'boss' | 'victory' | 'none';
+export type BgmTrack = 'title' | 'stage1' | 'stage2' | 'stage3' | 'boss' | 'caravan' | 'victory' | 'none';
+
+export const BGM_CATALOG_ORDER: readonly Exclude<BgmTrack, 'none'>[] = [
+  'title',
+  'stage1',
+  'stage2',
+  'stage3',
+  'boss',
+  'caravan',
+  'victory',
+];
+
+export const SFX_CATALOG: readonly SfxId[] = [
+  'shoot',
+  'hit',
+  'explode',
+  'graze',
+  'pickup',
+  'arch',
+  'powerup',
+  'dash',
+  'ipo',
+  'bonk',
+  'hurt',
+  'clear',
+  'ui',
+  'coin',
+  'warning',
+  'medal',
+  'extend',
+  'tally',
+  'stamp',
+  'wipe',
+];
 
 export type SfxId =
   | 'shoot'
@@ -209,6 +242,39 @@ const TRACK_PATTERNS: Record<Exclude<BgmTrack, 'none'>, TrackPattern> = {
     ],
   },
 
+  // High-energy 152 BPM Caravan / Boss Rush synth-funk anthem (Fm -> Db -> Eb -> C7)
+  caravan: {
+    bpm: 152,
+    steps: 32,
+    bassWave: 'sawtooth',
+    leadWave: 'square',
+    arpWave: 'triangle',
+    bass: [
+      41, 53, 41, 53, 41, 53, 44, 53,
+      37, 49, 37, 49, 37, 49, 41, 49,
+      39, 51, 39, 51, 39, 51, 43, 51,
+      36, 48, 36, 48, 40, 48, 43, 48,
+    ],
+    arp: [
+      65, 68, 72, 77, 72, 68, 65, 72,
+      61, 65, 68, 73, 68, 65, 61, 68,
+      63, 67, 70, 75, 70, 67, 63, 70,
+      60, 64, 67, 70, 72, 70, 67, 64,
+    ],
+    lead: [
+      77, null, 80, null, 84, 82, 80, null,
+      73, null, 77, null, 80, null, 77, 73,
+      75, null, 79, null, 82, 80, 79, null,
+      76, null, 79, null, 84, null, 82, 79,
+    ],
+    drums: [
+      'K', 'H', 'K', 'H', 'S', 'H', 'K', 'O',
+      'K', 'K', 'S', 'H', 'S', 'H', 'K', 'O',
+      'K', 'H', 'K', 'H', 'S', 'H', 'K', 'H',
+      'K', 'S', 'K', 'S', 'S', 'S', 'K', 'O',
+    ],
+  },
+
   // Celebratory sparkling fanfare loop (~124 BPM, G -> D/F# -> Em -> C -> D)
   victory: {
     bpm: 124,
@@ -269,6 +335,7 @@ export class ArcadeAudio {
   private masterGain: GainNode | null = null;
   private bgmGain: GainNode | null = null;
   private sfxGain: GainNode | null = null;
+  private analyser: AnalyserNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
 
   private muted = false;
@@ -313,12 +380,17 @@ export class ArcadeAudio {
         bgmGain.connect(masterGain);
         sfxGain.connect(masterGain);
         masterGain.connect(compressor);
-        compressor.connect(ctx.destination);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        analyser.smoothingTimeConstant = 0.78;
+        compressor.connect(analyser);
+        analyser.connect(ctx.destination);
 
         this.ctx = ctx;
         this.bgmGain = bgmGain;
         this.sfxGain = sfxGain;
         this.masterGain = masterGain;
+        this.analyser = analyser;
         this.noiseBuffer = this.createNoiseBuffer(ctx, 1.5);
       }
 
@@ -353,6 +425,40 @@ export class ArcadeAudio {
 
   public getVolume(): number {
     return this.volume;
+  }
+
+  public getCurrentTrack(): BgmTrack {
+    return this.currentTrack;
+  }
+
+  public getBgmCatalog(): ReadonlyArray<{ id: Exclude<BgmTrack, 'none'>; bpm: number }> {
+    return BGM_CATALOG_ORDER.map((id) => ({ id, bpm: TRACK_PATTERNS[id].bpm }));
+  }
+
+  public getSfxCatalog(): ReadonlyArray<SfxId> {
+    return SFX_CATALOG;
+  }
+
+  /**
+   * Fills `target` with live time-domain audio waveform bytes (0..255, centered at 128).
+   * Returns false when the audio engine is idle, suspended, or muted.
+   */
+  public getWaveformData(target: Uint8Array<ArrayBuffer>): boolean {
+    if (
+      !this.ctx ||
+      !this.analyser ||
+      this.ctx.state !== 'running' ||
+      this.muted ||
+      this.volume <= 0.001
+    ) {
+      return false;
+    }
+    try {
+      this.analyser.getByteTimeDomainData(target);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /**

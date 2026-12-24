@@ -14,6 +14,17 @@ import {
   saveScore,
   type StorageGameMode,
 } from '../game/storage.ts';
+import type { BgmTrack } from '../game/audio/synth.ts';
+import {
+  DIFFICULTY_LIST,
+  START_ICE_OPTIONS,
+  VISUAL_FILTER_LIST,
+} from '../game/systems/dip.ts';
+import {
+  ALL_CREW,
+  DEFAULT_PRACTICE_CONFIG,
+  type PracticeConfig,
+} from '../game/systems/modes.ts';
 import type { CrewId, HudSnapshot, SpeakerId } from '../game/types.ts';
 import { getDict } from '../i18n/index.ts';
 
@@ -62,9 +73,20 @@ export class ArcadeApp {
   private latestHud: HudSnapshot | null = null;
   private leaderboardOpen = false;
   private optionsOpen = false;
+  private serviceOpen = false;
+  private jukeboxOpen = false;
+  private practiceOpen = false;
+  private oscMode: 'combo' | 'audio' = 'combo';
+  private jukeboxSavedTrack: BgmTrack = 'title';
+  private jukeboxMedalStep = 0;
+  private practiceDraft: PracticeConfig = {
+    ...DEFAULT_PRACTICE_CONFIG,
+    crew: [...DEFAULT_PRACTICE_CONFIG.crew],
+  };
   private bindingAction: KeyAction | null = null;
   private receiptToastTimer = 0;
   private lastBindLang = '';
+  private lastJukeboxLang = '';
   private leaderboardTab: StorageGameMode = 'campaign';
   private scoreSavedForRun = false;
   private lastCutinKey = '';
@@ -77,6 +99,9 @@ export class ArcadeApp {
 
   private oscCanvas!: HTMLCanvasElement;
   private oscCtx!: CanvasRenderingContext2D;
+  private jukeboxCanvas!: HTMLCanvasElement;
+  private jukeboxCtx!: CanvasRenderingContext2D;
+  private waveformBuf: Uint8Array<ArrayBuffer> = new Uint8Array(new ArrayBuffer(128));
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -94,13 +119,101 @@ export class ArcadeApp {
       this.renderHud(snap);
     });
     this.engine.setMenuNavHandler((dir) => this.handleGamepadMenuNav(dir));
+    this.startAudioOscLoop();
+  }
+
+  private startAudioOscLoop(): void {
+    const tick = (): void => {
+      if (this.oscMode === 'audio') {
+        this.drawLiveAudioWave(this.oscCtx, this.oscCanvas.width, this.oscCanvas.height);
+      }
+      if (this.jukeboxOpen) {
+        this.drawLiveAudioWave(this.jukeboxCtx, this.jukeboxCanvas.width, this.jukeboxCanvas.height);
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  private drawLiveAudioWave(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+    ctx.fillStyle = '#071411';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(50, 230, 183, 0.16)';
+    ctx.lineWidth = 1;
+    for (let x = 24; x < w; x += 28) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(0, h / 2);
+    ctx.lineTo(w, h / 2);
+    ctx.stroke();
+
+    const active = this.engine ? this.engine.audio.getWaveformData(this.waveformBuf) : false;
+    ctx.beginPath();
+    if (active) {
+      const len = this.waveformBuf.length;
+      for (let i = 0; i < len; i++) {
+        const x = (i / (len - 1)) * w;
+        const norm = (this.waveformBuf[i] - 128) / 128;
+        const y = h / 2 + norm * (h * 0.42);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = '#32E6B7';
+      ctx.lineWidth = 2.6;
+    } else {
+      ctx.moveTo(0, h / 2);
+      ctx.lineTo(w, h / 2);
+      ctx.strokeStyle = 'rgba(50, 230, 183, 0.45)';
+      ctx.lineWidth = 2;
+    }
+    ctx.stroke();
+  }
+
+  private isAnyModalOpen(): boolean {
+    return (
+      this.leaderboardOpen ||
+      this.optionsOpen ||
+      this.serviceOpen ||
+      this.jukeboxOpen ||
+      this.practiceOpen
+    );
+  }
+
+  private syncModalState(): void {
+    this.engine.setLeaderboardOpen(this.leaderboardOpen);
+    this.engine.setModalOpen(this.isAnyModalOpen());
+  }
+
+  private closeAllModals(): void {
+    this.leaderboardOpen = false;
+    this.optionsOpen = false;
+    this.serviceOpen = false;
+    if (this.jukeboxOpen) {
+      this.jukeboxOpen = false;
+      this.engine.audio.playBgm(this.jukeboxSavedTrack);
+    }
+    this.practiceOpen = false;
+    this.bindingAction = null;
+    this.engine.setCapturingKey(false);
+    this.syncModalState();
+  }
+
+  private launchMode(mode: 'campaign' | 'endless' | 'boss_rush' | 'caravan'): void {
+    this.scoreSavedForRun = false;
+    this.closeAllModals();
+    this.engine.startGame(mode);
   }
 
   private handleGamepadMenuNav(dir: 'up' | 'down' | 'left' | 'right' | 'confirm'): void {
     const h = this.latestHud;
-    if (!h || this.scoreSavedForRun) return;
+    if (!h || this.scoreSavedForRun || h.mode === 'practice') return;
     if (h.state !== 'victory' && h.state !== 'gameover') return;
-    if (!qualifiesForBoard(h.mode, h.score)) return;
+    const clearTimeMs = h.mode === 'boss_rush' && h.state === 'victory' ? h.runElapsedMs : undefined;
+    if (!qualifiesForBoard(h.mode, h.score, clearTimeMs)) return;
     if (dir === 'up') this.spinWheel(this.activeWheel, 1);
     else if (dir === 'down') this.spinWheel(this.activeWheel, -1);
     else if (dir === 'left') {
@@ -213,9 +326,10 @@ export class ArcadeApp {
 
           <!-- Center Recessed Dark CRT Monitor + Coin-Slot Deck -->
           <section class="crt-housing">
-            <div class="stage-frame crt-on" id="ui-stage-frame">
+            <div class="stage-frame filter-crt" id="ui-stage-frame">
               <canvas id="game-canvas" width="540" height="760"></canvas>
               <div class="crt-overlay"></div>
+              <div class="filter-overlay"></div>
 
               <!-- Title Overlay (hides during live AI Attract-Mode Demo!) -->
               <div class="overlay-layer title-overlay" id="ov-title">
@@ -228,8 +342,17 @@ export class ArcadeApp {
                 <div class="title-actions">
                   <div class="blink-push" id="ui-push-start">PUSH 1P START</div>
                   <button class="arcade-btn primary" id="btn-start-campaign" type="button"></button>
-                  <button class="arcade-btn secondary" id="btn-start-endless" type="button"></button>
-                  <button class="arcade-btn ghost" id="btn-leaderboard" type="button"></button>
+                  <div class="title-mode-grid">
+                    <button class="arcade-btn secondary compact" id="btn-start-endless" type="button"></button>
+                    <button class="arcade-btn warn compact" id="btn-start-bossrush" type="button"></button>
+                    <button class="arcade-btn mint compact" id="btn-start-caravan" type="button"></button>
+                    <button class="arcade-btn ghost compact" id="btn-open-practice" type="button"></button>
+                  </div>
+                  <div class="title-util-row">
+                    <button class="util-btn" id="btn-leaderboard" type="button"></button>
+                    <button class="util-btn" id="btn-open-jukebox" type="button"></button>
+                    <button class="util-btn" id="btn-open-service" type="button"></button>
+                  </div>
                 </div>
               </div>
 
@@ -325,6 +448,7 @@ export class ArcadeApp {
                     <button class="rocker-btn active" id="btn-save-score" type="button">OK</button>
                   </div>
                   <div class="hidden" id="ui-saved-msg" style="font-size: 12px; font-weight: 900; color: #1f8a65;"></div>
+                  <div class="hidden" id="ui-practice-end-hint" style="font-size: 11px; font-weight: 800; color: #6b5f51;"></div>
                   <div class="btn-row">
                     <button class="arcade-btn secondary" id="btn-receipt" type="button">PRINT RECEIPT</button>
                   </div>
@@ -366,13 +490,94 @@ export class ArcadeApp {
                 </div>
               </div>
 
+              <!-- v1.2 Hidden TEST / SERVICE DIP Menu -->
+              <div class="overlay-layer hidden" id="ov-service">
+                <div class="service-modal">
+                  <h2 class="service-title" id="ui-srv-title">SERVICE / DIP</h2>
+                  <div class="service-group">
+                    <span class="service-label" id="lbl-srv-diff">DIFFICULTY</span>
+                    <div class="service-pills" id="grp-srv-diff"></div>
+                  </div>
+                  <div class="service-group">
+                    <span class="service-label" id="lbl-srv-ice">START ICE</span>
+                    <div class="service-pills" id="grp-srv-ice"></div>
+                  </div>
+                  <div class="service-toggle-grid">
+                    <button class="service-toggle" id="btn-srv-autodash" type="button">
+                      <span id="lbl-srv-autodash"></span><span id="val-srv-autodash">OFF</span>
+                    </button>
+                    <button class="service-toggle" id="btn-srv-hitbox" type="button">
+                      <span id="lbl-srv-hitbox"></span><span id="val-srv-hitbox">OFF</span>
+                    </button>
+                    <button class="service-toggle" id="btn-srv-rank" type="button">
+                      <span id="lbl-srv-rank"></span><span id="val-srv-rank">ON</span>
+                    </button>
+                  </div>
+                  <div class="service-rank-meter">
+                    <span>RANK</span>
+                    <div class="service-rank-track"><div class="service-rank-fill" id="ui-srv-rank-bar" style="width: 0%"></div></div>
+                    <span id="ui-srv-rank-pct">0%</span>
+                  </div>
+                  <div class="service-group">
+                    <span class="service-label" id="lbl-srv-filter">FILTER</span>
+                    <div class="service-pills" id="grp-srv-filter"></div>
+                  </div>
+                  <div class="btn-row">
+                    <button class="service-btn" id="btn-srv-jukebox" type="button">SOUND TEST</button>
+                    <button class="service-btn warn" id="btn-srv-reset" type="button">RESET DIP</button>
+                  </div>
+                  <button class="service-btn primary" id="btn-srv-close" type="button">EXIT</button>
+                </div>
+              </div>
+
+              <!-- v1.2 Sound Test / Jukebox Modal -->
+              <div class="overlay-layer hidden" id="ov-jukebox">
+                <div class="service-modal jukebox-modal">
+                  <h2 class="service-title" id="ui-jbx-title">SOUND TEST</h2>
+                  <canvas class="jukebox-osc" id="jukebox-osc" width="360" height="58"></canvas>
+                  <div class="service-label" id="lbl-jbx-bgm">BGM</div>
+                  <div class="jbx-bgm-list" id="ui-jbx-bgm-list"></div>
+                  <div class="service-label" id="lbl-jbx-sfx">SFX</div>
+                  <div class="jbx-sfx-grid" id="ui-jbx-sfx-grid"></div>
+                  <div class="btn-row">
+                    <button class="service-btn warn" id="btn-jbx-stop" type="button">STOP</button>
+                    <button class="service-btn primary" id="btn-jbx-close" type="button">CLOSE</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- v1.2 Stage & Boss Practice Launcher -->
+              <div class="overlay-layer hidden" id="ov-practice">
+                <div class="modal-card practice-card">
+                  <h2 class="modal-title" id="ui-prc-title">PRACTICE</h2>
+                  <div class="opt-section-label" id="lbl-prc-stage">SECTOR</div>
+                  <div class="btn-row" id="grp-prc-stage"></div>
+                  <div class="opt-section-label" id="lbl-prc-entry">ENTRY</div>
+                  <div class="btn-row">
+                    <button class="rocker-btn active" id="btn-prc-full" type="button"></button>
+                    <button class="rocker-btn" id="btn-prc-boss" type="button"></button>
+                  </div>
+                  <div class="opt-section-label" id="lbl-prc-shot">SHOT LV</div>
+                  <div class="btn-row" id="grp-prc-shot"></div>
+                  <div class="opt-section-label" id="lbl-prc-crew">CREW</div>
+                  <div class="btn-row" id="grp-prc-crew"></div>
+                  <div style="font-size: 10.5px; font-weight: 800; color: #6b5f51;" id="ui-prc-note"></div>
+                  <div class="btn-row">
+                    <button class="arcade-btn primary" id="btn-prc-launch" type="button"></button>
+                    <button class="arcade-btn ghost" id="btn-prc-close" type="button"></button>
+                  </div>
+                </div>
+              </div>
+
               <!-- Leaderboard Modal -->
               <div class="overlay-layer hidden" id="ov-board">
-                <div class="modal-card">
+                <div class="modal-card board-card">
                   <h2 class="modal-title" id="ui-board-title"></h2>
-                  <div class="btn-row">
+                  <div class="board-tabs">
                     <button class="rocker-btn active" id="tab-campaign" type="button"></button>
                     <button class="rocker-btn" id="tab-endless" type="button"></button>
+                    <button class="rocker-btn" id="tab-boss_rush" type="button"></button>
+                    <button class="rocker-btn" id="tab-caravan" type="button"></button>
                   </div>
                   <table class="board-table">
                     <thead>
@@ -380,7 +585,7 @@ export class ArcadeApp {
                         <th>#</th>
                         <th>ID</th>
                         <th>SCORE</th>
-                        <th>ARCH</th>
+                        <th id="th-board-col4">ARCH</th>
                         <th>RANK</th>
                       </tr>
                     </thead>
@@ -409,6 +614,7 @@ export class ArcadeApp {
                 <span class="credit-led-label" id="ui-credit-label">CREDIT</span>
                 <span class="credit-led-val" id="ui-credit-val">03</span>
               </div>
+              <button class="dip-screw-btn" id="btn-dip-screw" type="button" title="SERVICE / DIP [F2]">DIP</button>
               <button class="start-1p-btn" id="btn-deck-start" type="button">1P START</button>
             </div>
           </section>
@@ -449,7 +655,10 @@ export class ArcadeApp {
             <section class="sticker-card dark">
               <div class="panel-heading">
                 <span id="ui-ipo-heading">COMBO WAVE</span>
-                <span id="ui-ipo-mult" style="color: #32E6B7;">x1.0</span>
+                <div style="display:flex;align-items:center;gap:5px;">
+                  <button class="osc-toggle-btn" id="btn-osc-mode" type="button">COMBO</button>
+                  <span id="ui-ipo-mult" style="color: #32E6B7;">x1.0</span>
+                </div>
               </div>
               <canvas class="osc-canvas" id="osc-canvas" width="240" height="124"></canvas>
             </section>
@@ -462,6 +671,11 @@ export class ArcadeApp {
     const osc = this.oscCanvas.getContext('2d');
     if (!osc) throw new Error('Oscilloscope canvas context unavailable');
     this.oscCtx = osc;
+
+    this.jukeboxCanvas = this.q<HTMLCanvasElement>('#jukebox-osc');
+    const jctx = this.jukeboxCanvas.getContext('2d');
+    if (!jctx) throw new Error('Jukebox canvas context unavailable');
+    this.jukeboxCtx = jctx;
 
     const iceRow = this.q('#ui-ice-row');
     iceRow.innerHTML = '';
@@ -547,16 +761,22 @@ export class ArcadeApp {
   }
 
   private commitWheelScore(): void {
-    if (!this.latestHud || this.scoreSavedForRun) return;
+    if (!this.latestHud || this.scoreSavedForRun || this.latestHud.mode === 'practice') return;
     const initials = this.wheelIndices.map((i) => WHEEL_CHARS[i]).join('');
+    const clearTimeMs =
+      this.latestHud.mode === 'boss_rush' && this.latestHud.state === 'victory'
+        ? this.latestHud.runElapsedMs
+        : undefined;
     saveScore(this.latestHud.mode, {
       initials,
       score: this.latestHud.score,
       arches: this.latestHud.arches,
       rank: this.latestHud.rank,
       oneCC: this.latestHud.oneCC,
-      stageReached: this.latestHud.stageIndex + 1,
+      stageReached: this.latestHud.stageReached,
       date: new Date().toISOString().slice(0, 10),
+      difficulty: this.latestHud.dip.difficulty,
+      ...(clearTimeMs ? { clearTimeMs } : {}),
     });
     this.engine.audio.playSfx('stamp');
     this.scoreSavedForRun = true;
@@ -638,6 +858,10 @@ export class ArcadeApp {
     this.q('#btn-receipt').addEventListener('click', () => {
       if (!this.latestHud) return;
       const initials = this.wheelIndices.map((i) => WHEEL_CHARS[i]).join('');
+      const clearTimeMs =
+        this.latestHud.mode === 'boss_rush' && this.latestHud.state === 'victory'
+          ? this.latestHud.runElapsedMs
+          : undefined;
       downloadReceiptPng({
         lang: this.latestHud.lang,
         mode: this.latestHud.mode,
@@ -653,6 +877,8 @@ export class ArcadeApp {
         continuesUsed: this.latestHud.continuesUsed,
         comboHistory: this.latestHud.comboHistory,
         date: new Date().toISOString().slice(0, 10),
+        difficulty: this.latestHud.dip.difficulty,
+        clearTimeMs,
       });
       this.engine.audio.playSfx('stamp');
       const msg = this.q('#ui-receipt-msg');
@@ -675,50 +901,103 @@ export class ArcadeApp {
 
     // Coin-slot hardware deck buttons
     this.q('#btn-coin').addEventListener('click', () => this.engine.insertCoin());
-    this.q('#btn-deck-start').addEventListener('click', () => {
-      this.scoreSavedForRun = false;
-      this.leaderboardOpen = false;
-      this.engine.setLeaderboardOpen(false);
-      this.engine.startGame('campaign');
+    this.q('#btn-dip-screw').addEventListener('click', () => this.openServiceModal());
+    this.q('#btn-deck-start').addEventListener('click', () => this.launchMode('campaign'));
+
+    this.q('#btn-start-campaign').addEventListener('click', () => this.launchMode('campaign'));
+    this.q('#btn-start-endless').addEventListener('click', () => this.launchMode('endless'));
+    this.q('#btn-start-bossrush').addEventListener('click', () => this.launchMode('boss_rush'));
+    this.q('#btn-start-caravan').addEventListener('click', () => this.launchMode('caravan'));
+    this.q('#btn-open-practice').addEventListener('click', () => this.openPracticeModal());
+    this.q('#btn-open-jukebox').addEventListener('click', () => this.openJukeboxModal());
+    this.q('#btn-open-service').addEventListener('click', () => this.openServiceModal());
+
+    // Oscilloscope mode toggle (COMBO vs live Web Audio waveform)
+    this.q('#btn-osc-mode').addEventListener('click', () => {
+      this.oscMode = this.oscMode === 'combo' ? 'audio' : 'combo';
+      this.engine.audio.unlock();
+      this.engine.audio.playSfx('ui');
+      if (this.latestHud) this.renderHud(this.latestHud);
     });
 
-    this.q('#btn-start-campaign').addEventListener('click', () => {
-      this.scoreSavedForRun = false;
-      this.leaderboardOpen = false;
-      this.engine.setLeaderboardOpen(false);
-      this.engine.startGame('campaign');
+    // TEST / SERVICE DIP controls
+    this.q('#btn-srv-autodash').addEventListener('click', () => {
+      if (!this.latestHud) return;
+      this.engine.audio.playSfx('ui');
+      this.engine.setDipSettings({ autoDash: !this.latestHud.dip.autoDash });
     });
-    this.q('#btn-start-endless').addEventListener('click', () => {
-      this.scoreSavedForRun = false;
-      this.leaderboardOpen = false;
-      this.engine.setLeaderboardOpen(false);
-      this.engine.startGame('endless');
+    this.q('#btn-srv-hitbox').addEventListener('click', () => {
+      if (!this.latestHud) return;
+      this.engine.audio.playSfx('ui');
+      this.engine.setDipSettings({ alwaysHitbox: !this.latestHud.dip.alwaysHitbox });
     });
+    this.q('#btn-srv-rank').addEventListener('click', () => {
+      if (!this.latestHud) return;
+      this.engine.audio.playSfx('ui');
+      this.engine.setDipSettings({ dynamicRank: !this.latestHud.dip.dynamicRank });
+    });
+    this.q('#btn-srv-jukebox').addEventListener('click', () => this.openJukeboxModal());
+    this.q('#btn-srv-reset').addEventListener('click', () => {
+      this.engine.audio.playSfx('ui');
+      this.engine.resetDipSettings();
+    });
+    this.q('#btn-srv-close').addEventListener('click', () => this.closeServiceModal());
+
+    // Sound Test / Jukebox controls
+    this.q('#btn-jbx-stop').addEventListener('click', () => {
+      this.engine.audio.playBgm('none');
+      if (this.latestHud) this.renderJukeboxModal(this.latestHud);
+    });
+    this.q('#btn-jbx-close').addEventListener('click', () => this.closeJukeboxModal());
+
+    // Practice Launcher controls
+    this.q('#btn-prc-full').addEventListener('click', () => {
+      this.practiceDraft.startAtBoss = false;
+      this.engine.audio.playSfx('ui');
+      if (this.latestHud) this.renderPracticeModal(this.latestHud);
+    });
+    this.q('#btn-prc-boss').addEventListener('click', () => {
+      this.practiceDraft.startAtBoss = true;
+      this.engine.audio.playSfx('ui');
+      if (this.latestHud) this.renderPracticeModal(this.latestHud);
+    });
+    this.q('#btn-prc-launch').addEventListener('click', () => {
+      this.scoreSavedForRun = false;
+      const cfg = { ...this.practiceDraft, crew: [...this.practiceDraft.crew] };
+      this.closeAllModals();
+      this.engine.startGame('practice', cfg);
+    });
+    this.q('#btn-prc-close').addEventListener('click', () => {
+      this.practiceOpen = false;
+      this.syncModalState();
+      this.engine.audio.playSfx('ui');
+      if (this.latestHud) this.renderHud(this.latestHud);
+    });
+
     this.q('#btn-leaderboard').addEventListener('click', () => {
+      this.closeAllModals();
       this.leaderboardOpen = true;
-      this.engine.setLeaderboardOpen(true);
+      this.syncModalState();
       if (this.latestHud) this.renderLeaderboard(this.latestHud);
     });
     this.q('#btn-board-close').addEventListener('click', () => {
       this.leaderboardOpen = false;
-      this.engine.setLeaderboardOpen(false);
+      this.syncModalState();
       if (this.latestHud) this.renderHud(this.latestHud);
     });
-    this.q('#tab-campaign').addEventListener('click', () => {
-      this.leaderboardTab = 'campaign';
-      if (this.latestHud) this.renderLeaderboard(this.latestHud);
-    });
-    this.q('#tab-endless').addEventListener('click', () => {
-      this.leaderboardTab = 'endless';
-      if (this.latestHud) this.renderLeaderboard(this.latestHud);
-    });
+    for (const tab of ['campaign', 'endless', 'boss_rush', 'caravan'] as const) {
+      this.q(`#tab-${tab}`).addEventListener('click', () => {
+        this.leaderboardTab = tab;
+        if (this.latestHud) this.renderLeaderboard(this.latestHud);
+      });
+    }
 
     this.q('#btn-launch').addEventListener('click', () => this.engine.skipPostcard());
     this.q('#btn-resume').addEventListener('click', () => this.engine.resume());
     this.q('#btn-restart').addEventListener('click', () => {
       if (!this.latestHud) return;
       this.scoreSavedForRun = false;
-      this.engine.startGame(this.latestHud.mode);
+      this.engine.startGame(this.latestHud.mode, this.latestHud.practiceConfig);
     });
     this.q('#btn-pause-title').addEventListener('click', () => this.engine.returnToTitle());
     this.q('#btn-continue-yes').addEventListener('click', () => this.engine.useContinue());
@@ -727,13 +1006,19 @@ export class ArcadeApp {
     this.q('#btn-end-retry').addEventListener('click', () => {
       if (!this.latestHud) return;
       this.scoreSavedForRun = false;
-      this.engine.startGame(this.latestHud.mode);
+      this.engine.startGame(this.latestHud.mode, this.latestHud.practiceConfig);
     });
     this.q('#btn-end-title').addEventListener('click', () => this.engine.returnToTitle());
     this.q('#btn-save-score').addEventListener('click', () => this.commitWheelScore());
 
-    // Keyboard navigation for Options key capture & classic A–Z 3-slot Wheel Name Entry
+    // Keyboard navigation for F2 SERVICE/DIP menu, Options key capture & classic A–Z Wheel
     window.addEventListener('keydown', (e) => {
+      if (e.code === 'F2' && !this.bindingAction) {
+        e.preventDefault();
+        if (this.serviceOpen) this.closeServiceModal();
+        else this.openServiceModal();
+        return;
+      }
       if (this.bindingAction && this.latestHud) {
         e.preventDefault();
         e.stopPropagation();
@@ -751,9 +1036,10 @@ export class ArcadeApp {
         return;
       }
       const h = this.latestHud;
-      if (!h || this.scoreSavedForRun || this.optionsOpen) return;
+      if (!h || this.scoreSavedForRun || this.isAnyModalOpen() || h.mode === 'practice') return;
       if (h.state !== 'victory' && h.state !== 'gameover') return;
-      if (!qualifiesForBoard(h.mode, h.score)) return;
+      const clearTimeMs = h.mode === 'boss_rush' && h.state === 'victory' ? h.runElapsedMs : undefined;
+      if (!qualifiesForBoard(h.mode, h.score, clearTimeMs)) return;
       if (e.code === 'ArrowUp') {
         e.preventDefault();
         this.spinWheel(this.activeWheel, 1);
@@ -806,7 +1092,8 @@ export class ArcadeApp {
     this.q('#ui-vol-label').textContent = dict.nav.volume;
     this.q<HTMLInputElement>('#input-vol').value = String(Math.round(h.volume * 100));
     this.q('#btn-pause').textContent = h.state === 'paused' ? dict.nav.resume : dict.nav.pause;
-    this.q('#ui-stage-frame').classList.toggle('crt-on', h.crt);
+    const frameEl = this.q('#ui-stage-frame');
+    frameEl.className = `stage-frame filter-${h.dip.visualFilter}`;
 
     // Coin-Slot Control Deck
     this.q('#ui-coin-label').textContent = `${dict.arcade.insertCoin} [5]`;
@@ -816,7 +1103,15 @@ export class ArcadeApp {
     // Left Cockpit Stickers
     this.q('#ui-ly-heading').textContent = dict.hud.ly;
     this.q('#ui-stage-code').textContent =
-      h.mode === 'endless' ? `${dict.endless.code} · L${h.endlessLoop + 1}` : stageCopy.code;
+      h.mode === 'endless'
+        ? `${dict.endless.code} · L${h.endlessLoop + 1}`
+        : h.mode === 'boss_rush'
+          ? `${dict.v12.modeBossRush} ${h.bossRushStep + 1}/${h.bossRushTotal}`
+          : h.mode === 'caravan'
+            ? dict.v12.modeCaravan
+            : h.mode === 'practice'
+              ? `${dict.v12.modePractice} · ${stageCopy.code}`
+              : stageCopy.code;
     this.q('#ui-ly-val').textContent = h.ly.toFixed(2);
     this.q('#ui-stage-bar').style.width = `${Math.round(h.stageProgress * 100)}%`;
 
@@ -905,21 +1200,31 @@ export class ArcadeApp {
       h.medalStep === MEDAL_VALUES.length - 1 ? `${medalVal} ${dict.arcade.medalMax}` : `${medalVal}`;
 
     this.q('#ui-ipo-heading').textContent = dict.hud.ipoChart;
+    const oscBtn = this.q('#btn-osc-mode');
+    oscBtn.textContent = this.oscMode === 'combo' ? dict.v12.oscCombo : dict.v12.oscAudio;
+    oscBtn.classList.toggle('active', this.oscMode === 'audio');
     this.q('#ui-ipo-mult').textContent = `x${h.multiplier.toFixed(1)}`;
-    this.drawOscilloscope(h.comboHistory, h.multiplier);
+    if (this.oscMode === 'combo') {
+      this.drawOscilloscope(h.comboHistory, h.multiplier);
+    }
 
     // Overlays
     if (h.state === 'title') this.lastPostcardStage = -1;
     this.q('#ov-title').classList.toggle(
       'hidden',
-      h.state !== 'title' || this.leaderboardOpen || this.optionsOpen || h.attractDemo,
+      h.state !== 'title' || this.isAnyModalOpen() || h.attractDemo,
     );
     this.q('#ui-title-sub').textContent = h.lang === 'zh' ? dict.brand.zhSub : dict.brand.enSub;
     this.q('#ui-title-tagline').textContent = dict.brand.tagline;
     this.q('#ui-push-start').textContent = dict.arcade.pushStart;
     this.q('#btn-start-campaign').textContent = dict.title.startCampaign;
     this.q('#btn-start-endless').textContent = dict.title.startEndless;
+    this.q('#btn-start-bossrush').textContent = dict.v12.modeBossRush;
+    this.q('#btn-start-caravan').textContent = dict.v12.modeCaravan;
+    this.q('#btn-open-practice').textContent = dict.v12.modePractice;
     this.q('#btn-leaderboard').textContent = dict.title.leaderboard;
+    this.q('#btn-open-jukebox').textContent = dict.v12.soundTestBtn;
+    this.q('#btn-open-service').textContent = dict.v12.serviceBtn;
 
     // Stage Intro Postcard
     this.q('#ov-intro').classList.toggle('hidden', h.state !== 'stage_intro');
@@ -1008,7 +1313,11 @@ export class ArcadeApp {
       rankStamp.className = `rank-stamp sm grade-${h.rank.toLowerCase()}${h.rank === 'SSS' ? ' is-sss' : ''}`;
       rankStamp.textContent = h.rank;
       this.q('#val-end-rank-title').textContent = dict.ranks[h.rank];
-      const canSave = !this.scoreSavedForRun && qualifiesForBoard(h.mode, h.score);
+      const clearTimeMs = h.mode === 'boss_rush' && win ? h.runElapsedMs : undefined;
+      const canSave =
+        h.mode !== 'practice' &&
+        !this.scoreSavedForRun &&
+        qualifiesForBoard(h.mode, h.score, clearTimeMs);
       this.q('#ui-wheel-box').classList.toggle('hidden', !canSave);
       if (canSave) {
         this.q('#ui-wheel-title').textContent = dict.arcade.nameEntryTitle;
@@ -1016,6 +1325,8 @@ export class ArcadeApp {
         this.q('#btn-save-score').textContent = dict.arcade.confirmBtn;
         this.refreshWheelDisplay();
       }
+      this.q('#ui-practice-end-hint').classList.toggle('hidden', h.mode !== 'practice');
+      this.q('#ui-practice-end-hint').textContent = dict.v12.practiceNoRankHint;
       this.q('#ui-saved-msg').classList.toggle('hidden', !this.scoreSavedForRun);
       this.q('#ui-saved-msg').textContent = dict.overlays.savedMsg;
       this.q('#btn-receipt').textContent = dict.options.receiptBtn;
@@ -1026,17 +1337,23 @@ export class ArcadeApp {
     this.q('#ov-options').classList.toggle('hidden', !this.optionsOpen);
     if (this.optionsOpen) this.renderOptionsModal(h);
 
+    this.q('#ov-service').classList.toggle('hidden', !this.serviceOpen);
+    if (this.serviceOpen) this.renderServiceModal(h);
+
+    this.q('#ov-jukebox').classList.toggle('hidden', !this.jukeboxOpen);
+    if (this.jukeboxOpen) this.renderJukeboxModal(h);
+
+    this.q('#ov-practice').classList.toggle('hidden', !this.practiceOpen);
+    if (this.practiceOpen) this.renderPracticeModal(h);
+
     this.q('#ov-board').classList.toggle('hidden', !this.leaderboardOpen);
     if (this.leaderboardOpen) this.renderLeaderboard(h);
   }
 
   private openOptionsModal(): void {
+    this.closeAllModals();
     this.optionsOpen = true;
-    this.leaderboardOpen = false;
-    this.bindingAction = null;
-    this.engine.setCapturingKey(false);
-    this.engine.setLeaderboardOpen(false);
-    this.engine.setModalOpen(true);
+    this.syncModalState();
     this.engine.audio.playSfx('ui');
     if (this.latestHud) this.renderHud(this.latestHud);
   }
@@ -1045,9 +1362,243 @@ export class ArcadeApp {
     this.optionsOpen = false;
     this.bindingAction = null;
     this.engine.setCapturingKey(false);
-    this.engine.setModalOpen(false);
+    this.syncModalState();
     this.engine.audio.playSfx('ui');
     if (this.latestHud) this.renderHud(this.latestHud);
+  }
+
+  private openServiceModal(): void {
+    if (this.latestHud && (this.latestHud.state === 'playing' || this.latestHud.state === 'warning')) {
+      this.engine.togglePause();
+    }
+    this.closeAllModals();
+    this.serviceOpen = true;
+    this.syncModalState();
+    this.engine.audio.playSfx('ui');
+    if (this.latestHud) this.renderHud(this.latestHud);
+  }
+
+  private closeServiceModal(): void {
+    this.serviceOpen = false;
+    this.syncModalState();
+    this.engine.audio.playSfx('ui');
+    if (this.latestHud) this.renderHud(this.latestHud);
+  }
+
+  private renderServiceModal(h: HudSnapshot): void {
+    const dict = getDict(h.lang);
+    this.q('#ui-srv-title').textContent = dict.v12.serviceTitle;
+    this.q('#lbl-srv-diff').textContent = dict.v12.diffLabel;
+    this.q('#lbl-srv-ice').textContent = dict.v12.startIceLabel;
+    this.q('#lbl-srv-filter').textContent = dict.v12.filterLabel;
+    this.q('#lbl-srv-autodash').textContent = dict.v12.autoDashLabel;
+    this.q('#val-srv-autodash').textContent = h.dip.autoDash ? 'ON' : 'OFF';
+    this.q('#btn-srv-autodash').classList.toggle('active', h.dip.autoDash);
+    this.q('#lbl-srv-hitbox').textContent = dict.v12.alwaysHitboxLabel;
+    this.q('#val-srv-hitbox').textContent = h.dip.alwaysHitbox ? 'ON' : 'OFF';
+    this.q('#btn-srv-hitbox').classList.toggle('active', h.dip.alwaysHitbox);
+    this.q('#lbl-srv-rank').textContent = dict.v12.dynamicRankLabel;
+    this.q('#val-srv-rank').textContent = h.dip.dynamicRank ? 'ON' : 'OFF';
+    this.q('#btn-srv-rank').classList.toggle('active', h.dip.dynamicRank);
+    const pct = Math.round(h.rankLevel * 100);
+    this.q('#ui-srv-rank-bar').style.width = `${pct}%`;
+    this.q('#ui-srv-rank-pct').textContent = `${pct}%`;
+    this.q('#btn-srv-jukebox').textContent = dict.v12.soundTestBtn;
+    this.q('#btn-srv-reset').textContent = dict.v12.resetDipBtn;
+    this.q('#btn-srv-close').textContent = dict.overlays.closeBtn;
+
+    const diffNames = {
+      novice: dict.v12.diffNovice,
+      arcade: dict.v12.diffArcade,
+      maniac: dict.v12.diffManiac,
+    };
+    const diffGrp = this.q('#grp-srv-diff');
+    diffGrp.innerHTML = DIFFICULTY_LIST.map(
+      (d) => `<button class="service-pill${h.dip.difficulty === d ? ' active' : ''}" data-diff="${d}" type="button">${diffNames[d]}</button>`,
+    ).join('');
+    diffGrp.querySelectorAll<HTMLButtonElement>('[data-diff]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.engine.audio.playSfx('ui');
+        this.engine.setDipSettings({ difficulty: btn.dataset.diff as 'novice' | 'arcade' | 'maniac' });
+      });
+    });
+
+    const iceGrp = this.q('#grp-srv-ice');
+    iceGrp.innerHTML = START_ICE_OPTIONS.map(
+      (n) => `<button class="service-pill${h.dip.startIce === n ? ' active' : ''}" data-ice="${n}" type="button">${n}</button>`,
+    ).join('');
+    iceGrp.querySelectorAll<HTMLButtonElement>('[data-ice]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.engine.audio.playSfx('ui');
+        this.engine.setDipSettings({ startIce: Number(btn.dataset.ice) as 2 | 3 | 4 });
+      });
+    });
+
+    const filterNames = {
+      clean: dict.v12.filterClean,
+      crt: dict.v12.filterCrt,
+      gameboy: dict.v12.filterGameboy,
+      halftone: dict.v12.filterHalftone,
+    };
+    const filterGrp = this.q('#grp-srv-filter');
+    filterGrp.innerHTML = VISUAL_FILTER_LIST.map(
+      (f) => `<button class="service-pill${h.dip.visualFilter === f ? ' active' : ''}" data-filter="${f}" type="button">${filterNames[f]}</button>`,
+    ).join('');
+    filterGrp.querySelectorAll<HTMLButtonElement>('[data-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.engine.audio.playSfx('ui');
+        this.engine.setDipSettings({
+          visualFilter: btn.dataset.filter as 'clean' | 'crt' | 'gameboy' | 'halftone',
+        });
+      });
+    });
+  }
+
+  private openJukeboxModal(): void {
+    if (!this.jukeboxOpen) {
+      this.jukeboxSavedTrack = this.engine.audio.getCurrentTrack();
+    }
+    this.serviceOpen = false;
+    this.optionsOpen = false;
+    this.leaderboardOpen = false;
+    this.practiceOpen = false;
+    this.jukeboxOpen = true;
+    this.syncModalState();
+    this.engine.audio.unlock();
+    this.engine.audio.playSfx('ui');
+    if (this.latestHud) this.renderHud(this.latestHud);
+  }
+
+  private closeJukeboxModal(): void {
+    this.jukeboxOpen = false;
+    this.engine.audio.playBgm(this.jukeboxSavedTrack);
+    this.syncModalState();
+    this.engine.audio.playSfx('ui');
+    if (this.latestHud) this.renderHud(this.latestHud);
+  }
+
+  private renderJukeboxModal(h: HudSnapshot): void {
+    const dict = getDict(h.lang);
+    this.q('#ui-jbx-title').textContent = dict.v12.jukeboxTitle;
+    this.q('#lbl-jbx-bgm').textContent = dict.v12.bgmHeading;
+    this.q('#lbl-jbx-sfx').textContent = dict.v12.sfxHeading;
+    this.q('#btn-jbx-stop').textContent = dict.v12.stopBgmBtn;
+    this.q('#btn-jbx-close').textContent = dict.overlays.closeBtn;
+
+    const current = this.engine.audio.getCurrentTrack();
+    const sig = `${h.lang}:${current}`;
+    if (this.lastJukeboxLang === sig) return;
+    this.lastJukeboxLang = sig;
+
+    const bgmList = this.q('#ui-jbx-bgm-list');
+    bgmList.innerHTML = this.engine.audio
+      .getBgmCatalog()
+      .map((t) => {
+        const playing = current === t.id;
+        return `<button class="jbx-track-btn${playing ? ' active' : ''}" data-bgm="${t.id}" type="button">
+          <span>${playing ? '▶ ' : ''}${dict.v12.trackNames[t.id]}</span>
+          <span>${t.bpm} BPM</span>
+        </button>`;
+      })
+      .join('');
+    bgmList.querySelectorAll<HTMLButtonElement>('[data-bgm]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.engine.audio.unlock();
+        this.engine.audio.playBgm(btn.dataset.bgm as BgmTrack);
+        this.lastJukeboxLang = '';
+        if (this.latestHud) this.renderJukeboxModal(this.latestHud);
+      });
+    });
+
+    const sfxGrid = this.q('#ui-jbx-sfx-grid');
+    if (sfxGrid.childElementCount === 0) {
+      sfxGrid.innerHTML = this.engine.audio
+        .getSfxCatalog()
+        .map((id) => `<button class="jbx-sfx-btn" data-sfx="${id}" type="button">${id.toUpperCase()}</button>`)
+        .join('');
+      sfxGrid.querySelectorAll<HTMLButtonElement>('[data-sfx]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.sfx!;
+          this.engine.audio.unlock();
+          if (id === 'medal') {
+            this.engine.audio.playMedal(this.jukeboxMedalStep);
+            this.jukeboxMedalStep = (this.jukeboxMedalStep + 1) % 6;
+          } else {
+            this.engine.audio.playSfx(id as Parameters<typeof this.engine.audio.playSfx>[0]);
+          }
+        });
+      });
+    }
+  }
+
+  private openPracticeModal(): void {
+    this.closeAllModals();
+    this.practiceOpen = true;
+    this.syncModalState();
+    this.engine.audio.playSfx('ui');
+    if (this.latestHud) this.renderHud(this.latestHud);
+  }
+
+  private renderPracticeModal(h: HudSnapshot): void {
+    const dict = getDict(h.lang);
+    this.q('#ui-prc-title').textContent = dict.v12.practiceTitle;
+    this.q('#lbl-prc-stage').textContent = dict.v12.practiceStage;
+    this.q('#lbl-prc-entry').textContent = dict.v12.practiceEntry;
+    this.q('#btn-prc-full').textContent = dict.v12.practiceFull;
+    this.q('#btn-prc-full').classList.toggle('active', !this.practiceDraft.startAtBoss);
+    this.q('#btn-prc-boss').textContent = dict.v12.practiceBoss;
+    this.q('#btn-prc-boss').classList.toggle('active', this.practiceDraft.startAtBoss);
+    this.q('#lbl-prc-shot').textContent = dict.v12.practiceShot;
+    this.q('#lbl-prc-crew').textContent = dict.v12.practiceCrew;
+    this.q('#ui-prc-note').textContent = dict.v12.practiceNoRankHint;
+    this.q('#btn-prc-launch').textContent = dict.v12.practiceLaunch;
+    this.q('#btn-prc-close').textContent = dict.overlays.closeBtn;
+
+    const stGrp = this.q('#grp-prc-stage');
+    stGrp.innerHTML = ([0, 1, 2] as const)
+      .map(
+        (i) => `<button class="rocker-btn${this.practiceDraft.stageIndex === i ? ' active' : ''}" data-pstage="${i}" type="button">ST-0${i + 1}</button>`,
+      )
+      .join('');
+    stGrp.querySelectorAll<HTMLButtonElement>('[data-pstage]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.practiceDraft.stageIndex = Number(btn.dataset.pstage) as 0 | 1 | 2;
+        this.engine.audio.playSfx('ui');
+        if (this.latestHud) this.renderPracticeModal(this.latestHud);
+      });
+    });
+
+    const shotGrp = this.q('#grp-prc-shot');
+    shotGrp.innerHTML = ([1, 2, 3, 4, 5] as const)
+      .map(
+        (lv) => `<button class="rocker-btn${this.practiceDraft.weaponLv === lv ? ' active' : ''}" data-plv="${lv}" type="button">LV.${lv}</button>`,
+      )
+      .join('');
+    shotGrp.querySelectorAll<HTMLButtonElement>('[data-plv]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.practiceDraft.weaponLv = Number(btn.dataset.plv) as 1 | 2 | 3 | 4 | 5;
+        this.engine.audio.playSfx('ui');
+        if (this.latestHud) this.renderPracticeModal(this.latestHud);
+      });
+    });
+
+    const crewGrp = this.q('#grp-prc-crew');
+    crewGrp.innerHTML = ALL_CREW.map((cid) => {
+      const on = this.practiceDraft.crew.includes(cid);
+      return `<button class="rocker-btn${on ? ' active' : ''}" data-pcrew="${cid}" type="button">${dict.crew[cid].name}</button>`;
+    }).join('');
+    crewGrp.querySelectorAll<HTMLButtonElement>('[data-pcrew]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const cid = btn.dataset.pcrew as CrewId;
+        if (this.practiceDraft.crew.includes(cid)) {
+          this.practiceDraft.crew = this.practiceDraft.crew.filter((c) => c !== cid);
+        } else {
+          this.practiceDraft.crew = [...this.practiceDraft.crew, cid];
+        }
+        this.engine.audio.playSfx('ui');
+        if (this.latestHud) this.renderPracticeModal(this.latestHud);
+      });
+    });
   }
 
   private renderOptionsModal(h: HudSnapshot): void {
@@ -1109,8 +1660,13 @@ export class ArcadeApp {
     this.q('#ui-board-title').textContent = dict.overlays.leaderboardTitle;
     this.q('#tab-campaign').textContent = dict.overlays.campaignTab;
     this.q('#tab-endless').textContent = dict.overlays.endlessTab;
-    this.q('#tab-campaign').classList.toggle('active', this.leaderboardTab === 'campaign');
-    this.q('#tab-endless').classList.toggle('active', this.leaderboardTab === 'endless');
+    this.q('#tab-boss_rush').textContent = dict.v12.bossRushTab;
+    this.q('#tab-caravan').textContent = dict.v12.caravanTab;
+    for (const tab of ['campaign', 'endless', 'boss_rush', 'caravan'] as const) {
+      this.q(`#tab-${tab}`).classList.toggle('active', this.leaderboardTab === tab);
+    }
+    this.q('#th-board-col4').textContent =
+      this.leaderboardTab === 'boss_rush' ? dict.v12.timeCol : 'ARCH';
     this.q('#btn-board-close').textContent = dict.overlays.closeBtn;
 
     const entries = loadLeaderboard(this.leaderboardTab);
@@ -1119,17 +1675,32 @@ export class ArcadeApp {
       body.innerHTML = `<tr><td colspan="5">${dict.overlays.emptyBoard}</td></tr>`;
       return;
     }
+    const formatTime = (ms?: number): string => {
+      if (!ms || ms <= 0) return '—';
+      const totalSec = Math.floor(ms / 1000);
+      const mins = Math.floor(totalSec / 60);
+      const secs = totalSec % 60;
+      const cs = Math.floor((ms % 1000) / 10);
+      return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
+    };
     body.innerHTML = entries
-      .map(
-        (e, i) => `
+      .map((e, i) => {
+        const diffTag =
+          e.difficulty === 'novice'
+            ? ' <span class="diff-chip nov">N</span>'
+            : e.difficulty === 'maniac'
+              ? ' <span class="diff-chip man">M</span>'
+              : '';
+        const col4 = this.leaderboardTab === 'boss_rush' ? formatTime(e.clearTimeMs) : String(e.arches);
+        return `
           <tr>
             <td>${i + 1}</td>
-            <td><strong>${e.initials}</strong>${e.oneCC ? ' ★' : ''}</td>
+            <td><strong>${e.initials}</strong>${e.oneCC ? ' ★' : ''}${diffTag}</td>
             <td>${e.score.toLocaleString()}</td>
-            <td>${e.arches}</td>
+            <td>${col4}</td>
             <td>${e.rank}</td>
-          </tr>`,
-      )
+          </tr>`;
+      })
       .join('');
   }
 

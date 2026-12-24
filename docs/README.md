@@ -31,8 +31,8 @@ Index of all public documentation for **UMIUSI GT: The Proxima Grand Tour**.
 | Tech Stack | Vite 6 + TypeScript 5 + HTML5 Canvas 2D + Web Audio API |
 | Runtime Dependencies | Zero (no backend, no external fonts, no CDN requests) |
 | Logical Playfield | `540 × 760 px` at fixed `60 Hz` timestep (`dt = 1/60 s`) |
-| Modes | 3-Stage Campaign (`0.00 → 4.24 LY`) + Endless GT |
-| Audio | Real-time Web Audio synthesizer (6 BGM tracks, 20 SFX) |
+| Modes | 3-Stage Campaign (`0.00 → 4.24 LY`), Endless GT, Boss Rush, 2-Min Caravan, Practice |
+| Audio | Real-time Web Audio synthesizer (7 BGM tracks, 20 SFX) + Sound Test & live oscilloscope |
 | Languages | English / 简体中文 (runtime toggle) |
 | Persistence | Browser `localStorage` with in-memory fallback (settings + top-8 leaderboards) |
 | License | MIT |
@@ -70,8 +70,8 @@ Index of all public documentation for **UMIUSI GT: The Proxima Grand Tour**.
 | 技术栈 | Vite 6 + TypeScript 5 + HTML5 Canvas 2D + Web Audio API |
 | 运行时依赖 | 零依赖（无后端、无外部字体、无 CDN 请求） |
 | 逻辑战区 | `540 × 760 px`，固定 `60 Hz` 物理步长（`dt = 1/60 s`） |
-| 游戏模式 | 三关远航战役（`0.00 → 4.24 LY`）+ 无限大冒险模式（Endless GT） |
-| 音频系统 | 纯 Web Audio 实时合成（6 首 BGM + 20 种音效） |
+| 游戏模式 | 三关远航战役（`0.00 → 4.24 LY`）、无限 GT、Boss Rush、2 分钟 Caravan、专项练习 |
+| 音频系统 | 纯 Web Audio 实时合成（7 首 BGM + 20 种音效）+ 音乐盒与实时示波器 |
 | 界面语言 | English / 简体中文（游戏内实时切换） |
 | 本地存档 | 浏览器 `localStorage` + 内存兜底（偏好设置 + 前 8 名高分榜） |
 | 开源协议 | MIT |

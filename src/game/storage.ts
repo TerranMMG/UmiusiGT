@@ -1,4 +1,12 @@
-export type StorageGameMode = 'campaign' | 'endless';
+import {
+  DEFAULT_DIP_SETTINGS,
+  type Difficulty,
+  type DipSettings,
+  sanitizeDipSettings,
+} from './systems/dip.ts';
+
+export type { Difficulty, DipSettings };
+export type StorageGameMode = 'campaign' | 'endless' | 'boss_rush' | 'caravan';
 export type ControlMode = 'keyboard' | 'mouse';
 export type RankGrade = 'D' | 'C' | 'B' | 'A' | 'S' | 'SSS';
 
@@ -61,6 +69,7 @@ export interface GameSettings {
   reducedFlash: boolean;
   gamepadVibration: boolean;
   keyBindings: KeyBindings;
+  dip: DipSettings;
 }
 
 export interface LeaderboardEntry {
@@ -71,12 +80,16 @@ export interface LeaderboardEntry {
   oneCC: boolean;
   stageReached: number;
   date: string;
+  difficulty?: Difficulty;
+  clearTimeMs?: number;
 }
 
 const SETTINGS_KEY = 'umiusi_gt_settings_v1';
 const LEADERBOARD_KEYS: Record<StorageGameMode, string> = {
   campaign: 'umiusi_gt_leaderboard_campaign_v1',
   endless: 'umiusi_gt_leaderboard_endless_v1',
+  boss_rush: 'umiusi_gt_leaderboard_boss_rush_v1',
+  caravan: 'umiusi_gt_leaderboard_caravan_v1',
 };
 
 const MAX_LEADERBOARD_ENTRIES = 8;
@@ -92,6 +105,7 @@ const DEFAULT_SETTINGS: GameSettings = {
   reducedFlash: false,
   gamepadVibration: true,
   keyBindings: { ...DEFAULT_KEY_BINDINGS },
+  dip: { ...DEFAULT_DIP_SETTINGS },
 };
 
 const SEED_ENTRIES: Record<StorageGameMode, readonly LeaderboardEntry[]> = {
@@ -109,7 +123,26 @@ const SEED_ENTRIES: Record<StorageGameMode, readonly LeaderboardEntry[]> = {
     { initials: 'PUF', score: 26800, arches: 17, rank: 'B', oneCC: false, stageReached: 3, date: '1994-08-19' },
     { initials: 'MTS', score: 15000, arches: 10, rank: 'C', oneCC: false, stageReached: 2, date: '1994-08-19' },
   ],
+  boss_rush: [
+    { initials: 'UMI', score: 138000, arches: 6, rank: 'SSS', oneCC: true, stageReached: 6, date: '1994-08-19', difficulty: 'arcade', clearTimeMs: 142500 },
+    { initials: 'MTS', score: 112000, arches: 6, rank: 'S', oneCC: true, stageReached: 6, date: '1994-08-19', difficulty: 'arcade', clearTimeMs: 168200 },
+    { initials: 'PG1', score: 88000, arches: 5, rank: 'A', oneCC: false, stageReached: 5, date: '1994-08-19', difficulty: 'arcade' },
+  ],
+  caravan: [
+    { initials: 'UMI', score: 124500, arches: 14, rank: 'SSS', oneCC: true, stageReached: 1, date: '1994-08-19', difficulty: 'arcade' },
+    { initials: 'JLY', score: 96400, arches: 11, rank: 'S', oneCC: true, stageReached: 1, date: '1994-08-19', difficulty: 'arcade' },
+    { initials: 'PUF', score: 72000, arches: 8, rank: 'A', oneCC: true, stageReached: 1, date: '1994-08-19', difficulty: 'arcade' },
+  ],
 };
+
+export function formatRunTime(ms: number): string {
+  const clamped = Math.max(0, Math.round(ms));
+  const totalSec = Math.floor(clamped / 1000);
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  const centis = Math.floor((clamped % 1000) / 10);
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${String(centis).padStart(2, '0')}`;
+}
 
 // In-memory fallback so private browsing or restricted storage never throws or loses session state.
 const memoryStorage = new Map<string, string>();
@@ -261,10 +294,24 @@ export function rebindKeyAction(
 
 function normalizeSettings(raw: Partial<GameSettings> | null | undefined, base: GameSettings = DEFAULT_SETTINGS): GameSettings {
   const source = raw ?? {};
+  const explicitCrt = typeof source.crt === 'boolean' ? source.crt : undefined;
+  const dip =
+    source.dip !== undefined
+      ? sanitizeDipSettings(source.dip, explicitCrt ?? base.crt)
+      : {
+          ...sanitizeDipSettings(base.dip, base.crt),
+          visualFilter:
+            explicitCrt !== undefined
+              ? explicitCrt
+                ? 'crt'
+                : 'clean'
+              : base.dip.visualFilter,
+        };
+  const crt = dip.visualFilter === 'crt';
   return {
     lang: source.lang === 'zh' || source.lang === 'en' ? source.lang : base.lang,
     controlMode: source.controlMode === 'keyboard' || source.controlMode === 'mouse' ? source.controlMode : base.controlMode,
-    crt: typeof source.crt === 'boolean' ? source.crt : base.crt,
+    crt,
     muted: typeof source.muted === 'boolean' ? source.muted : base.muted,
     volume: typeof source.volume === 'number' ? clampVolume(source.volume, base.volume) : base.volume,
     highContrastBullets:
@@ -280,6 +327,7 @@ function normalizeSettings(raw: Partial<GameSettings> | null | undefined, base: 
       source.keyBindings !== undefined
         ? sanitizeKeyBindings(source.keyBindings, base.keyBindings)
         : { ...base.keyBindings },
+    dip,
   };
 }
 
@@ -309,7 +357,7 @@ function sanitizeNonNegInt(value: unknown, fallback = 0): number {
 }
 
 function sanitizeEntry(raw: Partial<LeaderboardEntry>): LeaderboardEntry {
-  return {
+  const entry: LeaderboardEntry = {
     initials: sanitizeInitials(raw.initials),
     score: sanitizeNonNegInt(raw.score, 0),
     arches: sanitizeNonNegInt(raw.arches, 0),
@@ -320,11 +368,26 @@ function sanitizeEntry(raw: Partial<LeaderboardEntry>): LeaderboardEntry {
       ? raw.date.trim()
       : new Date().toISOString().slice(0, 10),
   };
+  if (raw.difficulty === 'novice' || raw.difficulty === 'arcade' || raw.difficulty === 'maniac') {
+    entry.difficulty = raw.difficulty;
+  }
+  if (typeof raw.clearTimeMs === 'number' && Number.isFinite(raw.clearTimeMs) && raw.clearTimeMs > 0) {
+    entry.clearTimeMs = Math.round(raw.clearTimeMs);
+  }
+  return entry;
 }
 
-function sortAndCapBoard(entries: LeaderboardEntry[]): LeaderboardEntry[] {
+function sortAndCapBoard(entries: LeaderboardEntry[], mode: StorageGameMode = 'campaign'): LeaderboardEntry[] {
   return [...entries]
-    .sort((a, b) => b.score - a.score || b.arches - a.arches)
+    .sort((a, b) => {
+      if (mode === 'boss_rush') {
+        const aFin = typeof a.clearTimeMs === 'number' && a.clearTimeMs > 0;
+        const bFin = typeof b.clearTimeMs === 'number' && b.clearTimeMs > 0;
+        if (aFin && bFin) return a.clearTimeMs! - b.clearTimeMs! || b.score - a.score;
+        if (aFin !== bFin) return aFin ? -1 : 1;
+      }
+      return b.score - a.score || b.arches - a.arches;
+    })
     .slice(0, MAX_LEADERBOARD_ENTRIES);
 }
 
@@ -375,14 +438,14 @@ export function loadLeaderboard(mode: StorageGameMode): LeaderboardEntry[] {
         const sanitized = parsed
           .filter((item): item is Partial<LeaderboardEntry> => typeof item === 'object' && item !== null)
           .map(sanitizeEntry);
-        return sortAndCapBoard(sanitized);
+        return sortAndCapBoard(sanitized, mode);
       }
     } catch {
       // Fall through to seed defaults on corrupt storage.
     }
   }
 
-  const seeded = sortAndCapBoard(SEED_ENTRIES[mode].map((entry) => ({ ...entry })));
+  const seeded = sortAndCapBoard(SEED_ENTRIES[mode].map((entry) => ({ ...entry })), mode);
   writeRawStorage(key, JSON.stringify(seeded));
   return seeded;
 }
@@ -393,7 +456,7 @@ export function loadLeaderboard(mode: StorageGameMode): LeaderboardEntry[] {
 export function saveScore(mode: StorageGameMode, entry: LeaderboardEntry): LeaderboardEntry[] {
   const board = loadLeaderboard(mode);
   const cleanEntry = sanitizeEntry(entry);
-  const nextBoard = sortAndCapBoard([...board, cleanEntry]);
+  const nextBoard = sortAndCapBoard([...board, cleanEntry], mode);
   writeRawStorage(LEADERBOARD_KEYS[mode], JSON.stringify(nextBoard));
   return nextBoard.map((item) => ({ ...item }));
 }
@@ -401,7 +464,11 @@ export function saveScore(mode: StorageGameMode, entry: LeaderboardEntry): Leade
 /**
  * Returns true if the leaderboard has fewer than 8 entries or the score beats the lowest entry.
  */
-export function qualifiesForBoard(mode: StorageGameMode, score: number): boolean {
+export function qualifiesForBoard(
+  mode: StorageGameMode,
+  score: number,
+  clearTimeMs?: number,
+): boolean {
   if (typeof score !== 'number' || !Number.isFinite(score)) {
     return false;
   }
@@ -410,5 +477,9 @@ export function qualifiesForBoard(mode: StorageGameMode, score: number): boolean
     return true;
   }
   const lowest = board[board.length - 1];
+  if (mode === 'boss_rush' && typeof clearTimeMs === 'number' && clearTimeMs > 0) {
+    if (!lowest.clearTimeMs) return true;
+    return clearTimeMs < lowest.clearTimeMs;
+  }
   return score > lowest.score;
 }

@@ -48,6 +48,22 @@ import {
   loadSettings,
   saveSettings,
 } from './storage.ts';
+import {
+  DEFAULT_DIP_SETTINGS,
+  type DipSettings,
+  getDifficultyTuning,
+  isAuthenticOneCC,
+  sanitizeDipSettings,
+} from './systems/dip.ts';
+import {
+  BOSS_RUSH_ENCOUNTERS,
+  CARAVAN_BOSS_TIME_SEC,
+  CARAVAN_DURATION_SEC,
+  DEFAULT_PRACTICE_CONFIG,
+  type PracticeConfig,
+  buildCaravanWaves,
+  sanitizePracticeConfig,
+} from './systems/modes.ts';
 import { CREW_ORDER, createBoss, ENEMY_STATS, STAGES } from './systems/stages.ts';
 import type {
   BgProp,
@@ -116,6 +132,13 @@ export class UmiusiEngine {
   private reducedFlash: boolean;
   private gamepadVibration: boolean;
   private keyBindings: KeyBindings;
+  private dip: DipSettings;
+  private rankLevel = 0;
+  private bossRushStep = 0;
+  private bossRushDelay = 0;
+  private runElapsedMs = 0;
+  private caravanTimeLeft = CARAVAN_DURATION_SEC;
+  private practiceConfig: PracticeConfig = { ...DEFAULT_PRACTICE_CONFIG };
   private gamepad = new GamepadPoller();
   private lastPadSample: GamepadSample = createEmptyGamepadSample();
   private wasPadConnected = false;
@@ -227,6 +250,8 @@ export class UmiusiEngine {
     this.reducedFlash = settings.reducedFlash;
     this.gamepadVibration = settings.gamepadVibration;
     this.keyBindings = { ...settings.keyBindings };
+    this.dip = { ...settings.dip };
+    this.crt = this.dip.visualFilter === 'crt';
     this.audio.setMuted(settings.muted);
     this.audio.setVolume(settings.volume);
     this.hiScore = this.readHiScore('campaign');
@@ -243,8 +268,19 @@ export class UmiusiEngine {
   }
 
   private readHiScore(mode: GameMode): number {
+    if (mode === 'practice') return 0;
     const board = loadLeaderboard(mode);
     return board.length > 0 ? board[0].score : 0;
+  }
+
+  private getEffectiveTuning() {
+    const base = getDifficultyTuning(this.dip.difficulty);
+    const rankFactor = this.dip.dynamicRank ? this.rankLevel : 0;
+    return {
+      ...base,
+      bulletSpeedMult: base.bulletSpeedMult * (1 + rankFactor * 0.1),
+      fireIntervalMult: base.fireIntervalMult * (1 - rankFactor * 0.15),
+    };
   }
 
   private makeInitialPlayer(): PlayerState {
@@ -639,17 +675,19 @@ export class UmiusiEngine {
     this.returnToTitle();
   }
 
-  public startGame(mode: GameMode): void {
+  public startGame(mode: GameMode, practiceCfg?: PracticeConfig): void {
     this.audio.unlock();
     if (this.attractDemo) this.attractDemo = false;
     this.attractIdleTimer = 0;
-    if (this.credits <= 0) {
-      this.credits = 1;
+    if (mode !== 'practice') {
+      if (this.credits <= 0) this.credits = 1;
+      this.credits = Math.max(0, this.credits - 1);
+      this.audio.playSfx('coin');
+    } else {
+      this.audio.playSfx('ui');
     }
-    this.credits = Math.max(0, this.credits - 1);
-    this.audio.playSfx('coin');
     this.mode = mode;
-    this.hiScore = Math.max(this.hiScore, this.readHiScore(mode));
+    this.hiScore = mode === 'practice' ? 0 : Math.max(this.hiScore, this.readHiScore(mode));
     this.stageIndex = 0;
     this.endlessLoop = 0;
     this.score = 0;
@@ -664,7 +702,13 @@ export class UmiusiEngine {
     this.arches = 0;
     this.enemiesListed = 0;
     this.playTimeSec = 0;
-    this.continuesLeft = MAX_CONTINUES;
+    this.rankLevel = 0;
+    this.bossRushStep = 0;
+    this.bossRushDelay = 0;
+    this.runElapsedMs = 0;
+    this.caravanTimeLeft = CARAVAN_DURATION_SEC;
+    this.continuesLeft =
+      mode === 'boss_rush' || mode === 'caravan' ? 0 : MAX_CONTINUES;
     this.continuesUsed = 0;
     this.stageClearBonus = 0;
     this.tally = null;
@@ -672,12 +716,94 @@ export class UmiusiEngine {
     this.spokeHeatwave = false;
     this.spokeHighGraze = false;
     this.player = this.makeInitialPlayer();
+    this.player.ice = Math.min(PLAYER_MAX_ICE, this.dip.startIce);
+
     if (mode === 'endless') {
       this.player.crew = ['pigeon', 'jellyfish', 'pufferfish', 'mantis'];
       this.player.weaponLv = 2;
+    } else if (mode === 'boss_rush') {
+      this.player.crew = ['pigeon', 'jellyfish', 'pufferfish', 'mantis'];
+      this.player.weaponLv = 3;
+      this.player.fizz = 50;
+      this.player.ice = PLAYER_MAX_ICE;
+      this.clearArenaEntities();
+      this.startBossRushEncounter(0);
+      return;
+    } else if (mode === 'caravan') {
+      this.player.crew = ['pigeon', 'jellyfish', 'pufferfish', 'mantis'];
+      this.player.weaponLv = 3;
+      this.player.fizz = 40;
+      this.clearArenaEntities();
+      this.stageIndex = 1;
+      this.stageTime = 0;
+      this.stageArches = 0;
+      this.stageNoMiss = true;
+      this.waves = buildCaravanWaves();
+      this.state = 'playing';
+      this.audio.playBgm('caravan');
+      this.emitHud();
+      return;
+    } else if (mode === 'practice') {
+      this.practiceConfig = sanitizePracticeConfig(practiceCfg ?? this.practiceConfig);
+      this.player.crew = [...this.practiceConfig.crew];
+      this.player.weaponLv = this.practiceConfig.weaponLv;
+      this.player.ice = PLAYER_MAX_ICE;
+      this.player.fizz = 50;
+      this.clearArenaEntities();
+      if (this.practiceConfig.startAtBoss) {
+        this.stageIndex = this.practiceConfig.stageIndex;
+        this.stageTime = STAGES[this.stageIndex].durationSec;
+        this.stageArches = 0;
+        this.stageNoMiss = true;
+        this.waves = [];
+        this.beginBossWarning();
+        return;
+      }
+      this.beginStage(this.practiceConfig.stageIndex);
+      return;
     }
+
     this.clearArenaEntities();
     this.beginStage(0);
+  }
+
+  private startBossRushEncounter(stepIdx: number): void {
+    const enc = BOSS_RUSH_ENCOUNTERS[stepIdx];
+    if (!enc) {
+      this.state = 'victory';
+      this.audio.playBgm('victory');
+      this.speak('victory_s', 6.0);
+      this.emitHud();
+      return;
+    }
+    this.bossRushStep = stepIdx;
+    this.bossRushDelay = 0;
+    this.stageIndex = enc.stageIndex;
+    this.stageTime = 0;
+    this.enemies = [];
+    this.bullets = [];
+    this.boss = null;
+    this.bossSpawned = true;
+    this.heatwaveActive = false;
+    this.player.heat = 0;
+
+    if (enc.kind === 'midboss' && enc.enemyKind) {
+      this.state = 'playing';
+      this.audio.playBgm('caravan');
+      this.spawnEnemy({
+        kind: enc.enemyKind,
+        x: GAME_W / 2,
+        y: -80,
+        isMidBoss: true,
+        motion: 'midboss',
+        hpMult: enc.hpMult,
+        dropsArch: true,
+        dropsSoda: true,
+      });
+    } else if (enc.kind === 'boss' && enc.bossKind) {
+      this.beginBossWarning(enc.bossKind, enc.hpMult);
+    }
+    this.emitHud();
   }
 
   private clearArenaEntities(): void {
@@ -694,6 +820,9 @@ export class UmiusiEngine {
     this.formations.clear();
     this.boss = null;
     this.bossSpawned = false;
+    this.pendingBossKind = null;
+    this.pendingBossHpMult = 1;
+    this.bossRushDelay = 0;
     this.ipoActiveTimer = 0;
     this.cutinTimer = 0;
     this.warningTimer = 0;
@@ -859,8 +988,31 @@ export class UmiusiEngine {
 
   public setCrt(crt: boolean): void {
     this.crt = crt;
-    saveSettings({ crt });
+    this.dip = { ...this.dip, visualFilter: crt ? 'crt' : 'clean' };
+    saveSettings({ crt, dip: this.dip });
     this.emitHud();
+  }
+
+  public setDipSettings(partial: Partial<DipSettings>): void {
+    this.dip = sanitizeDipSettings({ ...this.dip, ...partial }, this.crt);
+    this.crt = this.dip.visualFilter === 'crt';
+    saveSettings({ dip: this.dip, crt: this.crt });
+    this.emitHud();
+  }
+
+  public resetDipSettings(): void {
+    this.dip = { ...DEFAULT_DIP_SETTINGS };
+    this.crt = this.dip.visualFilter === 'crt';
+    saveSettings({ dip: this.dip, crt: this.crt });
+    this.emitHud();
+  }
+
+  public getDipSettings(): DipSettings {
+    return { ...this.dip };
+  }
+
+  public getRankLevel(): number {
+    return this.rankLevel;
   }
 
   public setMuted(muted: boolean): void {
@@ -1133,7 +1285,38 @@ export class UmiusiEngine {
     } else {
       this.stageTime += dt;
     }
-    if (!this.attractDemo) this.playTimeSec += rawDt;
+    if (!this.attractDemo) {
+      this.playTimeSec += rawDt;
+      const bossDying = Boolean(this.boss && this.boss.defeatedTimer > 0);
+      if (this.mode === 'boss_rush') {
+        if (!bossDying) this.runElapsedMs += rawDt * 1000;
+        if (this.bossRushDelay > 0) {
+          this.bossRushDelay -= rawDt;
+          if (this.bossRushDelay <= 0) {
+            this.startBossRushEncounter(this.bossRushStep + 1);
+            return;
+          }
+        }
+      } else if (this.mode === 'caravan' && !bossDying) {
+        this.caravanTimeLeft = Math.max(0, this.caravanTimeLeft - rawDt);
+        if (this.caravanTimeLeft <= 0) {
+          this.clearEnemyBulletsToFries(this.player.x, this.player.y, 1000, true);
+          this.addPopup(
+            GAME_W / 2,
+            GAME_H / 2 - 40,
+            this.lang === 'zh' ? '时间到!' : 'TIME UP!',
+            PALETTE.ink,
+            PALETTE.archYellow,
+            1.45,
+            1.8,
+          );
+          this.state = 'victory';
+          this.audio.playBgm('victory');
+          this.emitHud();
+          return;
+        }
+      }
+    }
 
     // End attract demo gracefully after ~16 seconds
     if (this.attractDemo && this.stageTime >= 16) {
@@ -1255,7 +1438,8 @@ export class UmiusiEngine {
     }
 
     if (this.heatwaveActive) {
-      this.player.heat = clamp(this.player.heat + dt * 11.5, 0, 100);
+      const heatRate = 11.5 * this.getEffectiveTuning().heatRateMult;
+      this.player.heat = clamp(this.player.heat + dt * heatRate, 0, 100);
       if (this.player.heat >= 100) {
         this.player.heat = 28;
         this.hurtPlayer(true);
@@ -1351,14 +1535,14 @@ export class UmiusiEngine {
     this.firePlayerWeapons(dt);
   }
 
-  private tryFizzDash(): void {
+  private tryFizzDash(isAuto = false): void {
     const p = this.player;
     if (p.dashCooldown > 0 || p.dashTimer > 0 || p.fizz < FIZZ_DASH_COST) return;
 
     p.fizz -= FIZZ_DASH_COST;
     p.dashTimer = FIZZ_DASH_DURATION;
     p.dashCooldown = 0.36;
-    p.iframeTimer = Math.max(p.iframeTimer, FIZZ_DASH_DURATION + 0.14);
+    p.iframeTimer = Math.max(p.iframeTimer, isAuto ? FIZZ_DASH_DURATION + 0.55 : FIZZ_DASH_DURATION + 0.14);
     p.wobble = 1;
     p.heat = Math.max(0, p.heat - 32);
 
@@ -1380,7 +1564,20 @@ export class UmiusiEngine {
     this.audio.playSfx('dash');
     this.rumble('light');
     const dict = getDict(this.lang);
-    this.showSkillBanner(dict.popups.fizz, dict.hud.skillDashSub, PALETTE.iceCyan, 1.55);
+    if (isAuto) {
+      this.clearEnemyBulletsToFries(p.x, p.y, 110, false);
+      this.addPopup(
+        p.x,
+        p.y - 28,
+        this.lang === 'zh' ? '自动冲刺!' : 'AUTO-FIZZ!',
+        PALETTE.ink,
+        PALETTE.iceCyan,
+        1.1,
+        1.35,
+      );
+    } else {
+      this.showSkillBanner(dict.popups.fizz, dict.hud.skillDashSub, PALETTE.iceCyan, 1.55);
+    }
     this.emitHud();
   }
 
@@ -1568,13 +1765,14 @@ export class UmiusiEngine {
     vy: number,
     r = 6,
   ): void {
+    const spdMult = this.getEffectiveTuning().bulletSpeedMult;
     this.bullets.push({
       owner: 'enemy',
       style,
       x,
       y,
-      vx,
-      vy,
+      vx: vx * spdMult,
+      vy: vy * spdMult,
       r,
       damage: 1,
       age: 0,
@@ -1589,22 +1787,32 @@ export class UmiusiEngine {
     });
   }
 
+  private pendingBossKind: BossState['kind'] | null = null;
+  private pendingBossHpMult = 1;
+
   private updateWavesAndBoss(): void {
     for (const w of this.waves) {
       if (!w.triggered && this.stageTime >= w.time) {
         w.triggered = true;
         const specs = w.spawn({ endlessLoop: this.endlessLoop });
         for (const sp of specs) this.spawnEnemy(sp);
-        if (this.stageIndex === 0 && !this.spokeEnemyHint && w.time >= 6) {
+        if (this.mode === 'campaign' && this.stageIndex === 0 && !this.spokeEnemyHint && w.time >= 6) {
           this.spokeEnemyHint = true;
           this.speak('s1_enemy', 3.8);
-        } else if (this.stageIndex === 1 && w.time >= 8.5 && w.time < 10) {
+        } else if (this.mode === 'campaign' && this.stageIndex === 1 && w.time >= 8.5 && w.time < 10) {
           this.speak('s2_fryer', 3.8);
         }
       }
     }
 
-    if (this.attractDemo) return;
+    if (this.attractDemo || this.mode === 'boss_rush') return;
+
+    if (this.mode === 'caravan') {
+      if (!this.bossSpawned && this.stageTime >= CARAVAN_BOSS_TIME_SEC) {
+        this.beginBossWarning('burger-boss', 0.75);
+      }
+      return;
+    }
 
     const cfg = STAGES[this.stageIndex];
     if (!this.bossSpawned && this.stageTime >= cfg.durationSec) {
@@ -1617,11 +1825,14 @@ export class UmiusiEngine {
     }
   }
 
-  private beginBossWarning(): void {
+  private beginBossWarning(overrideKind?: BossState['kind'], overrideHpMult = 1): void {
     const cfg = STAGES[this.stageIndex];
     this.bossSpawned = true;
-    const preview = createBoss(cfg.bossKind, this.stageIndex, this.endlessLoop);
-    this.warningBossArmor = preview.maxHp;
+    this.pendingBossKind = overrideKind ?? cfg.bossKind;
+    this.pendingBossHpMult = overrideHpMult;
+    const diffMult = this.getEffectiveTuning().enemyHpMult;
+    const preview = createBoss(this.pendingBossKind, this.stageIndex, this.endlessLoop);
+    this.warningBossArmor = Math.round(preview.maxHp * overrideHpMult * diffMult);
     this.warningTimer = BOSS_WARNING_TIME;
     this.warningSirenStep = 0;
     this.state = 'warning';
@@ -1632,7 +1843,16 @@ export class UmiusiEngine {
 
   private spawnStageBoss(): void {
     const cfg = STAGES[this.stageIndex];
-    this.boss = createBoss(cfg.bossKind, this.stageIndex, this.endlessLoop);
+    const kind = this.pendingBossKind ?? cfg.bossKind;
+    const hpScale = this.pendingBossHpMult * this.getEffectiveTuning().enemyHpMult;
+    const b = createBoss(kind, this.stageIndex, this.endlessLoop);
+    b.maxHp = Math.max(100, Math.round(b.maxHp * hpScale));
+    b.hp = b.maxHp;
+    for (const pt of b.parts) {
+      pt.maxHp = Math.max(50, Math.round(pt.maxHp * hpScale));
+      pt.hp = pt.maxHp;
+    }
+    this.boss = b;
     this.warningTimer = 0;
     this.state = 'playing';
     this.audio.playBgm('boss');
@@ -1644,8 +1864,9 @@ export class UmiusiEngine {
 
   private spawnEnemy(sp: EnemySpec): void {
     const base = ENEMY_STATS[sp.kind];
-    const hp = Math.round(base.hp * (sp.hpMult ?? 1));
-    const shieldHp = Math.round(base.shieldHp * (sp.hpMult ?? 1));
+    const hpMult = (sp.hpMult ?? 1) * this.getEffectiveTuning().enemyHpMult;
+    const hp = Math.max(1, Math.round(base.hp * hpMult));
+    const shieldHp = Math.round(base.shieldHp * hpMult);
     if (sp.formationId !== undefined) {
       const f = this.formations.get(sp.formationId) ?? { total: 0, killed: 0, remaining: 0 };
       f.total += 1;
@@ -1708,9 +1929,9 @@ export class UmiusiEngine {
 
       if (e.motion === 'midboss') {
         const hoverY = 148;
-        if (e.y < hoverY && e.age < 13) {
+        if (e.y < hoverY && (this.mode === 'boss_rush' || e.age < 13)) {
           e.y += 120 * dt;
-        } else if (e.age > 14) {
+        } else if (this.mode !== 'boss_rush' && e.age > 14) {
           e.y += 110 * dt;
         } else {
           e.x = GAME_W / 2 + Math.sin(e.age * 1.35) * 145;
@@ -1808,8 +2029,9 @@ export class UmiusiEngine {
 
   private enemyShoot(e: Enemy): void {
     const aim = Math.atan2(this.player.y - e.y, this.player.x - e.x);
+    const fireMult = this.getEffectiveTuning().fireIntervalMult;
     if (e.isMidBoss) {
-      e.fireTimer = 0.95;
+      e.fireTimer = 0.95 * fireMult;
       const count = 12;
       for (let i = 0; i < count; i++) {
         const a = (i / count) * Math.PI * 2 + e.age * 1.4;
@@ -1826,37 +2048,37 @@ export class UmiusiEngine {
     }
 
     if (e.kind === 'ketchup') {
-      e.fireTimer = 1.25;
+      e.fireTimer = 1.25 * fireMult;
       this.spawnEnemyBullet('ketchup', e.x, e.y + 12, Math.cos(aim) * 270, Math.sin(aim) * 270, 6);
     } else if (e.kind === 'hauler') {
-      e.fireTimer = 1.52;
+      e.fireTimer = 1.52 * fireMult;
       for (const d of [-0.28, 0, 0.28]) {
         this.spawnEnemyBullet('orb-orange', e.x, e.y + 12, Math.cos(aim + d) * 215, Math.sin(aim + d) * 215, 6);
       }
     } else if (e.kind === 'fryer') {
-      e.fireTimer = 1.25;
+      e.fireTimer = 1.25 * fireMult;
       const count = 12;
       for (let i = 0; i < count; i++) {
         const a = (i / count) * Math.PI * 2 + e.age;
         this.spawnEnemyBullet('orb-orange', e.x, e.y, Math.cos(a) * 188, Math.sin(a) * 188, 6);
       }
     } else if (e.kind === 'cone') {
-      e.fireTimer = 1.12;
+      e.fireTimer = 1.12 * fireMult;
       for (const d of [-0.36, 0, 0.36]) {
         this.spawnEnemyBullet('cone-shot', e.x, e.y + 12, Math.cos(aim + d) * 255, Math.sin(aim + d) * 255, 6);
       }
     } else if (e.kind === 'cheese-guard') {
-      e.fireTimer = 1.38;
+      e.fireTimer = 1.38 * fireMult;
       for (let i = -2; i <= 2; i++) {
         this.spawnEnemyBullet('cheese-ring', e.x, e.y + 16, i * 60, 220, 7);
       }
     } else if (e.kind === 'elite-slug') {
-      e.fireTimer = 1.0;
+      e.fireTimer = 1.0 * fireMult;
       for (const d of [-0.46, -0.23, 0, 0.23, 0.46]) {
         this.spawnEnemyBullet('orb-red', e.x, e.y + 12, Math.cos(aim + d) * 275, Math.sin(aim + d) * 275, 6);
       }
     } else {
-      e.fireTimer = 1.72;
+      e.fireTimer = 1.72 * fireMult;
       this.spawnEnemyBullet('orb-red', e.x, e.y + 8, Math.cos(aim) * 215, Math.sin(aim) * 215, 5);
     }
   }
@@ -2330,6 +2552,37 @@ export class UmiusiEngine {
       this.onFormationMemberRemoved(e.formationId, true, e.x, e.y);
     }
 
+    if (this.dip.dynamicRank && !this.attractDemo) {
+      this.rankLevel = clamp(this.rankLevel + (e.isMidBoss ? 0.08 : 0.008), 0, 1);
+    }
+
+    // Maniac DIP revenge bullets from medium/large foes (safe distance > 110px)
+    const tuning = this.getEffectiveTuning();
+    const isRevengeEligible =
+      e.isMidBoss ||
+      e.kind === 'hauler' ||
+      e.kind === 'fryer' ||
+      e.kind === 'cheese-guard' ||
+      e.kind === 'elite-slug' ||
+      e.kind === 'flare-mirror';
+    if (
+      !fromIpo &&
+      !this.attractDemo &&
+      tuning.revengeBullets &&
+      isRevengeEligible &&
+      distSq(e.x, e.y, this.player.x, this.player.y) > 110 * 110
+    ) {
+      const aim = Math.atan2(this.player.y - e.y, this.player.x - e.x);
+      for (const off of [-0.14, 0.14]) {
+        this.spawnEnemyBullet('orb-orange', e.x, e.y, Math.cos(aim + off) * 150, Math.sin(aim + off) * 150, 5);
+      }
+    }
+
+    if (this.mode === 'boss_rush' && e.isMidBoss) {
+      this.clearEnemyBulletsToFries(e.x, e.y, 1000, true);
+      this.bossRushDelay = 1.3;
+    }
+
     const fryCount = e.isMidBoss ? 8 : e.dropsArch ? 4 : 2;
     for (let i = 0; i < fryCount; i++) {
       this.spawnPickup('fries', e.x + (Math.random() - 0.5) * 28, e.y + (Math.random() - 0.5) * 18, 100);
@@ -2451,6 +2704,38 @@ export class UmiusiEngine {
   private finishStageClear(): void {
     this.boss = null;
     this.audio.playSfx('clear');
+
+    if (this.mode === 'boss_rush') {
+      if (this.player.ice < this.player.maxIce) this.player.ice += 1;
+      if (this.bossRushStep >= BOSS_RUSH_ENCOUNTERS.length - 1) {
+        this.state = 'victory';
+        this.audio.playBgm('victory');
+        this.speak('victory_s', 6.0);
+        this.emitHud();
+      } else {
+        this.startBossRushEncounter(this.bossRushStep + 1);
+      }
+      return;
+    }
+
+    if (this.mode === 'caravan') {
+      const timeBonus = 30000 + Math.round(this.caravanTimeLeft * 500);
+      this.stageClearBonus = timeBonus;
+      this.addScore(timeBonus);
+      this.state = 'victory';
+      this.audio.playBgm('victory');
+      this.speak('victory_s', 6.0);
+      this.emitHud();
+      return;
+    }
+
+    if (this.mode === 'practice') {
+      this.state = 'victory';
+      this.audio.playBgm('victory');
+      this.emitHud();
+      return;
+    }
+
     const stageBonus = 5000;
     const archBonus = this.stageArches * 1000;
     const iceBonus = this.player.ice * 1500;
@@ -2571,7 +2856,19 @@ export class UmiusiEngine {
     const p = this.player;
     if (this.attractDemo || (p.iframeTimer > 0 && !fromHeat)) return;
 
+    if (
+      !fromHeat &&
+      this.dip.autoDash &&
+      p.fizz >= FIZZ_DASH_COST &&
+      p.dashCooldown <= 0 &&
+      p.dashTimer <= 0
+    ) {
+      this.tryFizzDash(true);
+      return;
+    }
+
     p.ice -= 1;
+    this.rankLevel = Math.max(0, this.rankLevel - 0.25);
     this.stageNoMiss = false;
     this.medalStep = 0;
     p.iframeTimer = PLAYER_IFRAMES;
@@ -2753,7 +3050,7 @@ export class UmiusiEngine {
   }
 
   private addScore(base: number): number {
-    const pts = Math.round(base * this.multiplier);
+    const pts = Math.round(base * this.multiplier * this.getEffectiveTuning().scoreMult);
     this.score += pts;
     this.checkExtend();
     return pts;
@@ -2981,7 +3278,12 @@ export class UmiusiEngine {
 
   private getCurrentLy(): number {
     const cfg = STAGES[this.stageIndex];
-    const stageProgress = clamp(this.stageTime / cfg.durationSec, 0, 1);
+    const stageProgress =
+      this.mode === 'boss_rush'
+        ? clamp(this.bossRushStep / BOSS_RUSH_ENCOUNTERS.length, 0, 1)
+        : this.mode === 'caravan'
+          ? clamp(1 - this.caravanTimeLeft / CARAVAN_DURATION_SEC, 0, 1)
+          : clamp(this.stageTime / cfg.durationSec, 0, 1);
     const loopBaseLy = this.endlessLoop * TOTAL_LY;
     return Number((loopBaseLy + cfg.startLy + (cfg.endLy - cfg.startLy) * stageProgress).toFixed(2));
   }
@@ -3009,6 +3311,12 @@ export class UmiusiEngine {
       screenFlash: this.screenFlash,
       highContrastBullets: this.highContrastBullets,
       reducedFlash: this.reducedFlash,
+      alwaysShowHitbox: this.dip.alwaysHitbox,
+      gameMode: this.mode,
+      bossRushStep: this.bossRushStep,
+      bossRushTotal: BOSS_RUSH_ENCOUNTERS.length,
+      runElapsedMs: this.runElapsedMs,
+      caravanTimeLeft: this.caravanTimeLeft,
       showArcadeHud,
       attractDemo: this.attractDemo,
       score: this.score,
@@ -3054,7 +3362,12 @@ export class UmiusiEngine {
     const cfg = STAGES[this.stageIndex];
     const dict = getDict(this.lang);
     const stageCopy = dict.stages[this.stageIndex];
-    const stageProgress = clamp(this.stageTime / cfg.durationSec, 0, 1);
+    const stageProgress =
+      this.mode === 'boss_rush'
+        ? clamp(this.bossRushStep / BOSS_RUSH_ENCOUNTERS.length, 0, 1)
+        : this.mode === 'caravan'
+          ? clamp(1 - this.caravanTimeLeft / CARAVAN_DURATION_SEC, 0, 1)
+          : clamp(this.stageTime / cfg.durationSec, 0, 1);
 
     this.onHud({
       state: this.state,
@@ -3071,7 +3384,15 @@ export class UmiusiEngine {
       touchDetected: this.touchDetected,
       keyBindings: { ...this.keyBindings },
       playTimeSec: this.playTimeSec,
-      stageReached: this.stageIndex + 1,
+      stageReached: this.mode === 'boss_rush' ? this.bossRushStep + 1 : this.stageIndex + 1,
+      dip: { ...this.dip },
+      rankLevel: this.rankLevel,
+      bossRushStep: this.bossRushStep,
+      bossRushTotal: BOSS_RUSH_ENCOUNTERS.length,
+      runElapsedMs: this.runElapsedMs,
+      caravanTimeLeft: this.caravanTimeLeft,
+      practiceConfig: { ...this.practiceConfig, crew: [...this.practiceConfig.crew] },
+      currentBgm: this.audio.getCurrentTrack(),
 
       stageIndex: this.stageIndex,
       endlessLoop: this.endlessLoop,
@@ -3118,7 +3439,7 @@ export class UmiusiEngine {
       dialogue: this.dialogue ? { ...this.dialogue } : null,
       ipoActive: this.ipoActiveTimer > 0,
       rank: this.computeRank(),
-      oneCC: this.continuesUsed === 0,
+      oneCC: isAuthenticOneCC(this.continuesUsed, this.dip),
       enemiesListed: this.enemiesListed,
       maxCombo: this.maxCombo,
       stageClearBonus: this.stageClearBonus,

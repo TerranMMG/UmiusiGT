@@ -21,7 +21,7 @@
 Evil Land Slugs have hauled every **single golden arch** sign on Earth 4.24 light-years away to Proxima Centauri! Hop onto a chilled block of Cola Ice alongside **The Finest Pigeon**, **Moon Jellyfish**, **Pufferfish**, and **Mantis Shrimp**, graze bullets to build Fizz, and smash the brass bell for your full-screen super move — **“Ring ’Em Up!!”**
 
 - **Play Online:** <https://terranmmg.github.io/UmiusiGT/>
-- **Genre:** Vertical Arcade Shmup (3-Stage Campaign + Endless GT)
+- **Genre:** Vertical Arcade Shmup (Campaign, Endless GT, Boss Rush, 2-Min Caravan, Practice)
 - **Stack:** Vite + TypeScript + HTML5 Canvas 2D + Web Audio API (zero runtime dependencies, zero backend)
 - **Languages:** English / 简体中文 (switchable in-game)
 - **License:** MIT — see [LICENSE](LICENSE)
@@ -35,7 +35,8 @@ Evil Land Slugs have hauled every **single golden arch** sign on Earth 4.24 ligh
 - **Screen-wide super move (“Ring ’Em Up!!”):** At `100%` Fizz, trigger a comic cut-in and golden shockwave that converts enemy bullets into bonus fries and stamps foes **SERVED!** / **COOKED!**.
 - **Five real-prototype marine crewmates:** Start with the **Great Sea Slug** and **The Finest Pigeon**, then recruit **Moon Jellyfish** (homing arcs), **Pufferfish** (frost-spine scatter), and **Mantis Shrimp** (shield-cracking cavitation punch) across the campaign — or launch **Endless GT** with the full crew ready.
 - **Classic arcade soul:** Attract Mode demo, Insert Coin indicator, mid-bosses in all three stages, `WARNING!!` klaxon sequences, Fry Medal chains, `100% WIPE!` formation bonuses, point-blank (`CLOSE!`) crits, shootable secret props, stage-clear tallies, `1CC` badges, and a 3-letter arcade Name Entry wheel.
-- **Pure Web Audio 80s synth:** Zero external audio files — 6 synthesized BGM loops and 20 arcade SFX generated in real time.
+- **Pure Web Audio 80s synth:** Zero external audio files — 7 synthesized BGM loops (including Caravan) and 20 arcade SFX generated in real time, plus an interactive **Sound Test / Jukebox** and live **AUDIO / COMBO** oscilloscope toggle.
+- **v1.1–v1.2 modern retro arcade upgrades:** Native **Gamepad API** + dual-rumble vibration, mobile **relative-drag touch** + Touch Action Dock, persistent **key rebinding & presets**, high-contrast enemy bullet rings, reduced flash/shake mode, **PWA offline install**, shareable **retro thermal receipt PNG export**, hidden **`TEST / SERVICE` DIP menu (`F2`)** with `NOVICE`/`ARCADE`/`MANIAC` difficulty, `AUTO-DASH`, `GAMEBOY`/`HALFTONE`/`CRT`/`CLEAN` filters, **Stage/Boss Practice**, **Boss Rush**, and **2-Minute Caravan** with dedicated leaderboard tabs.
 - **Offline-ready static bundle:** Built with `base: './'`, zero runtime network calls, and `localStorage` persistence with a safe in-memory fallback.
 
 ---
@@ -117,7 +118,7 @@ Asset declarations, independence disclaimers, and tooling credits are listed in 
 邪恶的陆蛞蝓把地球上的**单金拱门招牌**全都拖去了 4.24 光年外的比邻星！伟大海蛞蝓带领 **最优质的鸽子**、**海月水母**、**小河豚** 与 **皮皮虾炮手**，坐着一大块冰镇可乐冰启程远航，擦弹积攒碳酸气压，满气瞬间敲响铜钟发动全屏大招——**「好，让他们上市！」**
 
 - **在线试玩：** <https://terranmmg.github.io/UmiusiGT/>
-- **游戏类型：** 纵版街机弹幕射击（三关战役 + 无限大冒险 GT）
+- **游戏类型：** 纵版街机弹幕射击（三关战役 / 无限 GT / Boss Rush / 2 分钟 Caravan / 专项练习）
 - **技术栈：** Vite + TypeScript + HTML5 Canvas 2D + Web Audio API（零运行时依赖、零后端）
 - **界面语言：** English / 简体中文（游戏内实时切换）
 - **开源协议：** MIT — 详见 [LICENSE](LICENSE)
@@ -131,7 +132,8 @@ Asset declarations, independence disclaimers, and tooling credits are listed in 
 - **全屏终极大招「好，让他们上市！」：** 满气（`100%`）触发漫画切入定格与金色冲击波，将满屏敌弹转化为黄金薯条得分，并给敌人盖上 **已上市!** / **上市!** 印章。
 - **五位真实生物原型海洋伙伴：** 开局由**伟大海蛞蝓**与**最优质的鸽子**搭档，战役推进中陆续集结**海月水母**（追踪电弧）、**小河豚**（冰刺散弹）与**皮皮虾炮手**（重锤破盾）；**无限大冒险模式**则全员直接到齐。
 - **原汁原味老街机系统：** 待机演示（Attract Demo）、投币指示灯、三关中场强敌、首领 `WARNING!!` 警报、薯条连吃倍率链、`100% WIPE!` 编队全灭奖、贴脸暴击、可射击隐藏彩蛋、过关结算清单、`1CC` 一币通关徽章与 3 字母街机留名转盘。
-- **纯 Web Audio 80 年代复古合成：** 零外部音频文件，实时合成全部 6 首 BGM 循环与 20 种街机音效。
+- **纯 Web Audio 80 年代复古合成：** 零外部音频文件，实时合成全部 7 首 BGM 循环（含 Caravan 疾速曲）与 20 种街机音效，内置 **Sound Test 音乐盒** 与可切换 **音频/连击实时示波器**。
+- **v1.1–v1.2 当代复古街机升级：** 原生 **手柄支持与双马达震动**、手机 **相对拖拽触控 + 底部触控操作栏**、持久化 **自定义改键与预设**、高对比度敌弹描边、弱化屏闪/震屏、**PWA 离线安装**、**复古快餐战绩小票 PNG 导出**、隐藏 **`TEST / SERVICE` DIP 测试菜单（`F2`）**（休闲/街机/狂热难度、自动冲刺护盾、绿屏/网点/CRT/纯净滤镜）、**选关/首领专项练习**、**Boss Rush 连战** 与 **2 分钟 Caravan 限时赛**（独立排行榜分页）。
 - **离线静态包：** 配置 `base: './'`，零运行时网络请求；设置与排行榜存储在 `localStorage` 并提供内存兜底。
 
 ---
