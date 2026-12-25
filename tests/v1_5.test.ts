@@ -167,8 +167,8 @@ test('Replay binary RLE codec roundtrip (digital + pointer) and invalid rejectio
     ticks,
   );
 
-  assert.ok(code.startsWith('UGT1-'));
-  assert.ok(code.length < 400, `Expected compact replay code, got ${code.length} chars`);
+  assert.ok(code.startsWith('UGT2-'));
+  assert.ok(code.length < 100, `Expected compact UGT2 replay code, got ${code.length} chars`);
 
   const decoded = decodeReplay(code);
   assert.ok(decoded !== null);
@@ -183,6 +183,7 @@ test('Replay binary RLE codec roundtrip (digital + pointer) and invalid rejectio
 
   assert.equal(decodeReplay('INVALID'), null);
   assert.equal(decodeReplay('UGT1-!!!bad!!!'), null);
+  assert.equal(decodeReplay('UGT2-!!!bad!!!'), null);
 
   withMockStorage(() => {
     saveBestReplayCode(code);

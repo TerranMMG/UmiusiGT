@@ -364,7 +364,7 @@ export const EN_DICT: I18nDict = {
     demoSavedMsg: 'Saved as Title Demo!',
     watchSavedDemoBtn: 'WATCH SAVED DEMO',
     noSavedDemoMsg: 'No personal best demo saved yet',
-    replayPlaceholder: 'Paste UGT1-... replay code',
+    replayPlaceholder: 'Paste UGT2-... / UGT1-... replay code',
     watchReplayBtn: 'WATCH REPLAY',
     invalidReplayMsg: 'Invalid or corrupted replay code',
     replayHudTag: 'REPLAY',

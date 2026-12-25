@@ -364,7 +364,7 @@ export const ZH_DICT: I18nDict = {
     demoSavedMsg: '已设为标题最佳演示！',
     watchSavedDemoBtn: '播放已存最佳录像',
     noSavedDemoMsg: '尚未保存个人最佳演示',
-    replayPlaceholder: '粘贴 UGT1-... 录像分享码',
+    replayPlaceholder: '粘贴 UGT2-... / UGT1-... 录像码',
     watchReplayBtn: '播放录像',
     invalidReplayMsg: '录像码无效或已损坏',
     replayHudTag: '回放',
