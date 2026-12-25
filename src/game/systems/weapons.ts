@@ -1,6 +1,11 @@
 import type { SfxId } from '../audio/synth.ts';
 import { PALETTE } from '../constants.ts';
 import type { Bullet, BulletStyle, Formation, PlayerState } from '../types.ts';
+import {
+  HERON_BULLET_CANCEL_CAP,
+  OCTOPUS_COOLDOWN,
+  computeHeronCooldown,
+} from './crew.ts';
 
 export interface WeaponFireContext {
   player: PlayerState;
@@ -200,6 +205,68 @@ export function firePlayerWeapons(ctx: WeaponFireContext): void {
         homing: false,
         slowOnHit: false,
         armorBreak: true,
+        grazed: false,
+        spin: 0,
+        dead: false,
+      });
+    }
+  }
+
+  const heronIdx = p.crew.indexOf('heron');
+  if (heronIdx >= 0) {
+    p.heronCooldown -= ctx.dt;
+    if (p.heronCooldown <= 0) {
+      p.heronCooldown = computeHeronCooldown(p.focusing, p.formation);
+      p.heronStrikeTimer = 0.24;
+      const o = offsets[heronIdx];
+      ctx.addMuzzleFlash(p.x + o.x, p.y + o.y - 14, 12, PALETTE.iceCyan);
+      ctx.bullets.push({
+        owner: 'player',
+        style: 'heron-wave',
+        x: p.x + o.x,
+        y: p.y + o.y - 12,
+        vx: 0,
+        vy: -640,
+        r: 26,
+        damage: Math.round(32 * ctx.shotDmgMult),
+        age: 0,
+        maxAge: 1.6,
+        pierce: 2,
+        bulletCancels: HERON_BULLET_CANCEL_CAP,
+        homing: false,
+        slowOnHit: false,
+        armorBreak: false,
+        grazed: false,
+        spin: 0,
+        dead: false,
+      });
+    }
+  }
+
+  const octoIdx = p.crew.indexOf('octopus');
+  if (octoIdx >= 0) {
+    p.octopusCooldown -= ctx.dt;
+    if (p.octopusCooldown <= 0) {
+      p.octopusCooldown = OCTOPUS_COOLDOWN;
+      p.octopusPulseTimer = 0.24;
+      const o = offsets[octoIdx];
+      ctx.addMuzzleFlash(p.x + o.x, p.y + o.y - 16, 10, '#3388FF');
+      ctx.bullets.push({
+        owner: 'player',
+        style: 'octopus-beam',
+        x: p.x + o.x,
+        y: p.y + o.y - 14,
+        vx: 0,
+        vy: -980,
+        r: 6,
+        damage: Math.round(34 * ctx.shotDmgMult),
+        age: 0,
+        maxAge: 1.3,
+        pierce: 2,
+        appliesVenom: true,
+        homing: false,
+        slowOnHit: false,
+        armorBreak: false,
         grazed: false,
         spin: 0,
         dead: false,

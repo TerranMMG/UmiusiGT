@@ -8,7 +8,14 @@ export interface PracticeConfig {
   crew: CrewId[];
 }
 
-export const ALL_CREW: readonly CrewId[] = ['pigeon', 'jellyfish', 'pufferfish', 'mantis'];
+export const ALL_CREW: readonly CrewId[] = [
+  'pigeon',
+  'jellyfish',
+  'pufferfish',
+  'mantis',
+  'heron',
+  'octopus',
+];
 
 export const DEFAULT_PRACTICE_CONFIG: PracticeConfig = {
   stageIndex: 0,
@@ -33,7 +40,7 @@ export function sanitizePracticeConfig(raw: Partial<PracticeConfig> | null | und
       ? weaponLvNum
       : DEFAULT_PRACTICE_CONFIG.weaponLv;
   const crew = Array.isArray(src.crew)
-    ? ALL_CREW.filter((c) => src.crew!.includes(c))
+    ? ALL_CREW.filter((c) => src.crew!.includes(c)).slice(0, 4)
     : [...DEFAULT_PRACTICE_CONFIG.crew];
 
   return {

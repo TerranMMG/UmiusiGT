@@ -431,6 +431,7 @@ export function createBoss(kind: BossKind, stageIndex: number, endlessLoop: numb
       patternTimer: 0.78,
       burstIndex: 0,
       hitFlash: 0,
+      venomTimer: 0,
       entering: true,
       defeatedTimer: 0,
       phaseShiftTimer: 0,
@@ -454,6 +455,7 @@ export function createBoss(kind: BossKind, stageIndex: number, endlessLoop: numb
         alive: true,
         hitFlash: 0,
         fireTimer: 0.85,
+        venomTimer: 0,
       },
       {
         id: 'turret-r',
@@ -465,6 +467,7 @@ export function createBoss(kind: BossKind, stageIndex: number, endlessLoop: numb
         alive: true,
         hitFlash: 0,
         fireTimer: 1.2,
+        venomTimer: 0,
       },
     ];
     return {
@@ -483,6 +486,7 @@ export function createBoss(kind: BossKind, stageIndex: number, endlessLoop: numb
       patternTimer: 0.75,
       burstIndex: 0,
       hitFlash: 0,
+      venomTimer: 0,
       entering: true,
       defeatedTimer: 0,
       phaseShiftTimer: 0,
@@ -505,6 +509,7 @@ export function createBoss(kind: BossKind, stageIndex: number, endlessLoop: numb
       alive: true,
       hitFlash: 0,
       fireTimer: 0.9,
+      venomTimer: 0,
     },
     {
       id: 'tower-r',
@@ -516,6 +521,7 @@ export function createBoss(kind: BossKind, stageIndex: number, endlessLoop: numb
       alive: true,
       hitFlash: 0,
       fireTimer: 1.35,
+      venomTimer: 0,
     },
   ];
   return {
@@ -534,6 +540,7 @@ export function createBoss(kind: BossKind, stageIndex: number, endlessLoop: numb
     patternTimer: 0.68,
     burstIndex: 0,
     hitFlash: 0,
+    venomTimer: 0,
     entering: true,
     defeatedTimer: 0,
     phaseShiftTimer: 0,

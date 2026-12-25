@@ -101,6 +101,16 @@ export const EN_DICT: I18nDict = {
       weapon: 'Cavitation Hammer',
       tag: 'BREAKER',
     },
+    heron: {
+      name: 'Night Heron',
+      weapon: 'Moonlit Spear-Wave',
+      tag: 'Parry & Chill',
+    },
+    octopus: {
+      name: 'Blue-Ringed Octopus',
+      weapon: 'Oblivion Ring-Beam',
+      tag: 'Night Desk',
+    },
   },
   stages: [
     {
@@ -186,6 +196,8 @@ export const EN_DICT: I18nDict = {
     shieldBreak: 'CRACK!',
     graze: 'GRAZE!',
     turretDown: 'TURRET!',
+    heronParry: 'SWOOP!',
+    venomMark: 'MARKED!',
   },
   arcade: {
     insertCoin: 'INSERT COIN',
@@ -360,6 +372,8 @@ export const EN_DICT: I18nDict = {
       jellyfish: { species: 'Aurelia aurita · Moon Jelly', fact: 'Over 95% water; the glowing four-leaf clover rings on its bell are real moon-jelly gonads.' },
       pufferfish: { species: 'Diodon · Porcupinefish', fact: 'Gulps seawater in a blink when startled, puffing into a prickly chilled sphere.' },
       mantis: { species: 'Odontodactylus scyllarus', fact: 'Snaps its raptorial clubs so fast they trigger cavitation bubbles hot enough to shatter cheese shields.' },
+      heron: { species: 'Nycticorax nycticorax · Night Heron', fact: 'Famous for its hunched sentinel silhouette, ruby-red eyes, white head plumes, and tireless nocturnal vigilance.' },
+      octopus: { species: 'Hapalochlaena · Blue-Ringed Octopus', fact: 'Flashes iridescent blue rings and boasts keen problem-solving intelligence—paired with deadpan cosmic night-desk composure.' },
       'slug-boss': { species: 'Terrestrial Gastropod', fact: 'No shell, no arms—just sheer stubborn willpower hauling off every single Golden Arch.' },
     },
     copyReplayBtn: 'COPY REPLAY',
@@ -372,6 +386,18 @@ export const EN_DICT: I18nDict = {
     watchReplayBtn: 'WATCH REPLAY',
     invalidReplayMsg: 'Invalid or corrupted replay code',
     replayHudTag: 'REPLAY',
+  },
+  v20: {
+    squadHeading: 'SQUAD LOADOUT (PICK 3)',
+    squadLockedPigeon: 'PIGEON LOCK',
+    presetLabel: 'PRESETS',
+    presets: {
+      classic: 'CLASSIC',
+      night_watch: 'NIGHT WATCH',
+      score_attack: 'SCORE RUSH',
+    },
+    practiceMaxCrewHint: 'Max 4 crewmates',
+    slotCounterSuffix: 'SLOTS',
   },
   dialogues: {
     s1_start: {
@@ -405,6 +431,14 @@ export const EN_DICT: I18nDict = {
     recruit_mantis: {
       speaker: 'mantis',
       text: 'Clack! Cheese shields? One punch from me and they’re crumbs!',
+    },
+    recruit_heron: {
+      speaker: 'heron',
+      text: 'Quiet—hunched on watch. Incoming fire? I will slice it mid-air and keep the cola ice chilled.',
+    },
+    recruit_octopus: {
+      speaker: 'octopus',
+      text: 'Thank you for calling the Proxima Night Desk. Forget past troubles and entrust your voyage—Land Slugs, press 1 for forced listing.',
     },
     s2_start: {
       speaker: 'pufferfish',

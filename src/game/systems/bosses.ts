@@ -1,6 +1,7 @@
 import type { SfxId } from '../audio/synth.ts';
 import { GAME_W, PALETTE, PLAYER_HITBOX_R } from '../constants.ts';
 import type { BossState, Bullet, BulletStyle, DialogueKey, PickupKind } from '../types.ts';
+import { OCTOPUS_VENOM_DURATION, computeVenomDamage } from './crew.ts';
 import { pickNearestTarget } from './enemies.ts';
 
 export interface BossTarget {
@@ -60,6 +61,7 @@ export interface BossHitCallbacks {
   addScore: (base: number) => void;
   rumble: (intensity: 'light' | 'medium' | 'heavy') => void;
   triggerBossDefeated: () => void;
+  onVenomMarked?: (x: number, y: number, fresh: boolean) => void;
 }
 
 function distSq(ax: number, ay: number, bx: number, by: number): number {
@@ -88,6 +90,7 @@ export function updateBossState(
 ): void {
   b.age += dt;
   b.hitFlash = Math.max(0, b.hitFlash - dt);
+  b.venomTimer = Math.max(0, b.venomTimer - dt);
   b.phaseShiftTimer = Math.max(0, b.phaseShiftTimer - dt);
 
   if (b.entering) {
@@ -161,6 +164,7 @@ export function updateBossState(
   for (const pt of b.parts) {
     if (!pt.alive) continue;
     pt.hitFlash = Math.max(0, pt.hitFlash - dt);
+    pt.venomTimer = Math.max(0, pt.venomTimer - dt);
     pt.fireTimer -= dt;
     if (pt.fireTimer <= 0) {
       const isEmperor = b.kind === 'emperor-boss';
@@ -388,7 +392,13 @@ export function resolveBulletHitBoss(
         return true;
       }
       if (pt.hitFlash <= 0) pt.hitFlash = 0.12;
-      pt.hp -= bullet.damage * (bullet.armorBreak ? 1.5 : 1) * ipoScale;
+      const dmg = computeVenomDamage(bullet.damage, pt.venomTimer);
+      if (bullet.appliesVenom) {
+        const fresh = pt.venomTimer <= 0;
+        pt.venomTimer = OCTOPUS_VENOM_DURATION;
+        cb.onVenomMarked?.(bullet.x, bullet.y, fresh);
+      }
+      pt.hp -= dmg * (bullet.armorBreak ? 1.5 : 1) * ipoScale;
       cb.spawnImpactSparks(bullet.x, bullet.y, PALETTE.archYellow, 3);
       cb.playSfx(bullet.armorBreak ? 'bonk' : 'hit');
       if (pt.hp <= 0) {
@@ -430,7 +440,13 @@ export function resolveBulletHitBoss(
               ? 0.78
               : 1
           : 1;
-    b.hp -= bullet.damage * dmgMult * ipoScale;
+    const dmg = computeVenomDamage(bullet.damage, b.venomTimer);
+    if (bullet.appliesVenom) {
+      const fresh = b.venomTimer <= 0;
+      b.venomTimer = OCTOPUS_VENOM_DURATION;
+      cb.onVenomMarked?.(bullet.x, bullet.y, fresh);
+    }
+    b.hp -= dmg * dmgMult * ipoScale;
     if (b.hitFlash <= 0) b.hitFlash = 0.12;
     cb.spawnImpactSparks(bullet.x, bullet.y, PALETTE.cream, 2);
     cb.playSfx(bullet.armorBreak ? 'bonk' : 'hit');

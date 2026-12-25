@@ -55,6 +55,18 @@ import {
   updateBossState,
 } from './systems/bosses.ts';
 import {
+  type CompanionCrewId,
+  DEFAULT_CREW_LOADOUT,
+  HERON_PARRY_FIZZ,
+  HERON_PARRY_RADIUS,
+  HERON_PARRY_SCORE,
+  OCTOPUS_VENOM_DURATION,
+  buildActiveCrewOrder,
+  computeHeronHeatMult,
+  computeVenomDamage,
+  sanitizeCrewLoadout,
+} from './systems/crew.ts';
+import {
   type ChassisId,
   getChassisSpec,
   sanitizeChassisId,
@@ -109,7 +121,7 @@ import {
   sanitizeCabinetTheme,
   unlockTrophies,
 } from './systems/trophies.ts';
-import { CREW_ORDER, createBoss, ENEMY_STATS, STAGES } from './systems/stages.ts';
+import { createBoss, ENEMY_STATS, STAGES } from './systems/stages.ts';
 import { firePlayerWeapons as firePlayerWeaponsSystem } from './systems/weapons.ts';
 import type {
   BgProp,
@@ -185,6 +197,9 @@ export class UmiusiEngine {
   private dip: DipSettings;
   private chassis: ChassisId = 'classic';
   private cabinetTheme: CabinetThemeId = 'candy';
+  private crewLoadout: [CompanionCrewId, CompanionCrewId, CompanionCrewId] = [...DEFAULT_CREW_LOADOUT];
+  private heronParryCount = 0;
+  private octopusMarkedKills = 0;
   private simRng = createRng(19940819);
   private fxRng = createRng(19940820);
   private runSeed = 19940819;
@@ -330,6 +345,9 @@ export class UmiusiEngine {
     this.dip = { ...settings.dip };
     this.chassis = sanitizeChassisId(settings.chassis);
     this.cabinetTheme = sanitizeCabinetTheme(settings.cabinetTheme);
+    this.crewLoadout = sanitizeCrewLoadout(settings.crewLoadout);
+    void this.heronParryCount;
+    void this.octopusMarkedKills;
     this.unlockedTrophies = loadUnlockedTrophies();
     if (!isThemeUnlocked(this.cabinetTheme, this.unlockedTrophies.length)) {
       this.cabinetTheme = 'candy';
@@ -408,6 +426,10 @@ export class UmiusiEngine {
       pufferPuffTimer: 0,
       mantisCooldown: 0,
       mantisPunchTimer: 0,
+      heronCooldown: 0,
+      heronStrikeTimer: 0,
+      octopusCooldown: 0,
+      octopusPulseTimer: 0,
       bank: 0,
       wobble: 0,
       crackSeed: 1,
@@ -739,6 +761,12 @@ export class UmiusiEngine {
     this.emitHud();
   }
 
+  public setCrewLoadout(loadout: readonly CompanionCrewId[]): void {
+    this.crewLoadout = sanitizeCrewLoadout(loadout);
+    saveSettings({ crewLoadout: [...this.crewLoadout] });
+    this.emitHud();
+  }
+
   public saveLastRunAsDemo(): boolean {
     if (!this.lastReplayCode) return false;
     saveBestReplayCode(this.lastReplayCode);
@@ -799,19 +827,21 @@ export class UmiusiEngine {
     this.caravanTimeLeft = CARAVAN_DURATION_SEC;
     this.continuesLeft = 0;
     this.continuesUsed = 0;
+    this.heronParryCount = 0;
+    this.octopusMarkedKills = 0;
     this.player = this.makeInitialPlayer();
     this.clearArenaEntities();
     if (this.mode === 'endless') {
-      this.player.crew = ['pigeon', 'jellyfish', 'pufferfish', 'mantis'];
+      this.player.crew = buildActiveCrewOrder(this.crewLoadout);
       this.player.weaponLv = 2;
       this.beginStage(0);
     } else if (this.mode === 'boss_rush') {
-      this.player.crew = ['pigeon', 'jellyfish', 'pufferfish', 'mantis'];
+      this.player.crew = buildActiveCrewOrder(this.crewLoadout);
       this.player.weaponLv = 3;
       this.player.fizz = 50;
       this.startBossRushEncounter(0);
     } else if (this.mode === 'caravan') {
-      this.player.crew = ['pigeon', 'jellyfish', 'pufferfish', 'mantis'];
+      this.player.crew = buildActiveCrewOrder(this.crewLoadout);
       this.player.weaponLv = 3;
       this.stageIndex = 1;
       this.waves = buildCaravanWaves();
@@ -900,6 +930,8 @@ export class UmiusiEngine {
       this.stageHits = 0;
       this.stageStartScore = 0;
       this.stageContinuesUsed = 0;
+      this.heronParryCount = 0;
+      this.octopusMarkedKills = 0;
       this.tally = null;
       this.player = this.makeInitialPlayer();
       this.dialogue = null;
@@ -1013,6 +1045,8 @@ export class UmiusiEngine {
     this.ipoConvertCount = 0;
     this.maxIpoConvert = 0;
     this.secretPropsDestroyed = 0;
+    this.heronParryCount = 0;
+    this.octopusMarkedKills = 0;
 
     this.hiScore = mode === 'practice' ? 0 : Math.max(this.hiScore, this.readHiScore(mode));
     this.stageIndex = 0;
@@ -1043,6 +1077,8 @@ export class UmiusiEngine {
     this.stageHits = 0;
     this.stageStartScore = 0;
     this.stageContinuesUsed = 0;
+    this.heronParryCount = 0;
+    this.octopusMarkedKills = 0;
     this.tally = null;
     this.spokeEnemyHint = false;
     this.spokeHeatwave = false;
@@ -1054,11 +1090,11 @@ export class UmiusiEngine {
     }
 
     if (mode === 'endless') {
-      this.player.crew = ['pigeon', 'jellyfish', 'pufferfish', 'mantis'];
+      this.player.crew = buildActiveCrewOrder(this.crewLoadout);
       this.player.weaponLv = 2;
       this.checkTrophies();
     } else if (mode === 'boss_rush') {
-      this.player.crew = ['pigeon', 'jellyfish', 'pufferfish', 'mantis'];
+      this.player.crew = buildActiveCrewOrder(this.crewLoadout);
       this.player.weaponLv = 3;
       this.player.fizz = 50;
       this.player.ice = this.player.maxIce;
@@ -1066,7 +1102,7 @@ export class UmiusiEngine {
       this.startBossRushEncounter(0);
       return;
     } else if (mode === 'caravan') {
-      this.player.crew = ['pigeon', 'jellyfish', 'pufferfish', 'mantis'];
+      this.player.crew = buildActiveCrewOrder(this.crewLoadout);
       this.player.weaponLv = 3;
       this.player.fizz = 40;
       this.clearArenaEntities();
@@ -1330,6 +1366,8 @@ export class UmiusiEngine {
     this.stageHits = 0;
     this.stageStartScore = 0;
     this.stageContinuesUsed = 0;
+    this.heronParryCount = 0;
+    this.octopusMarkedKills = 0;
     this.tally = null;
     this.player = this.makeInitialPlayer();
     this.dialogue = null;
@@ -1834,7 +1872,8 @@ export class UmiusiEngine {
     }
 
     if (this.heatwaveActive) {
-      const heatRate = 11.5 * this.getEffectiveTuning().heatRateMult;
+      const heatRate =
+        11.5 * this.getEffectiveTuning().heatRateMult * computeHeronHeatMult(this.player.crew);
       this.player.heat = clamp(this.player.heat + dt * heatRate, 0, 100);
       if (this.player.heat >= 100) {
         this.player.heat = 28;
@@ -1852,6 +1891,8 @@ export class UmiusiEngine {
     p.wobble = Math.max(0, p.wobble - dt * 3.5);
     p.pufferPuffTimer = Math.max(0, p.pufferPuffTimer - dt);
     p.mantisPunchTimer = Math.max(0, p.mantisPunchTimer - dt);
+    p.heronStrikeTimer = Math.max(0, p.heronStrikeTimer - dt);
+    p.octopusPulseTimer = Math.max(0, p.octopusPulseTimer - dt);
 
     // Overfizz decay when holding 100% Fizz idle for > 2.5s
     if (p.overfizzActive) {
@@ -2240,6 +2281,7 @@ export class UmiusiEngine {
       paramB: sp.paramB ?? 0,
       hitFlash: 0,
       slowTimer: 0,
+      venomTimer: 0,
       score: isMidBoss ? base.score * 6 : base.score,
       dropsArch: Boolean(sp.dropsArch),
       dropsCrate: Boolean(sp.dropsCrate),
@@ -2459,6 +2501,51 @@ export class UmiusiEngine {
       if (b.owner === 'player') {
         let consumed = false;
 
+        // Night Heron active parry: wave bullets cancel enemy projectiles up to bulletCancels
+        if ((b.bulletCancels ?? 0) > 0) {
+          for (let j = 0; j < count; j++) {
+            const eb = this.bullets[j];
+            if (!eb || eb.dead || eb.owner !== 'enemy') continue;
+            if (distSq(b.x, b.y, eb.x, eb.y) < (HERON_PARRY_RADIUS + eb.r) ** 2) {
+              eb.dead = true;
+              b.bulletCancels = (b.bulletCancels ?? 1) - 1;
+              this.spawnImpactSparks(eb.x, eb.y, PALETTE.iceCyan, 4);
+              if (!this.attractDemo) {
+                this.audio.playSfx('heron_parry');
+                this.addScore(HERON_PARRY_SCORE);
+                p.fizz = clamp(p.fizz + HERON_PARRY_FIZZ, 0, FIZZ_MAX);
+                if (p.fizz >= FIZZ_MAX) {
+                  if (!p.overfizzActive) {
+                    p.overfizzActive = true;
+                    this.addPopup(
+                      p.x,
+                      p.y - 30,
+                      getDict(this.lang).v15.overfizzBanner,
+                      PALETTE.ink,
+                      PALETTE.archYellow,
+                      1.08,
+                    );
+                  }
+                  p.overfizz = clamp(p.overfizz + 0.02, 0, 1);
+                  this.overfizzIdleTimer = 0;
+                  this.multiplier = this.calcMultiplier(this.combo);
+                  if (p.overfizz >= 0.99) this.checkTrophies();
+                }
+                this.heronParryCount += 1;
+                this.addPopup(
+                  eb.x,
+                  eb.y - 12,
+                  getDict(this.lang).popups.heronParry,
+                  PALETTE.ink,
+                  PALETTE.iceCyan,
+                  0.86,
+                );
+              }
+              if ((b.bulletCancels ?? 0) <= 0) break;
+            }
+          }
+        }
+
         // Shootable secret scenery props check (Pack C!)
         for (let k = this.bgProps.length - 1; k >= 0; k--) {
           const prop = this.bgProps[k];
@@ -2569,9 +2656,28 @@ export class UmiusiEngine {
     e.knockbackY = Math.max(-7, e.knockbackY - 2.6);
     if (b.slowOnHit) e.slowTimer = 1.6;
 
+    const dmg = computeVenomDamage(b.damage, e.venomTimer);
+    if (b.appliesVenom) {
+      const fresh = e.venomTimer <= 0;
+      e.venomTimer = OCTOPUS_VENOM_DURATION;
+      if (!this.attractDemo) {
+        this.audio.playSfx('venom_mark');
+        if (fresh) {
+          this.addPopup(
+            e.x,
+            e.y - 22,
+            getDict(this.lang).popups.venomMark,
+            PALETTE.cream,
+            '#3388FF',
+            0.88,
+          );
+        }
+      }
+    }
+
     if (e.shieldHp > 0) {
       const mult = b.armorBreak ? 2.6 : 1;
-      e.shieldHp -= b.damage * mult;
+      e.shieldHp -= dmg * mult;
       if (b.armorBreak) {
         if (!this.attractDemo) this.audio.playSfx('bonk');
         this.addPopup(e.x, e.y - 24, getDict(this.lang).popups.bonk, PALETTE.ink, PALETTE.mantisEmerald, 1.0);
@@ -2587,7 +2693,7 @@ export class UmiusiEngine {
       return;
     }
 
-    e.hp -= b.damage;
+    e.hp -= dmg;
     if (b.armorBreak) {
       if (!this.attractDemo) this.audio.playSfx('bonk');
       this.addPopup(e.x, e.y - 18, getDict(this.lang).popups.bonk, PALETTE.ink, PALETTE.mantisEmerald, 0.92);
@@ -2662,7 +2768,13 @@ export class UmiusiEngine {
       this.bossRushDelay = 1.3;
     }
 
-    const fryCount = (e.isMidBoss ? 8 : e.dropsArch ? 4 : 2) * (this.hasDailyMod('double_fries') ? 2 : 1);
+    const markedBonus = e.venomTimer > 0 ? 1 : 0;
+    if (markedBonus > 0) {
+      this.octopusMarkedKills += 1;
+    }
+    const fryCount =
+      (e.isMidBoss ? 8 : e.dropsArch ? 4 : 2) * (this.hasDailyMod('double_fries') ? 2 : 1) +
+      markedBonus;
     for (let i = 0; i < fryCount; i++) {
       this.spawnPickup('fries', e.x + (this.simRng.next() - 0.5) * 28, e.y + (this.simRng.next() - 0.5) * 18, 100);
     }
@@ -2725,6 +2837,21 @@ export class UmiusiEngine {
       },
       rumble: (intensity) => this.rumble(intensity),
       triggerBossDefeated: () => this.triggerBossDefeated(),
+      onVenomMarked: (x, y, fresh) => {
+        if (!this.attractDemo) {
+          this.audio.playSfx('venom_mark');
+          if (fresh) {
+            this.addPopup(
+              x,
+              y - 18,
+              getDict(this.lang).popups.venomMark,
+              PALETTE.cream,
+              '#3388FF',
+              0.88,
+            );
+          }
+        }
+      },
     });
   }
 
@@ -3092,13 +3219,15 @@ export class UmiusiEngine {
       }
     } else if (pk.kind === 'crate') {
       if (!this.attractDemo) this.audio.playSfx('powerup');
-      const nextCrew = CREW_ORDER.find((c) => !p.crew.includes(c));
+      const nextCrew = buildActiveCrewOrder(this.crewLoadout).find((c) => !p.crew.includes(c));
       if (nextCrew) {
         p.crew.push(nextCrew);
         this.checkTrophies();
         if (nextCrew === 'jellyfish') this.speak('recruit_jellyfish', 4.4);
         else if (nextCrew === 'pufferfish') this.speak('recruit_pufferfish', 4.4);
         else if (nextCrew === 'mantis') this.speak('recruit_mantis', 4.4);
+        else if (nextCrew === 'heron') this.speak('recruit_heron', 4.4);
+        else if (nextCrew === 'octopus') this.speak('recruit_octopus', 4.4);
         this.showSkillBanner(
           `${dict.crew[nextCrew].name} ${dict.hud.skillRecruitSuffix}`,
           dict.crew[nextCrew].weapon,
@@ -3547,6 +3676,7 @@ export class UmiusiEngine {
       continueTimer: Math.max(0, Math.ceil(this.continueTimer)),
       formation: this.player.formation,
       crew: this.player.crew.slice(),
+      crewLoadout: [...this.crewLoadout],
       heatwaveActive: this.heatwaveActive,
 
       medalStep: this.medalStep,

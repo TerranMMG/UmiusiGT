@@ -27,6 +27,15 @@ import {
   VISUAL_FILTER_LIST,
 } from '../game/systems/dip.ts';
 import {
+  COMPANION_POOL,
+  CREW_PRESETS,
+  DEFAULT_CREW_LOADOUT,
+  buildActiveCrewOrder,
+  detectCrewPreset,
+  type CompanionCrewId,
+  type CrewPresetId,
+} from '../game/systems/crew.ts';
+import {
   ALL_CREW,
   DEFAULT_PRACTICE_CONFIG,
   type PracticeConfig,
@@ -41,7 +50,6 @@ import {
 import type { CrewId, HudSnapshot, SpeakerId } from '../game/types.ts';
 import { getDict } from '../i18n/index.ts';
 
-const CREW_LIST: CrewId[] = ['pigeon', 'jellyfish', 'pufferfish', 'mantis'];
 const ALL_ART_IDS: readonly ArtId[] = [
   'title-keyart',
   'portrait-umiusi',
@@ -49,12 +57,19 @@ const ALL_ART_IDS: readonly ArtId[] = [
   'portrait-jellyfish',
   'portrait-pufferfish',
   'portrait-mantis',
+  'portrait-heron',
+  'portrait-octopus',
   'portrait-slug-boss',
+  'portrait-p2-slug',
+  'portrait-tlb-chairman',
   'cutin-ipo',
+  'cutin-tag-ipo',
   'card-stage1',
   'card-stage2',
   'card-stage3',
+  'card-stage4',
   'ending-victory',
+  'ending-true-return',
 ];
 const BIO_IDS: readonly SpeakerId[] = [
   'umiusi',
@@ -62,8 +77,11 @@ const BIO_IDS: readonly SpeakerId[] = [
   'jellyfish',
   'pufferfish',
   'mantis',
+  'heron',
+  'octopus',
   'slug-boss',
 ];
+const CREW_PRESET_ORDER: readonly CrewPresetId[] = ['classic', 'night_watch', 'score_attack'];
 const WHEEL_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 
 function speakerToArtId(speaker: SpeakerId): ArtId {
@@ -78,6 +96,10 @@ function speakerToArtId(speaker: SpeakerId): ArtId {
       return 'portrait-pufferfish';
     case 'mantis':
       return 'portrait-mantis';
+    case 'heron':
+      return 'portrait-heron';
+    case 'octopus':
+      return 'portrait-octopus';
     case 'slug-boss':
       return 'portrait-slug-boss';
   }
@@ -135,6 +157,7 @@ export class ArcadeApp {
   private lastCutinKey = '';
   private lastPostcardStage = -1;
   private lastControlsLang = '';
+  private lastCrewDeckSig = '';
 
   // Classic 3-slot A–Z arcade wheel state
   private wheelIndices: [number, number, number] = [20, 12, 8]; // U M I
@@ -152,7 +175,12 @@ export class ArcadeApp {
   private iceCubes: HTMLElement[] = [];
   private crewCardEls = new Map<
     CrewId,
-    { card: HTMLElement; nameEl: HTMLElement | null; weaponEl: HTMLElement | null }
+    {
+      card: HTMLElement;
+      imgEl: HTMLImageElement | null;
+      nameEl: HTMLElement | null;
+      weaponEl: HTMLElement | null;
+    }
   >();
   private lastMutedIcon: boolean | null = null;
 
@@ -646,13 +674,25 @@ export class ArcadeApp {
                 </div>
               </div>
 
-              <!-- Sortie Hangar: Chassis Selector, Daily GT & Special Modes -->
+              <!-- Sortie Hangar: Chassis Selector, Squad Loadout, Daily GT & Special Modes -->
               <div class="overlay-layer hidden" id="ov-modes">
                 <div class="modal-card modes-card">
                   <h2 class="modal-title" id="ui-modes-title">MODES</h2>
                   <div class="opt-section-label" id="lbl-modes-chassis">CHASSIS</div>
                   <div class="chassis-bar hangar" id="grp-chassis"></div>
                   <div class="chassis-perk hangar" id="ui-chassis-perk"></div>
+                  <div class="opt-section-label squad-label-row">
+                    <span id="lbl-modes-squad">SQUAD LOADOUT</span>
+                    <span class="squad-meta-badges">
+                      <span class="squad-lock-badge" id="ui-squad-pigeon-lock">PIGEON LOCK</span>
+                      <span class="squad-count-badge" id="ui-squad-count">3/3 SLOTS</span>
+                    </span>
+                  </div>
+                  <div class="squad-preset-row">
+                    <span class="squad-preset-label" id="lbl-squad-presets">PRESETS</span>
+                    <div class="squad-preset-pills" id="grp-squad-presets"></div>
+                  </div>
+                  <div class="squad-pool-grid" id="grp-squad-pool"></div>
                   <div class="opt-section-label" id="lbl-modes-daily">DAILY</div>
                   <button class="daily-banner-btn" id="btn-start-daily" type="button">
                     <div class="daily-banner-top">
@@ -688,8 +728,11 @@ export class ArcadeApp {
                   </div>
                   <div class="opt-section-label" id="lbl-prc-shot">SHOT LV</div>
                   <div class="practice-grid cols-5" id="grp-prc-shot"></div>
-                  <div class="opt-section-label" id="lbl-prc-crew">CREW</div>
-                  <div class="practice-grid cols-2" id="grp-prc-crew"></div>
+                  <div class="opt-section-label squad-label-row" id="lbl-prc-crew">
+                    <span id="lbl-prc-crew-title">CREW</span>
+                    <span class="practice-crew-hint" id="ui-prc-crew-hint"></span>
+                  </div>
+                  <div class="practice-grid cols-3" id="grp-prc-crew"></div>
                   <div class="modal-hint" id="ui-prc-note"></div>
                   <div class="modal-footer-row">
                     <button class="arcade-btn primary compact" id="btn-prc-launch" type="button"></button>
@@ -838,27 +881,51 @@ export class ArcadeApp {
       this.iceCubes.push(div);
     }
 
+    this.buildCrewDeck(buildActiveCrewOrder(DEFAULT_CREW_LOADOUT));
+
+    this.buildWheelSlots();
+  }
+
+  private buildCrewDeck(order: readonly CrewId[]): void {
+    const sig = order.join(',');
+    if (this.lastCrewDeckSig === sig) return;
+    this.lastCrewDeckSig = sig;
+
     const crewGrid = this.q('#ui-crew-grid');
     crewGrid.innerHTML = '';
     this.crewCardEls.clear();
-    for (const cid of CREW_LIST) {
+    for (const cid of order) {
       const card = document.createElement('div');
       card.className = 'crew-card locked';
       card.dataset.crew = cid;
       card.innerHTML = `
-        <img class="crew-avatar" data-avatar="${cid}" alt="${cid}" />
+        <img class="crew-avatar" data-avatar="${cid}" src="${this.art.getUrl(speakerToArtId(cid))}" alt="${cid}" />
         <div class="crew-name" data-name="${cid}"></div>
         <div class="crew-weapon" data-weapon="${cid}"></div>
       `;
       crewGrid.appendChild(card);
       this.crewCardEls.set(cid, {
         card,
+        imgEl: card.querySelector<HTMLImageElement>(`[data-avatar="${cid}"]`),
         nameEl: card.querySelector<HTMLElement>(`[data-name="${cid}"]`),
         weaponEl: card.querySelector<HTMLElement>(`[data-weapon="${cid}"]`),
       });
     }
+  }
 
-    this.buildWheelSlots();
+  private resolveCrewDeckOrder(h: HudSnapshot): CrewId[] {
+    const loadoutOrder = buildActiveCrewOrder(h.crewLoadout);
+    if (h.mode !== 'practice') return loadoutOrder;
+    const merged: CrewId[] = [];
+    for (const cid of h.crew) {
+      if (!merged.includes(cid)) merged.push(cid);
+      if (merged.length === 4) return merged;
+    }
+    for (const cid of loadoutOrder) {
+      if (!merged.includes(cid)) merged.push(cid);
+      if (merged.length === 4) break;
+    }
+    return merged;
   }
 
   private buildWheelSlots(): void {
@@ -913,9 +980,8 @@ export class ArcadeApp {
     this.q<HTMLImageElement>('#img-title-art').src = this.art.getUrl('title-keyart');
     this.q<HTMLImageElement>('#img-cutin').src = this.art.getUrl('cutin-ipo');
     this.q<HTMLImageElement>('#img-ending').src = this.art.getUrl('ending-victory');
-    for (const cid of CREW_LIST) {
-      const img = this.root.querySelector<HTMLImageElement>(`img[data-avatar="${cid}"]`);
-      if (img) img.src = this.art.getUrl(speakerToArtId(cid));
+    for (const [cid, refs] of this.crewCardEls) {
+      if (refs.imgEl) refs.imgEl.src = this.art.getUrl(speakerToArtId(cid));
     }
   }
 
@@ -1406,7 +1472,10 @@ export class ArcadeApp {
     if (pill.textContent !== pillTxt) pill.textContent = pillTxt;
     pill.classList.toggle('focus', h.formation === 'focus');
 
-    for (const cid of CREW_LIST) {
+    const activeSquad = this.resolveCrewDeckOrder(h);
+    this.buildCrewDeck(activeSquad);
+
+    for (const cid of activeSquad) {
       const refs = this.crewCardEls.get(cid);
       if (!refs) continue;
       const unlocked = h.crew.includes(cid);
@@ -1955,13 +2024,17 @@ export class ArcadeApp {
 
   private renderModesModal(h: HudSnapshot): void {
     const dailyCfg = getDailyConfig();
-    const sig = `${h.lang}:${h.chassis}:${dailyCfg.dateKey}`;
+    const sig = `${h.lang}:${h.chassis}:${h.crewLoadout.join(',')}:${dailyCfg.dateKey}`;
     if (this.lastModesSig === sig) return;
     this.lastModesSig = sig;
 
     const dict = getDict(h.lang);
     this.q('#ui-modes-title').textContent = dict.title.modesTitle;
     this.q('#lbl-modes-chassis').textContent = dict.title.chassisHeading;
+    this.q('#lbl-modes-squad').textContent = dict.v20.squadHeading;
+    this.q('#ui-squad-pigeon-lock').textContent = `🔒 ${dict.v20.squadLockedPigeon}`;
+    this.q('#ui-squad-count').textContent = `${h.crewLoadout.length}/3 ${dict.v20.slotCounterSuffix}`;
+    this.q('#lbl-squad-presets').textContent = dict.v20.presetLabel;
     this.q('#lbl-modes-daily').textContent = dict.title.dailyHeading;
     this.q('#lbl-modes-special').textContent = dict.title.specialModesHeading;
     this.q('#ui-daily-btn-title').textContent = `${dict.v15.modeDailyFull} · ${dailyCfg.dateKey.slice(5)}`;
@@ -1989,6 +2062,46 @@ export class ArcadeApp {
       });
     });
     this.q('#ui-chassis-perk').textContent = dict.v15.chassisPerks[h.chassis];
+
+    const activePreset = detectCrewPreset(h.crewLoadout);
+    const presetGrp = this.q('#grp-squad-presets');
+    presetGrp.innerHTML = CREW_PRESET_ORDER.map(
+      (pid) =>
+        `<button class="squad-preset-pill${activePreset === pid ? ' active' : ''}" data-preset="${pid}" type="button">${dict.v20.presets[pid]}</button>`,
+    ).join('');
+    presetGrp.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const pid = btn.dataset.preset as CrewPresetId;
+        this.engine.audio.playSfx('ui');
+        this.lastModesSig = '';
+        this.engine.setCrewLoadout([...CREW_PRESETS[pid]]);
+      });
+    });
+
+    const poolGrp = this.q('#grp-squad-pool');
+    poolGrp.innerHTML = COMPANION_POOL.map((cid) => {
+      const slotIdx = h.crewLoadout.indexOf(cid);
+      const selected = slotIdx !== -1;
+      const slotBadge = selected ? `<span class="squad-slot-badge">${slotIdx + 2}</span>` : '';
+      return `<button class="squad-chip${selected ? ' active' : ''}" data-companion="${cid}" type="button" aria-pressed="${selected}">
+        ${slotBadge}
+        <img class="squad-chip-avatar" src="${this.art.getUrl(speakerToArtId(cid))}" alt="${cid}" />
+        <span class="squad-chip-name">${dict.crew[cid].name}</span>
+      </button>`;
+    }).join('');
+    poolGrp.querySelectorAll<HTMLButtonElement>('[data-companion]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const cid = btn.dataset.companion as CompanionCrewId;
+        if (h.crewLoadout.includes(cid)) {
+          this.engine.audio.playSfx('ui');
+          return;
+        }
+        const nextLoadout: CompanionCrewId[] = [...h.crewLoadout.slice(1), cid];
+        this.engine.audio.playSfx('ui');
+        this.lastModesSig = '';
+        this.engine.setCrewLoadout(nextLoadout);
+      });
+    });
   }
 
   private openPracticeModal(): void {
@@ -2010,7 +2123,8 @@ export class ArcadeApp {
     this.q('#btn-prc-boss').textContent = dict.v12.practiceBoss;
     this.q('#btn-prc-boss').classList.toggle('active', this.practiceDraft.startAtBoss);
     this.q('#lbl-prc-shot').textContent = dict.v12.practiceShot;
-    this.q('#lbl-prc-crew').textContent = dict.v12.practiceCrew;
+    this.q('#lbl-prc-crew-title').textContent = dict.v12.practiceCrew;
+    this.q('#ui-prc-crew-hint').textContent = `${dict.v20.practiceMaxCrewHint} (${this.practiceDraft.crew.length}/4)`;
     this.q('#ui-prc-note').textContent = dict.v12.practiceNoRankHint;
     this.q('#btn-prc-launch').textContent = dict.v12.practiceLaunch;
     this.q('#btn-prc-close').textContent = dict.overlays.closeBtn;
@@ -2043,18 +2157,22 @@ export class ArcadeApp {
       });
     });
 
+    const atMaxCrew = this.practiceDraft.crew.length >= 4;
     const crewGrp = this.q('#grp-prc-crew');
     crewGrp.innerHTML = ALL_CREW.map((cid) => {
       const on = this.practiceDraft.crew.includes(cid);
-      return `<button class="arcade-seg-btn${on ? ' active' : ''}" data-pcrew="${cid}" type="button">${dict.crew[cid].name}</button>`;
+      const capped = !on && atMaxCrew;
+      return `<button class="arcade-seg-btn${on ? ' active' : ''}${capped ? ' capped' : ''}" data-pcrew="${cid}" type="button" ${capped ? 'disabled' : ''}>${dict.crew[cid].name}</button>`;
     }).join('');
     crewGrp.querySelectorAll<HTMLButtonElement>('[data-pcrew]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const cid = btn.dataset.pcrew as CrewId;
         if (this.practiceDraft.crew.includes(cid)) {
           this.practiceDraft.crew = this.practiceDraft.crew.filter((c) => c !== cid);
-        } else {
+        } else if (this.practiceDraft.crew.length < 4) {
           this.practiceDraft.crew = [...this.practiceDraft.crew, cid];
+        } else {
+          return;
         }
         this.engine.audio.playSfx('ui');
         if (this.latestHud) this.renderPracticeModal(this.latestHud);

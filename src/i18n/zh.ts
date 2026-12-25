@@ -101,6 +101,16 @@ export const ZH_DICT: I18nDict = {
       weapon: '破甲空化气泡炮',
       tag: '重锤破盾',
     },
+    heron: {
+      name: '夜鹭哨兵',
+      weapon: '夜影喙击波',
+      tag: '截弹镇温',
+    },
+    octopus: {
+      name: '蓝环章鱼',
+      weapon: '忘却蓝环光束',
+      tag: '夜班破防',
+    },
   },
   stages: [
     {
@@ -186,6 +196,8 @@ export const ZH_DICT: I18nDict = {
     shieldBreak: '芝士盾碎!',
     graze: '擦弹起泡!',
     turretDown: '炮塔爆破!',
+    heronParry: '截弹!',
+    venomMark: '蓝环锁定!',
   },
   arcade: {
     insertCoin: '投币 +1',
@@ -360,6 +372,8 @@ export const ZH_DICT: I18nDict = {
       jellyfish: { species: 'Aurelia aurita · 海月水母', fact: '身体超过 95% 是水分，伞盖中央的四叶草花纹其实是生殖腺。' },
       pufferfish: { species: 'Diodon · 刺鲀 / 小河豚', fact: '受惊时会吞入海水瞬间膨胀成圆球，把短刺全部竖起威慑天敌。' },
       mantis: { species: 'Odontodactylus scyllarus · 雀尾螳螂虾', fact: '出拳瞬间产生空化气泡与高温闪光，连芝士护盾都扛不住。' },
+      heron: { species: 'Nycticorax nycticorax · 夜鹭', fact: '常缩起脖子伫立哨位，绯红双眸与脑后白色饰羽极为醒目；晨昏夜行守望堪称一绝。' },
+      octopus: { species: 'Hapalochlaena · 蓝环章鱼', fact: '受惊时会闪现虹彩蓝环并拥有出色的解谜智慧，在星际夜班客服岗上也能从容应对一切。' },
       'slug-boss': { species: 'Terrestrial Gastropod · 陆蛞蝓', fact: '没有贝壳也没有手臂，却凭着执念拖走了地球上所有单金拱门。' },
     },
     copyReplayBtn: '复制录像码',
@@ -372,6 +386,18 @@ export const ZH_DICT: I18nDict = {
     watchReplayBtn: '播放录像',
     invalidReplayMsg: '录像码无效或已损坏',
     replayHudTag: '回放',
+  },
+  v20: {
+    squadHeading: '出战伙伴编队（选 3 搭档）',
+    squadLockedPigeon: '鸽子固定',
+    presetLabel: '快速编队',
+    presets: {
+      classic: '经典远航',
+      night_watch: '返航护卫',
+      score_attack: '极速刷分',
+    },
+    practiceMaxCrewHint: '最多选择 4 位伙伴',
+    slotCounterSuffix: '槽位',
   },
   dialogues: {
     s1_start: {
@@ -405,6 +431,14 @@ export const ZH_DICT: I18nDict = {
     recruit_mantis: {
       speaker: 'mantis',
       text: '咔嗒！芝士盾交给我，一记重锤直接敲碎！',
+    },
+    recruit_heron: {
+      speaker: 'heron',
+      text: '别吵，缩着脖子盯梢呢。飞过来的弹幕？交给我一口啄碎，顺带给你吹点夜露降降温。',
+    },
+    recruit_octopus: {
+      speaker: 'octopus',
+      text: '您好，比邻星夜班客服为您服务。请忘却过去的烦恼，把航程托付给我吧——陆蛞蝓先生，强制上市请按 1。',
     },
     s2_start: {
       speaker: 'pufferfish',

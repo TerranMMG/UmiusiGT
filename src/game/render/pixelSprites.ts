@@ -280,6 +280,8 @@ export class PixelSpriteBank {
   public readonly jellyfish: [PixelSprite, PixelSprite];
   public readonly pufferfish: [PixelSprite, PixelSprite];
   public readonly mantis: [PixelSprite, PixelSprite];
+  public readonly heron: [PixelSprite, PixelSprite];
+  public readonly octopus: [PixelSprite, PixelSprite];
 
   public readonly snail: [PixelSprite, PixelSprite];
   public readonly snailFlash: [PixelSprite, PixelSprite];
@@ -317,6 +319,8 @@ export class PixelSpriteBank {
   public readonly bJelly: PixelSprite;
   public readonly bPuffer: PixelSprite;
   public readonly bMantis: PixelSprite;
+  public readonly bHeron: PixelSprite;
+  public readonly bOctopus: PixelSprite;
 
   public readonly bOrbRed: PixelSprite;
   public readonly bOrbOrange: PixelSprite;
@@ -355,6 +359,8 @@ export class PixelSpriteBank {
     this.jellyfish = [this.bakeJellyfish(0), this.bakeJellyfish(1)];
     this.pufferfish = [this.bakePufferfish(false), this.bakePufferfish(true)];
     this.mantis = [this.bakeMantis(0), this.bakeMantis(1)];
+    this.heron = [this.bakeHeron(0), this.bakeHeron(1)];
+    this.octopus = [this.bakeOctopus(0), this.bakeOctopus(1)];
 
     this.snail = [this.bakeSnail(0, false), this.bakeSnail(1, false)];
     this.snailFlash = [this.bakeSnail(0, true), this.bakeSnail(1, true)];
@@ -394,6 +400,8 @@ export class PixelSpriteBank {
     this.bJelly = this.bakeJellyBullet();
     this.bPuffer = this.bakePufferBullet();
     this.bMantis = this.bakeMantisBullet();
+    this.bHeron = this.bakeHeronBullet();
+    this.bOctopus = this.bakeOctopusBullet();
 
     this.bOrbRed = this.bakeOrb('#A81C24', '#E8353E', '#FF8880');
     this.bOrbOrange = this.bakeOrb('#B84E16', '#FF7D2E', '#FFE058');
@@ -729,6 +737,140 @@ export class PixelSpriteBank {
           '....kkkkkkkk....',
           '................',
         ];
+    return bakeMatrix(rows, p);
+  }
+
+  private bakeHeron(frame: number): PixelSprite {
+    const p: Record<string, string> = {
+      k: OUTLINE,
+      n: '#1F2A44',
+      N: '#2E3E63',
+      w: '#F4F7FA',
+      s: '#D6E0EC',
+      g: '#6A7B96',
+      r: '#E8353E',
+      a: '#F5A642',
+      b: '#2B3245',
+      y: '#FFC928',
+      B: '#3388FF',
+      c: '#63F2FF',
+    };
+    const rows =
+      frame === 0
+        ? [
+            '....................',
+            '....................',
+            '....................',
+            '......kkkkkk........',
+            '.kkkkkNNNNNNkkk.....',
+            'kbbbbNnnNnnnwwwkk...',
+            '.kbbbnrNaNnnnkkwwk..',
+            '..kbbwsswwwwNnnkkk..',
+            '...kkwwwwwwwNnnwwk..',
+            '...kwwBBywwNggNnnwk.',
+            '..kwwwyBBwggggggNkk.',
+            '..kwwwwwwgggggggNk..',
+            '..kwwwwwsgggggggNk..',
+            '..kwwwwwsggggggNnk..',
+            '...kwwwssgggggNnk...',
+            '...kwwssssNggnnk....',
+            '....ksssssNNNNk.....',
+            '.....kkkkkknnk......',
+            '......kyk..kyk......',
+            '.....kyyk..kyyk.....',
+            '......kkk...kkk.....',
+            '....................',
+          ]
+        : [
+            '....kkk.............',
+            '...kcbbk............',
+            '...kcbbbk...........',
+            '....kcbNkkk.........',
+            '....kcbNnnNkkkk.....',
+            '....kNnrNaNnwwwkk...',
+            '....kwsswwwNnkkwwk..',
+            '....kwwwwwwNnnkkkk..',
+            '...kwwBBywNggNnnwwk.',
+            '...kwwyBBwcgggggNwk.',
+            '..kwwwwwwcggggggNkk.',
+            '..kwwwwwsgggggggNk..',
+            '..kwwwwwsggggggNnk..',
+            '...kwwwssgggggNnk...',
+            '...kwwssssNggnnk....',
+            '....ksssssNNNNk.....',
+            '.....kkkkkknnk......',
+            '......kyk..kyk......',
+            '.....kyyk..kyyk.....',
+            '......kkk...kkk.....',
+            '....................',
+            '....................',
+          ];
+    return bakeMatrix(rows, p);
+  }
+
+  private bakeOctopus(frame: number): PixelSprite {
+    const p: Record<string, string> = {
+      k: OUTLINE,
+      d: '#4468E0',
+      l: '#7C9BFF',
+      o: '#F5E1B0',
+      w: '#FFFFFF',
+      h: '#C8D2E6',
+      r: '#E8353E',
+      y: '#FFC928',
+      b: frame === 0 ? '#3388FF' : '#63F2FF',
+      c: frame === 0 ? '#F5E1B0' : '#FFFFFF',
+    };
+    const rows =
+      frame === 0
+        ? [
+            '.....kkkkkkkkkk.....',
+            '...kkhhhhhhhhhhkk...',
+            '..khkddddddddddkrkk.',
+            '.khkdbbbddbbbddkryrk',
+            '.khkdbcbddbcbddkrrk.',
+            '.khkdbbbddbbbdbbbdk.',
+            'khhkddllllddddbcbdk.',
+            'khhkdwwwddwwwdbbbdk.',
+            'khhkdkkkddkkkdddddk.',
+            '.khkdwwwodwwwoodddk.',
+            '.khhkooooooooooodk..',
+            '..kkhhkoooooooodk...',
+            '....kkdddddddddkk...',
+            '...kddoooooooooodk..',
+            '.kkddoododddodooddkk',
+            'kddkdkdkdkkdkdkdkddk',
+            'kokkdkokdkkdkokdkkok',
+            '.kkkdkdkdkkdkdkdkkk.',
+            '...kokdkokkokdkok...',
+            '...kkkokkkkkkokkk...',
+            '.....kkk....kkk.....',
+            '....................',
+          ]
+        : [
+            '.....kkkkkkkkkk.....',
+            '...kkhhhhhhhhhhkk...',
+            '..khkddddddddddkrkk.',
+            '.khkdbbbddbbbddkryrk',
+            '.khkdbcbddbcbddkrrk.',
+            '.khkdbbbddbbbdbbbdk.',
+            'khhkddcllcddddbcbdk.',
+            'khhkdwwwddwwwdbbbdk.',
+            'khhkdkkkddkkkdddddk.',
+            '.khkdwwwodwwwoodddk.',
+            '.khhkooooooooooodk..',
+            '..kkhhkoooooooodk...',
+            '....kkdddddddddkk...',
+            '...kddoooooooooodk..',
+            '.kkddoododddodooddkk',
+            'kddkdkdkdkkdkdkdkddk',
+            'kdokdkdkdkkdkdkdkodk',
+            'kkkkokdkokkokdkokkkk',
+            '...kkkokdkkdkokkk...',
+            '.....kkkdkkdkkk.....',
+            '.......kk..kk.......',
+            '....................',
+          ];
     return bakeMatrix(rows, p);
   }
 
@@ -1069,6 +1211,62 @@ export class PixelSpriteBank {
     b.rect(4, 4, 2, 2, '#FFFFFF');
     b.outline();
     return b.toCanvas();
+  }
+
+  private bakeHeronBullet(): PixelSprite {
+    return bakeMatrix(
+      [
+        '.......kkkkkkkk.......',
+        '.....kkwwwwwwwwkk.....',
+        '...kkwwllllllllwwkk...',
+        '..kwwllccccccccllwwk..',
+        '.kwwlccbbbbbbbbcclwwk.',
+        'kwwcbkkkkkkkkkkkkbcwwk',
+        'kwcbkk..........kkbcwk',
+        'kwbk..............kbwk',
+        '.kck..............kck.',
+        '.kbk..............kbk.',
+        '..k................k..',
+      ],
+      {
+        k: OUTLINE,
+        w: '#FFFFFF',
+        l: '#C9FAFF',
+        c: '#63F2FF',
+        b: '#3388FF',
+      },
+    );
+  }
+
+  private bakeOctopusBullet(): PixelSprite {
+    return bakeMatrix(
+      [
+        '...kk...',
+        '..kwwk..',
+        '.kcwwck.',
+        '.kbccbk.',
+        'kbcwwcbk',
+        '.kbccbk.',
+        '.kcwwck.',
+        '.kcwwck.',
+        '.kbccbk.',
+        'kbcwwcbk',
+        '.kbccbk.',
+        '.kcwwck.',
+        '.kcwwck.',
+        '.kbccbk.',
+        'kbcwwcbk',
+        '.kbccbk.',
+        '..kcck..',
+        '...kk...',
+      ],
+      {
+        k: OUTLINE,
+        w: '#FFFFFF',
+        c: '#63F2FF',
+        b: '#3388FF',
+      },
+    );
   }
 
   private bakeOrb(dark: string, mid: string, light: string): PixelSprite {

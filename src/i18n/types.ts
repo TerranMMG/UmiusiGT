@@ -6,9 +6,11 @@ export type SpeakerId =
   | 'jellyfish'
   | 'pufferfish'
   | 'mantis'
+  | 'heron'
+  | 'octopus'
   | 'slug-boss';
 
-export type CrewId = 'pigeon' | 'jellyfish' | 'pufferfish' | 'mantis';
+export type CrewId = 'pigeon' | 'jellyfish' | 'pufferfish' | 'mantis' | 'heron' | 'octopus';
 
 export type DialogueKey =
   | 's1_start'
@@ -19,6 +21,8 @@ export type DialogueKey =
   | 'recruit_jellyfish'
   | 'recruit_pufferfish'
   | 'recruit_mantis'
+  | 'recruit_heron'
+  | 'recruit_octopus'
   | 's2_start'
   | 's2_fryer'
   | 's2_boss'
@@ -185,6 +189,8 @@ export interface I18nDict {
     shieldBreak: string;
     graze: string;
     turretDown: string;
+    heronParry: string;
+    venomMark: string;
   };
   arcade: {
     insertCoin: string;
@@ -329,7 +335,7 @@ export interface I18nDict {
       string
     >;
     bioCards: Record<
-      'umiusi' | 'pigeon' | 'jellyfish' | 'pufferfish' | 'mantis' | 'slug-boss',
+      'umiusi' | 'pigeon' | 'jellyfish' | 'pufferfish' | 'mantis' | 'heron' | 'octopus' | 'slug-boss',
       { species: string; fact: string }
     >;
     copyReplayBtn: string;
@@ -342,6 +348,14 @@ export interface I18nDict {
     watchReplayBtn: string;
     invalidReplayMsg: string;
     replayHudTag: string;
+  };
+  v20: {
+    squadHeading: string;
+    squadLockedPigeon: string;
+    presetLabel: string;
+    presets: Record<'classic' | 'night_watch' | 'score_attack', string>;
+    practiceMaxCrewHint: string;
+    slotCounterSuffix: string;
   };
   dialogues: Record<DialogueKey, DialogueLine>;
 }

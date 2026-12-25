@@ -1455,6 +1455,13 @@ input {
     0 2px 0 var(--ink);
 }
 
+.arcade-seg-btn.capped,
+.arcade-seg-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  filter: grayscale(0.65);
+}
+
 .title-hero-btn,
 .title-modes-btn {
   max-width: 304px;
@@ -1892,10 +1899,10 @@ input {
 /* ---------- v1.5 Chassis Selector, Hangar Modal, Daily GT, Gallery & Cabinet Themes ---------- */
 .modes-card {
   max-width: 446px;
-  max-height: 92%;
+  max-height: calc(100% - 20px);
   overflow-y: auto;
-  gap: 7px;
-  padding: 12px;
+  gap: 6px;
+  padding: 11px 12px;
 }
 
 .chassis-bar {
@@ -1991,6 +1998,198 @@ input {
   border-radius: 2px;
   box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.7);
   text-align: center;
+}
+
+/* v2.0 Hangar 6-to-4 Squad Loadout & Practice Crew Cap */
+.squad-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.squad-meta-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.squad-lock-badge,
+.squad-count-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 2px;
+  border: 1.5px solid var(--ink);
+  font-family: var(--font-mono), var(--font-body);
+  font-size: 8.5px;
+  font-weight: 900;
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+}
+
+.squad-lock-badge {
+  background: #130d24;
+  color: #32e6b7;
+}
+
+.squad-count-badge {
+  background: #ffc928;
+  color: var(--ink);
+}
+
+.squad-preset-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.squad-preset-label {
+  font-family: var(--font-mono), var(--font-body);
+  font-size: 9px;
+  font-weight: 900;
+  color: #4d425c;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.squad-preset-pills {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.squad-preset-pill {
+  cursor: pointer;
+  min-height: 24px;
+  padding: 3px 5px;
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  font-family: var(--font-mono), var(--font-body);
+  font-size: 9.5px;
+  font-weight: 900;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: linear-gradient(180deg, #342c4f 0%, #221c38 100%);
+  color: var(--cream);
+  box-shadow:
+    inset 1px 1px 0 #564a80,
+    0 1.5px 0 var(--ink);
+  transition: transform 0.07s ease, filter 0.1s ease;
+}
+
+.squad-preset-pill:hover {
+  filter: brightness(1.08);
+}
+
+.squad-preset-pill:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+.squad-preset-pill.active {
+  background: linear-gradient(180deg, #62f2cb 0%, #26cf9f 100%);
+  color: var(--ink);
+  box-shadow:
+    inset 1px 1px 0 #b5ffea,
+    inset -1px -1px 0 #128061,
+    0 1.5px 0 var(--ink);
+}
+
+.squad-pool-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.squad-chip {
+  position: relative;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 3px;
+  padding: 4px 3px 3px;
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  background: #efe5cf;
+  color: #4d425c;
+  opacity: 0.72;
+  box-shadow: 0 1.5px 0 var(--ink);
+  transition: transform 0.07s ease, filter 0.1s ease, opacity 0.1s ease;
+}
+
+.squad-chip:hover {
+  opacity: 0.95;
+  filter: brightness(1.03);
+}
+
+.squad-chip:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+.squad-chip.active {
+  opacity: 1;
+  background: #fffdf6;
+  color: var(--ink);
+  box-shadow:
+    inset 0 0 0 2px #ffc928,
+    0 2px 0 var(--ink);
+}
+
+.squad-slot-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 2px;
+  border: 1.5px solid var(--ink);
+  background: #ffc928;
+  color: var(--ink);
+  font-family: var(--font-mono), var(--font-body);
+  font-size: 8.5px;
+  font-weight: 900;
+  line-height: 11px;
+  text-align: center;
+}
+
+.squad-chip-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 3px;
+  border: 1.5px solid var(--ink);
+  object-fit: cover;
+  background: var(--ink);
+}
+
+.squad-chip-name {
+  width: 100%;
+  font-size: 8.5px;
+  font-weight: 900;
+  line-height: 1.15;
+  min-height: 20px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-align: center;
+}
+
+.practice-crew-hint {
+  font-size: 9px;
+  font-weight: 800;
+  color: #1f56ba;
+  white-space: nowrap;
 }
 
 .daily-banner-btn {
@@ -3354,8 +3553,35 @@ input {
   }
 
   .modes-card {
+    max-height: calc(100% - 14px);
     padding: 9px 10px;
     gap: 5px;
+  }
+
+  .squad-lock-badge,
+  .squad-count-badge {
+    font-size: 7.5px;
+    padding: 1px 4px;
+  }
+
+  .squad-preset-label {
+    font-size: 8px;
+  }
+
+  .squad-preset-pill {
+    min-height: 22px;
+    font-size: 8.5px;
+    padding: 2px 3px;
+  }
+
+  .squad-chip-avatar {
+    width: 22px;
+    height: 22px;
+  }
+
+  .squad-chip-name {
+    font-size: 7.5px;
+    min-height: 17px;
   }
 
   .modes-grid .arcade-btn.compact {

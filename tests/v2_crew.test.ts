@@ -1,0 +1,294 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { ArtRegistry, type ArtId } from '../src/game/render/artRegistry.ts';
+import { getFallbackArtDataUri } from '../src/game/render/comicFallbackArt.ts';
+import {
+  ALL_CREW_V2,
+  COMPANION_POOL,
+  CREW_PRESETS,
+  DEFAULT_CREW_LOADOUT,
+  HERON_BULLET_CANCEL_CAP,
+  HERON_PARRY_FIZZ,
+  HERON_PARRY_RADIUS,
+  HERON_PARRY_SCORE,
+  OCTOPUS_COOLDOWN,
+  OCTOPUS_VENOM_DURATION,
+  buildActiveCrewOrder,
+  computeHeronCooldown,
+  computeHeronHeatMult,
+  computeVenomDamage,
+  detectCrewPreset,
+  sanitizeCrewLoadout,
+  type CompanionCrewId,
+  type CrewPresetId,
+} from '../src/game/systems/crew.ts';
+import {
+  ALL_CREW,
+  BOSS_RUSH_ENCOUNTERS,
+  sanitizePracticeConfig,
+} from '../src/game/systems/modes.ts';
+import { EN_DICT } from '../src/i18n/en.ts';
+import { ZH_DICT } from '../src/i18n/zh.ts';
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+const ALL_ART_IDS: readonly ArtId[] = [
+  'title-keyart',
+  'portrait-umiusi',
+  'portrait-pigeon',
+  'portrait-jellyfish',
+  'portrait-pufferfish',
+  'portrait-mantis',
+  'portrait-slug-boss',
+  'portrait-heron',
+  'portrait-octopus',
+  'portrait-p2-slug',
+  'portrait-tlb-chairman',
+  'cutin-ipo',
+  'cutin-tag-ipo',
+  'card-stage1',
+  'card-stage2',
+  'card-stage3',
+  'card-stage4',
+  'ending-victory',
+  'ending-true-return',
+] as const;
+
+const FORBIDDEN_TERMS: readonly string[] = [
+  '丰川',
+  '祥子',
+  'Sakiko',
+  'Togawa',
+  'Ave Mujica',
+  'Oblivionis',
+  'BanG Dream',
+  'MyGO',
+];
+
+function collectStrings(value: unknown, prefix = '', out: Array<[string, string]> = []): Array<[string, string]> {
+  if (typeof value === 'string') {
+    out.push([prefix, value]);
+    return out;
+  }
+  if (Array.isArray(value)) {
+    value.forEach((item, idx) => collectStrings(item, `${prefix}[${idx}]`, out));
+    return out;
+  }
+  if (value !== null && typeof value === 'object') {
+    for (const [k, v] of Object.entries(value)) {
+      collectStrings(v, prefix ? `${prefix}.${k}` : k, out);
+    }
+  }
+  return out;
+}
+
+function assertAllStringsNonEmpty(label: string, value: unknown): void {
+  assert.ok(value !== null && value !== undefined, `${label} should be defined`);
+  const entries = collectStrings(value, label);
+  assert.ok(entries.length > 0, `${label} should contain at least one string`);
+  for (const [keyPath, text] of entries) {
+    assert.ok(text.trim().length > 0, `${keyPath} should be a non-empty string`);
+  }
+}
+
+test('crew rosters and sanitizeCrewLoadout enforce pigeon lock and 3 unique companions', () => {
+  assert.equal(ALL_CREW_V2.length, 6);
+  assert.equal(ALL_CREW_V2[0], 'pigeon');
+  assert.equal(COMPANION_POOL.length, 5);
+  assert.equal((COMPANION_POOL as readonly string[]).includes('pigeon'), false);
+
+  // Deduplicates, strips 'pigeon' and invalid values, preserves valid order, pads to 3
+  assert.deepEqual(
+    sanitizeCrewLoadout(['pigeon', 'heron', 'invalid', 'heron', 'octopus', 42, null]),
+    ['heron', 'octopus', 'jellyfish'],
+  );
+
+  // Non-array inputs fall back to default loadout
+  assert.deepEqual(sanitizeCrewLoadout(null), DEFAULT_CREW_LOADOUT);
+  assert.deepEqual(sanitizeCrewLoadout(undefined), DEFAULT_CREW_LOADOUT);
+  assert.deepEqual(sanitizeCrewLoadout('heron'), DEFAULT_CREW_LOADOUT);
+  assert.deepEqual(sanitizeCrewLoadout({}), DEFAULT_CREW_LOADOUT);
+
+  // Empty array or short list pads uniquely to 3 valid companions
+  const padded = sanitizeCrewLoadout(['mantis']);
+  assert.equal(padded.length, 3);
+  assert.equal(padded[0], 'mantis');
+  assert.equal(new Set(padded).size, 3);
+  for (const id of padded) {
+    assert.ok(COMPANION_POOL.includes(id));
+  }
+
+  // Over-long list truncates to 3 unique valid companions
+  assert.deepEqual(
+    sanitizeCrewLoadout(['octopus', 'heron', 'mantis', 'jellyfish', 'pufferfish']),
+    ['octopus', 'heron', 'mantis'],
+  );
+
+  // buildActiveCrewOrder always returns length 4 with 'pigeon' at index 0
+  const order = buildActiveCrewOrder(['heron', 'octopus', 'mantis']);
+  assert.equal(order.length, 4);
+  assert.deepEqual(order, ['pigeon', 'heron', 'octopus', 'mantis']);
+
+  const orderFromDirty = buildActiveCrewOrder([
+    'pigeon' as CompanionCrewId,
+    'bogus' as CompanionCrewId,
+    'heron',
+  ]);
+  assert.equal(orderFromDirty.length, 4);
+  assert.equal(orderFromDirty[0], 'pigeon');
+  assert.equal(new Set(orderFromDirty).size, 4);
+  assert.deepEqual(orderFromDirty, ['pigeon', 'heron', 'jellyfish', 'pufferfish']);
+});
+
+test('CREW_PRESETS sanitize identically and detectCrewPreset ignores order', () => {
+  const presetIds: readonly CrewPresetId[] = ['classic', 'night_watch', 'score_attack'];
+  for (const id of presetIds) {
+    const preset = CREW_PRESETS[id];
+    assert.equal(preset.length, 3);
+    assert.deepEqual(sanitizeCrewLoadout(preset), [...preset]);
+    assert.equal(detectCrewPreset(preset), id);
+
+    // Reversed & rotated orderings still detect the same preset
+    assert.equal(detectCrewPreset([preset[2], preset[1], preset[0]]), id);
+    assert.equal(detectCrewPreset([preset[1], preset[2], preset[0]]), id);
+  }
+
+  // Non-preset valid trio returns null
+  assert.equal(detectCrewPreset(['jellyfish', 'heron', 'mantis']), null);
+});
+
+test('Night Heron pure constants and cooldown / heat helpers', () => {
+  assert.equal(computeHeronCooldown(false, 'wide'), 1.65);
+  assert.equal(computeHeronCooldown(true, 'wide'), 1.35);
+  assert.equal(computeHeronCooldown(false, 'focus'), 1.35);
+
+  assert.equal(HERON_BULLET_CANCEL_CAP, 2);
+  assert.equal(HERON_PARRY_RADIUS, 34);
+  assert.equal(HERON_PARRY_SCORE, 250);
+  assert.equal(HERON_PARRY_FIZZ, 2);
+
+  assert.equal(computeHeronHeatMult(['pigeon', 'heron']), 0.85);
+  assert.equal(computeHeronHeatMult(['pigeon', 'mantis']), 1.0);
+});
+
+test('Blue-Ringed Octopus pure constants and venom damage helper', () => {
+  assert.equal(computeVenomDamage(100, 2.0), 120);
+  assert.equal(computeVenomDamage(100, 0), 100);
+  assert.equal(computeVenomDamage(100, -1), 100);
+
+  assert.equal(OCTOPUS_COOLDOWN, 1.15);
+  assert.equal(OCTOPUS_VENOM_DURATION, 3.5);
+});
+
+test('Practice mode supports 6-crew pool with max-4 cap and Boss Rush stays at 6 encounters', () => {
+  assert.equal(ALL_CREW.length, 6);
+  assert.ok(ALL_CREW.includes('heron'));
+  assert.ok(ALL_CREW.includes('octopus'));
+
+  const capped = sanitizePracticeConfig({
+    crew: ['pigeon', 'jellyfish', 'pufferfish', 'mantis', 'heron', 'octopus'],
+  });
+  assert.equal(capped.crew.length, 4);
+
+  const preserved = sanitizePracticeConfig({
+    crew: ['heron', 'octopus'],
+  });
+  assert.deepEqual(preserved.crew, ['heron', 'octopus']);
+
+  assert.equal(BOSS_RUSH_ENCOUNTERS.length, 6);
+});
+
+test('ArtRegistry and comicFallbackArt cover all 19 ArtIds with zero <text> tags', () => {
+  const registry = new ArtRegistry();
+  assert.equal(registry.getTotalCount(), 19);
+  assert.equal(ALL_ART_IDS.length, 19);
+  assert.equal(new Set(ALL_ART_IDS).size, 19);
+
+  for (const id of ALL_ART_IDS) {
+    const uri = getFallbackArtDataUri(id);
+    assert.ok(
+      uri.startsWith('data:image/svg+xml;charset=utf-8,'),
+      `${id} should return a UTF-8 SVG data URI`,
+    );
+    const payload = uri.slice('data:image/svg+xml;charset=utf-8,'.length);
+    assert.ok(payload.length > 0, `${id} data URI payload should be non-empty`);
+    const svg = decodeURIComponent(payload);
+    assert.ok(svg.includes('<svg'), `${id} should decode to an <svg> document`);
+    assert.ok(svg.includes('</svg>'), `${id} should close its </svg> tag`);
+    assert.equal(
+      /<text[\s>]/i.test(svg),
+      false,
+      `${id} fallback SVG must not contain <text> tags`,
+    );
+  }
+});
+
+test('public/assets/art/manifest.json matches 19 ready assets and exact byte counts on disk', () => {
+  interface ManifestEntry {
+    id: string;
+    path: string;
+    status: string;
+    bytes: number;
+  }
+  interface ArtManifest {
+    readyCount: number;
+    totalPlanned: number;
+    totalBytes: number;
+    assets: ManifestEntry[];
+  }
+
+  const manifestPath = path.join(REPO_ROOT, 'public', 'assets', 'art', 'manifest.json');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as ArtManifest;
+
+  assert.equal(manifest.readyCount, 19);
+  assert.equal(manifest.totalPlanned, 19);
+  assert.equal(manifest.assets.length, 19);
+
+  const manifestIds = manifest.assets.map((a) => a.id);
+  assert.equal(new Set(manifestIds).size, 19);
+  assert.deepEqual([...manifestIds].sort(), [...ALL_ART_IDS].sort());
+
+  let computedTotalBytes = 0;
+  for (const asset of manifest.assets) {
+    assert.equal(asset.status, 'ready', `${asset.id} should have status 'ready'`);
+    const filePath = path.join(REPO_ROOT, 'public', asset.path);
+    assert.ok(fs.existsSync(filePath), `Asset file missing on disk: ${filePath}`);
+    const actualBytes = fs.statSync(filePath).size;
+    assert.equal(
+      actualBytes,
+      asset.bytes,
+      `${asset.id} byte count mismatch (disk=${actualBytes}, manifest=${asset.bytes})`,
+    );
+    computedTotalBytes += actualBytes;
+  }
+
+  assert.equal(computedTotalBytes, manifest.totalBytes);
+});
+
+test('ZH and EN localization include non-empty v2.0 crew / dialogue entries and pass naming guardrails', () => {
+  for (const [lang, dict] of [
+    ['ZH', ZH_DICT],
+    ['EN', EN_DICT],
+  ] as const) {
+    assertAllStringsNonEmpty(`${lang}.crew.heron`, dict.crew.heron);
+    assertAllStringsNonEmpty(`${lang}.crew.octopus`, dict.crew.octopus);
+    assertAllStringsNonEmpty(`${lang}.v20`, dict.v20);
+    assertAllStringsNonEmpty(`${lang}.v15.bioCards.heron`, dict.v15.bioCards.heron);
+    assertAllStringsNonEmpty(`${lang}.v15.bioCards.octopus`, dict.v15.bioCards.octopus);
+    assertAllStringsNonEmpty(`${lang}.dialogues.recruit_heron`, dict.dialogues.recruit_heron);
+    assertAllStringsNonEmpty(`${lang}.dialogues.recruit_octopus`, dict.dialogues.recruit_octopus);
+
+    const serialized = JSON.stringify(dict).toLowerCase();
+    for (const term of FORBIDDEN_TERMS) {
+      assert.equal(
+        serialized.includes(term.toLowerCase()),
+        false,
+        `${lang}_DICT must not mention forbidden term "${term}"`,
+      );
+    }
+  }
+});

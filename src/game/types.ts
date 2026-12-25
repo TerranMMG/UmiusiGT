@@ -1,6 +1,7 @@
 import type { CrewId, DialogueKey, Lang, RankGrade, SpeakerId } from '../i18n/types.ts';
 import type { ControlMode, KeyAction, KeyBindings } from './storage.ts';
 import type { ChassisId } from './systems/chassis.ts';
+import type { CompanionCrewId, CrewPresetId } from './systems/crew.ts';
 import type { DailyModifierId } from './systems/daily.ts';
 import type { Difficulty, DipSettings, VisualFilter } from './systems/dip.ts';
 import type { PracticeConfig } from './systems/modes.ts';
@@ -20,6 +21,8 @@ export type {
   VisualFilter,
   PracticeConfig,
   ChassisId,
+  CompanionCrewId,
+  CrewPresetId,
   DailyModifierId,
   CabinetThemeId,
   TrophyId,
@@ -71,6 +74,8 @@ export type BulletStyle =
   | 'jelly-arc'
   | 'puffer-spine'
   | 'mantis-orb'
+  | 'heron-wave'
+  | 'octopus-beam'
   | 'orb-red'
   | 'orb-orange'
   | 'arch-boom'
@@ -106,6 +111,10 @@ export interface PlayerState {
   pufferPuffTimer: number;
   mantisCooldown: number;
   mantisPunchTimer: number;
+  heronCooldown: number;
+  heronStrikeTimer: number;
+  octopusCooldown: number;
+  octopusPulseTimer: number;
   bank: number;
   wobble: number;
   crackSeed: number;
@@ -123,6 +132,8 @@ export interface Bullet {
   age: number;
   maxAge: number;
   pierce: number;
+  bulletCancels?: number;
+  appliesVenom?: boolean;
   homing: boolean;
   slowOnHit: boolean;
   armorBreak: boolean;
@@ -150,6 +161,7 @@ export interface Enemy {
   paramB: number;
   hitFlash: number;
   slowTimer: number;
+  venomTimer: number;
   score: number;
   dropsArch: boolean;
   dropsCrate: boolean;
@@ -175,6 +187,7 @@ export interface BossPart {
   alive: boolean;
   hitFlash: number;
   fireTimer: number;
+  venomTimer: number;
 }
 
 export interface BossState {
@@ -193,6 +206,7 @@ export interface BossState {
   patternTimer: number;
   burstIndex: number;
   hitFlash: number;
+  venomTimer: number;
   entering: boolean;
   defeatedTimer: number;
   phaseShiftTimer: number;
@@ -408,6 +422,7 @@ export interface HudSnapshot {
   continueTimer: number;
   formation: Formation;
   crew: CrewId[];
+  crewLoadout: [CompanionCrewId, CompanionCrewId, CompanionCrewId];
   heatwaveActive: boolean;
 
   medalStep: number;

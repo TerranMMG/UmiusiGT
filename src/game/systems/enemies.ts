@@ -60,6 +60,7 @@ export function updateEnemyMotion(
   e.age += dt;
   e.hitFlash = Math.max(0, e.hitFlash - dt);
   e.slowTimer = Math.max(0, e.slowTimer - dt);
+  e.venomTimer = Math.max(0, e.venomTimer - dt);
   e.knockbackY *= Math.pow(0.05, dt);
   const speedMult = (e.slowTimer > 0 ? 0.55 : 1) * (hasDoubleFries ? 1.12 : 1);
 

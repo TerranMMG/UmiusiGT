@@ -182,6 +182,19 @@ function drawPxRing(
   }
 }
 
+/** Draw an animated dashed electric-cyan/cobalt Blue-Ring venom mark ring. */
+function drawVenomRing(
+  pctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  time: number,
+): void {
+  const tick = Math.floor(time * 16);
+  const col = (tick & 1) === 0 ? '#63F2FF' : '#3388FF';
+  drawPxRing(pctx, cx, cy, r, col, true, tick);
+}
+
 /** Draw a filled integer-pixel circle/disk without anti-aliasing, viewport-clipped with cached 2×2 dither pattern. */
 function fillPxDisk(
   pctx: CanvasRenderingContext2D,
@@ -727,6 +740,10 @@ export class ComicRenderer {
         this.drawBlit(pctx, this.sprites.pufferfish[p.pufferPuffTimer > 0 ? 1 : 0], cx, cy);
       } else if (cid === 'mantis') {
         this.drawBlit(pctx, this.sprites.mantis[p.mantisPunchTimer > 0 ? 1 : 0], cx, cy);
+      } else if (cid === 'heron') {
+        this.drawBlit(pctx, this.sprites.heron[p.heronStrikeTimer > 0 ? 1 : 0], cx, cy);
+      } else if (cid === 'octopus') {
+        this.drawBlit(pctx, this.sprites.octopus[p.octopusPulseTimer > 0 ? 1 : 0], cx, cy);
       }
     });
 
@@ -832,6 +849,9 @@ export class ComicRenderer {
     if (e.slowTimer > 0) {
       drawPxRing(pctx, x, y, 13, '#63F2FF', true, Math.floor(time * 10));
     }
+    if (e.venomTimer > 0) {
+      drawVenomRing(pctx, x, y, Math.max(12, px(e.r) + 3), time);
+    }
   }
 
   private drawBoss(pctx: CanvasRenderingContext2D, b: BossState, time: number): void {
@@ -891,6 +911,9 @@ export class ComicRenderer {
           tx,
           ty,
         );
+        if (pt.venomTimer > 0) {
+          drawVenomRing(pctx, tx, ty, px(pt.r) + 3, time);
+        }
         const ratio = Math.max(0, Math.min(1, pt.hp / pt.maxHp));
         pctx.fillStyle = '#130D24';
         pctx.fillRect(tx - 12, ty + 14, 24, 4);
@@ -913,6 +936,9 @@ export class ComicRenderer {
             tx,
             ty - 2,
           );
+          if (pt.venomTimer > 0) {
+            drawVenomRing(pctx, tx, ty, px(pt.r) + 3, time);
+          }
           const ratio = Math.max(0, Math.min(1, pt.hp / pt.maxHp));
           pctx.fillStyle = '#130D24';
           pctx.fillRect(tx - 12, ty - 22, 24, 4);
@@ -936,6 +962,10 @@ export class ComicRenderer {
       this.drawBlit(pctx, flash ? this.sprites.emperorBossFlash : this.sprites.emperorBoss, x, y);
     }
 
+    if (b.venomTimer > 0) {
+      drawVenomRing(pctx, x, y, px(b.r * 0.85) + 4, time);
+    }
+
     // Invincible phase-shift barrier ring!
     if (b.phaseShiftTimer > 0) {
       const col = Math.floor(time * 22) % 2 === 0 ? '#63F2FF' : '#FFF6D6';
@@ -957,7 +987,17 @@ export class ComicRenderer {
       else if (b.style === 'feather') this.drawBlit(pctx, this.sprites.bFeather, x, y);
       else if (b.style === 'jelly-arc') this.drawBlit(pctx, this.sprites.bJelly, x, y);
       else if (b.style === 'puffer-spine') this.drawBlit(pctx, this.sprites.bPuffer, x, y);
-      else this.drawBlit(pctx, this.sprites.bMantis, x, y);
+      else if (b.style === 'heron-wave') {
+        this.drawBlit(pctx, this.sprites.bHeron, x, y);
+        if (Math.floor(time * 16 + b.x * 0.1) & 1) {
+          pctx.fillStyle = '#FFFFFF';
+          pctx.fillRect(x, y - 5, 1, 1);
+        }
+      } else if (b.style === 'octopus-beam') {
+        this.drawBlit(pctx, this.sprites.bOctopus, x, y);
+      } else {
+        this.drawBlit(pctx, this.sprites.bMantis, x, y);
+      }
     } else {
       if (highContrast) {
         const cr = Math.max(4, px(b.r) + 2);
