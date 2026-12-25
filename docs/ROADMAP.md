@@ -29,7 +29,7 @@ Post-v1.0 development roadmap for **UMIUSI GT: The Proxima Grand Tour** — evol
 | **v1.1.0** | Quality & Feel | Gamepad + rumble, mobile relative-drag touch & action dock, key rebinding + accessibility, PWA offline install, receipt PNG export | Shipped |
 | **v1.2.0** | Arcade Soul Expansion | Hidden `TEST / SERVICE` DIP menu, visual filters, Sound Test + live audio oscilloscope, Stage/Boss Practice, Boss Rush, 2-Min Caravan | Shipped |
 | **v1.5.0** | Depth & Community | Multi-flavor Cola Ice chassis, Overfizz (`100%` hold multiplier), Daily Seed Grand Tour, Stamp Trophy Wall & Gallery, PRNG replay codes | Shipped |
-| **v2.0.0** | The Return Tour | 2-ALL Return Loop (`4.24 → 0.00 LY`), True Last Boss, Drive-Thru space sector, new marine crewmates, 2P local co-op, new BGM & comic art | Future |
+| **v2.0.0** | The Return Tour | 2-ALL Return Loop (`4.24 → 0.00 LY`), True Last Boss, Stage 4 Space Drive-Thru, Night Heron & Blue-Ringed Octopus (6-to-4 crew loadout), 2P local co-op, `UGT3-` replays, new BGM & comic art ([`V2_PLAN.md`](V2_PLAN.md)) | In Progress (branch `v2.0`) |
 
 ---
 
@@ -69,12 +69,14 @@ Post-v1.0 development roadmap for **UMIUSI GT: The Proxima Grand Tour** — evol
 - [x] **Stamp Trophy Wall & Postcard/Marine Gallery:** 16 persistent ink-stamped trophies unlocking 4 cabinet themes (`Candy`, `84 Miami Neon`, `Proxima Gold`, `Deep Abyss`), fullscreen 12-illustration comic gallery, and 6 real-prototype marine biology encyclopedia cards.
 - [x] **Deterministic PRNG Input Replays:** Separated simulation `Mulberry32` PRNG from cosmetic FX RNG, added compact `UGT1-...` RLE replay codes, replay playback tab, and personal-best Attract Demo override.
 
-### v2.0.0 — The Return Tour Expansion (Future)
+### v2.0.0 — The Return Tour Expansion (In Progress — branch `v2.0`)
 
-- [ ] **2-ALL Return Loop (`4.24 → 0.00 LY`) & True Last Boss:** Reverse odometer return voyage with tougher patterns and a secret orbital drive-thru final fortress.
-- [ ] **New Stage & Marine Crewmates:** Drive-Thru highway sector and additional real-prototype marine buddies (e.g., ocean sunfish / blue-ringed octopus).
-- [ ] **2P Local Co-op:** Dual-pilot cabinet play using the `INSERT COIN` deck with shared combo gauge and tag-team Super Move.
-- [ ] **New Synth Soundtrack & Comic Illustrations:** Additional boss themes, postcards, and cut-in banners.
+Full implementation specification: [`V2_PLAN.md`](V2_PLAN.md).
+
+- [ ] **2-ALL Return Loop (`4.24 → 0.00 LY`) & True Last Boss:** Reverse odometer return voyage with tougher patterns and a secret orbital drive-thru final fortress (`tlb-fortress`).
+- [ ] **New Stage & Marine Crewmates (6-to-4 Loadout):** Stage 4 Space Drive-Thru highway sector and two new real-prototype marine buddies — **Night Heron** (`heron`, active parry & nocturnal chill) and **Blue-Ringed Octopus** (`octopus`, piercing bio-beam & blue-ring mark debuff) — with 6-buddy roster and 4 active combat slots.
+- [ ] **2P Local Co-op:** Dual-pilot cabinet play using the `2P START` / `INSERT COIN` deck with 2+2 crew split, shared combo gauge, Fizz Tether, Ice Share Rescue, and tag-team Super Move.
+- [ ] **New Synth Soundtrack, Comic Illustrations & `UGT3-` Replays:** 4 new BGM tracks, 5 new SFX, 7 new comic illustrations (19 total), 24 trophies / 6 cabinet themes, and lossless dual-channel `UGT3-` replay codes.
 
 ---
 
@@ -107,7 +109,7 @@ Post-v1.0 development roadmap for **UMIUSI GT: The Proxima Grand Tour** — evol
 | **v1.1.0** | 品质与触感版 | 原生手柄与震动、手机相对拖拽与触控按钮栏、自定义改键与无障碍选项、PWA 离线安装、快餐小票战绩图导出 | 已发布 |
 | **v1.2.0** | 街机魂进阶版 | 隐藏 `TEST / SERVICE` DIP 菜单、复古视觉滤镜、Sound Test 音乐盒 + 实时音频示波器、选关/Boss 练习、Boss Rush、2 分钟 Caravan | 已发布 |
 | **v1.5.0** | 玩法深度版 | 多口味可乐冰底盘、满气 OVERFIZZ 过载倍率、每日种子挑战、邮戳成就墙与图鉴画廊、确定性 PRNG 录像回放码 | 已发布 |
-| **v2.0.0** | 返航大更新 | 2-ALL 返航模式（`4.24 → 0.00 LY`）与隐藏真 Boss、新关段「太空得来速」、新海洋伙伴、2P 本地同屏双打、新 BGM 与插画 | 远期规划 |
+| **v2.0.0** | 返航大更新 | 2-ALL 返航模式（`4.24 → 0.00 LY`）与隐藏真 Boss、Stage 4「太空得来速」、夜鹭与蓝环章鱼（6 选 4 编队）、2P 本地同屏双打、`UGT3-` 录像码、新 BGM 与插画（[`V2_PLAN.md`](V2_PLAN.md)） | 开发中（`v2.0` 分支） |
 
 ---
 
@@ -147,9 +149,11 @@ Post-v1.0 development roadmap for **UMIUSI GT: The Proxima Grand Tour** — evol
 - [x] **邮戳成就墙与明信片/生物图鉴：** 16 枚持久化邮戳解锁 4 套机台配色主题（糖果机台 / 84 迈阿密霓虹 / 比邻星鎏金 / 深海幽青）、12 张复古插画全屏预览及 6 张真实原型海洋生物志卡片。
 - [x] **确定性 PRNG 录像回放码：** 仿真层全面切换至可设种子 `Mulberry32` PRNG，支持导出紧凑 `UGT1-...` RLE 回放码、图鉴粘贴播放与「设为标题最佳待机演示」。
 
-### v2.0.0 — 返航大更新（远期规划）
+### v2.0.0 — 返航大更新（开发中 — `v2.0` 分支）
 
-- [ ] **2-ALL 返航模式（`4.24 → 0.00 LY`）与隐藏真 Boss：** 里程表反向倒数携金拱门杀回地球，挑战太空得来速最终要塞。
-- [ ] **新关段与新海洋伙伴：** 太空得来速高速路以及翻车鱼/蓝环章鱼等真实原型新伙伴。
-- [ ] **2P 本地同屏双打：** 充分利用底部投币区双打设计，共享连击槽与合体上市大招。
-- [ ] **全新合成器原声与漫画插画：** 新增首领曲、明信片与大招切入横幅。
+完整技术规格书见：[`V2_PLAN.md`](V2_PLAN.md)。
+
+- [ ] **2-ALL 返航模式（`4.24 → 0.00 LY`）与隐藏真 Boss：** 里程表反向倒数携金拱门杀回地球，挑战太空得来速最终要塞（`tlb-fortress`）。
+- [ ] **新关段与新海洋伙伴（6 选 4 编队）：** 太空得来速高速路以及两位真实原型新伙伴——**夜鹭**（`heron`，截弹波刃与夜露镇温）与**蓝环章鱼**（`octopus`，穿透生物光束与蓝环标记增伤），升级为 6 选 4 出战编队。
+- [ ] **2P 本地同屏双打：** 启用珊瑚粉 `2P START` 投币区双打设计，支持 2+2 编队接管、共享连击槽、碳酸羁绊线、分冰救援与合体上市大招。
+- [ ] **全新合成器原声、漫画插画与 `UGT3-` 录像码：** 新增 4 首 BGM、5 种 SFX、7 张漫画插画（总计 19 张）、24 枚邮戳成就 / 6 套机台主题与双通道无损 `UGT3-` 回放码。
