@@ -34,11 +34,11 @@ import {
   STAGE_CLEAR_TALLY_TIME,
   TOTAL_LY,
 } from './constants.ts';
-import { GamepadPoller, type GamepadSample, createEmptyGamepadSample } from './input/gamepad.ts';
+import { DualGamepadPoller, type GamepadSample, createEmptyGamepadSample } from './input/gamepad.ts';
+import { isActionHeld as isActionHeldHelper, matchesPlayerAction } from './input/inputManager.ts';
 import { ComicRenderer } from './render/sprites.ts';
 import {
   type ControlMode,
-  type KeyAction,
   type KeyBindings,
   loadLeaderboard,
   loadSettings,
@@ -49,6 +49,11 @@ import {
   isTitleBackdropOnly,
   isUsableSavedDemoTicks,
 } from './systems/attract.ts';
+import {
+  nextBossPhaseFloor,
+  resolveBulletHitBoss,
+  updateBossState,
+} from './systems/bosses.ts';
 import {
   type ChassisId,
   getChassisSpec,
@@ -66,6 +71,7 @@ import {
   isAuthenticOneCC,
   sanitizeDipSettings,
 } from './systems/dip.ts';
+import { fireEnemyPattern, updateEnemyMotion } from './systems/enemies.ts';
 import {
   BOSS_RUSH_ENCOUNTERS,
   CARAVAN_BOSS_TIME_SEC,
@@ -104,6 +110,7 @@ import {
   unlockTrophies,
 } from './systems/trophies.ts';
 import { CREW_ORDER, createBoss, ENEMY_STATS, STAGES } from './systems/stages.ts';
+import { firePlayerWeapons as firePlayerWeaponsSystem } from './systems/weapons.ts';
 import type {
   BgProp,
   BossState,
@@ -174,6 +181,7 @@ export class UmiusiEngine {
   private reducedFlash: boolean;
   private gamepadVibration: boolean;
   private keyBindings: KeyBindings;
+  private p2KeyBindings: KeyBindings;
   private dip: DipSettings;
   private chassis: ChassisId = 'classic';
   private cabinetTheme: CabinetThemeId = 'candy';
@@ -203,7 +211,7 @@ export class UmiusiEngine {
   private runElapsedMs = 0;
   private caravanTimeLeft = CARAVAN_DURATION_SEC;
   private practiceConfig: PracticeConfig = { ...DEFAULT_PRACTICE_CONFIG };
-  private gamepad = new GamepadPoller();
+  private gamepad = new DualGamepadPoller();
   private lastPadSample: GamepadSample = createEmptyGamepadSample();
   private wasPadConnected = false;
   private onMenuNav: ((dir: 'up' | 'down' | 'left' | 'right' | 'confirm') => void) | null = null;
@@ -317,6 +325,8 @@ export class UmiusiEngine {
     this.reducedFlash = settings.reducedFlash;
     this.gamepadVibration = settings.gamepadVibration;
     this.keyBindings = { ...settings.keyBindings };
+    this.p2KeyBindings = { ...settings.p2KeyBindings };
+    void this.p2KeyBindings; // Reserved for M4 2P co-op input wiring
     this.dip = { ...settings.dip };
     this.chassis = sanitizeChassisId(settings.chassis);
     this.cabinetTheme = sanitizeCabinetTheme(settings.cabinetTheme);
@@ -432,33 +442,6 @@ export class UmiusiEngine {
     this.resizeCanvas();
   };
 
-  private matchesAction(code: string, action: KeyAction): boolean {
-    if (this.keyBindings[action] === code) return true;
-    const aliases: Record<KeyAction, readonly string[]> = {
-      up: ['ArrowUp'],
-      down: ['ArrowDown'],
-      left: ['ArrowLeft'],
-      right: ['ArrowRight'],
-      focus: ['ShiftRight'],
-      formation: ['KeyE'],
-      dash: ['KeyC'],
-      super: ['KeyK'],
-      pause: ['Escape'],
-    };
-    const list = aliases[action];
-    if (!list.includes(code)) return false;
-    // Allow secondary alias only if the user hasn't bound it explicitly to another action.
-    const allBound = Object.values(this.keyBindings);
-    return !allBound.includes(code);
-  }
-
-  private isActionHeld(action: KeyAction): boolean {
-    for (const code of this.keys) {
-      if (this.matchesAction(code, action)) return true;
-    }
-    return false;
-  }
-
   private handleKeyDown = (e: KeyboardEvent): void => {
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
@@ -529,7 +512,7 @@ export class UmiusiEngine {
       return;
     }
 
-    if (this.matchesAction(code, 'pause')) {
+    if (matchesPlayerAction(code, this.keyBindings, 'pause', true)) {
       if (this.state === 'playing' || this.state === 'paused' || this.state === 'warning') {
         this.togglePause();
       }
@@ -537,11 +520,11 @@ export class UmiusiEngine {
     }
 
     if (this.state === 'playing' || this.state === 'warning') {
-      if (this.matchesAction(code, 'formation')) {
+      if (matchesPlayerAction(code, this.keyBindings, 'formation', true)) {
         this.toggleFormation();
-      } else if (this.matchesAction(code, 'dash')) {
+      } else if (matchesPlayerAction(code, this.keyBindings, 'dash', true)) {
         this.tryFizzDash();
-      } else if (this.matchesAction(code, 'super')) {
+      } else if (matchesPlayerAction(code, this.keyBindings, 'super', true)) {
         this.triggerIpo();
       }
     } else if (this.state === 'continue' && (code === 'Space' || code === 'Enter')) {
@@ -1472,11 +1455,11 @@ export class UmiusiEngine {
   // ---------- Main Fixed-Step Loop ----------
 
   private rumble(intensity: 'light' | 'medium' | 'heavy'): void {
-    this.gamepad.rumble(intensity, this.gamepadVibration && !this.reducedFlash);
+    this.gamepad.rumbleSlot(0, intensity, this.gamepadVibration && !this.reducedFlash);
   }
 
   private pollGamepadInputs(): void {
-    const pad = this.gamepad.poll();
+    const [pad] = this.gamepad.pollAll();
     this.lastPadSample = pad;
     if (pad.connected !== this.wasPadConnected) {
       this.wasPadConnected = pad.connected;
@@ -1949,15 +1932,18 @@ export class UmiusiEngine {
     }
 
     const ch = getChassisSpec(p.chassis);
-    const focusing = this.isActionHeld('focus') || this.touchFocusHeld || this.lastPadSample.focus;
+    const focusing =
+      isActionHeldHelper(this.keys, this.keyBindings, 'focus', true) ||
+      this.touchFocusHeld ||
+      this.lastPadSample.focus;
     p.focusing = focusing;
 
     let ix = 0;
     let iy = 0;
-    if (this.isActionHeld('left')) ix -= 1;
-    if (this.isActionHeld('right')) ix += 1;
-    if (this.isActionHeld('up')) iy -= 1;
-    if (this.isActionHeld('down')) iy += 1;
+    if (isActionHeldHelper(this.keys, this.keyBindings, 'left', true)) ix -= 1;
+    if (isActionHeldHelper(this.keys, this.keyBindings, 'right', true)) ix += 1;
+    if (isActionHeldHelper(this.keys, this.keyBindings, 'up', true)) iy -= 1;
+    if (isActionHeldHelper(this.keys, this.keyBindings, 'down', true)) iy += 1;
     if (ix === 0 && iy === 0 && this.lastPadSample.connected) {
       ix = this.lastPadSample.moveX;
       iy = this.lastPadSample.moveY;
@@ -2052,10 +2038,10 @@ export class UmiusiEngine {
 
     let dx = 0;
     let dy = 0;
-    if (this.isActionHeld('left')) dx -= 1;
-    if (this.isActionHeld('right')) dx += 1;
-    if (this.isActionHeld('up')) dy -= 1;
-    if (this.isActionHeld('down')) dy += 1;
+    if (isActionHeldHelper(this.keys, this.keyBindings, 'left', true)) dx -= 1;
+    if (isActionHeldHelper(this.keys, this.keyBindings, 'right', true)) dx += 1;
+    if (isActionHeldHelper(this.keys, this.keyBindings, 'up', true)) dy -= 1;
+    if (isActionHeldHelper(this.keys, this.keyBindings, 'down', true)) dy += 1;
     if (dx === 0 && dy === 0 && this.lastPadSample.connected) {
       dx = this.lastPadSample.moveX;
       dy = this.lastPadSample.moveY;
@@ -2091,173 +2077,14 @@ export class UmiusiEngine {
   }
 
   private firePlayerWeapons(dt: number): void {
-    const p = this.player;
-    const tight = p.formation === 'focus' || p.focusing;
-
-    p.fireCooldown -= dt;
-    if (p.fireCooldown <= 0) {
-      p.fireCooldown = Math.max(0.082, 0.12 - p.weaponLv * 0.008);
-      if (!this.attractDemo) this.audio.playSfx('shoot');
-      const lv = p.weaponLv;
-      const spread = tight ? 6 : 12;
-      this.addMuzzleFlash(p.x, p.y - 28, 9 + lv, PALETTE.iceCyan);
-
-      if (lv === 1) {
-        this.spawnPlayerBullet('salt', p.x - 8, p.y - 22, 0, -760, 12);
-        this.spawnPlayerBullet('salt', p.x + 8, p.y - 22, 0, -760, 12);
-      } else if (lv === 2) {
-        this.spawnPlayerBullet('salt', p.x, p.y - 26, 0, -800, 13);
-        this.spawnPlayerBullet('salt', p.x - 12, p.y - 18, -spread * 3, -760, 11);
-        this.spawnPlayerBullet('salt', p.x + 12, p.y - 18, spread * 3, -760, 11);
-      } else if (lv === 3) {
-        this.spawnPlayerBullet('salt', p.x - 7, p.y - 24, 0, -820, 13);
-        this.spawnPlayerBullet('salt', p.x + 7, p.y - 24, 0, -820, 13);
-        this.spawnPlayerBullet('salt', p.x - 18, p.y - 14, -spread * 5, -760, 11);
-        this.spawnPlayerBullet('salt', p.x + 18, p.y - 14, spread * 5, -760, 11);
-      } else {
-        const pierce = lv >= 5 ? 1 : 0;
-        const dmg = lv >= 5 ? 14 : 12;
-        this.spawnPlayerBullet('salt', p.x, p.y - 28, 0, -840, dmg + 2, pierce);
-        this.spawnPlayerBullet('salt', p.x - 11, p.y - 22, -spread * 2, -800, dmg, pierce);
-        this.spawnPlayerBullet('salt', p.x + 11, p.y - 22, spread * 2, -800, dmg, pierce);
-        this.spawnPlayerBullet('salt', p.x - 22, p.y - 12, -spread * 7, -750, dmg - 1);
-        this.spawnPlayerBullet('salt', p.x + 22, p.y - 12, spread * 7, -750, dmg - 1);
-      }
-    }
-
-    const offsets = this.renderer.getCrewOffsets(p.formation, p.focusing);
-
-    const pigIdx = p.crew.indexOf('pigeon');
-    if (pigIdx >= 0) {
-      p.pigeonCooldown -= dt;
-      if (p.pigeonCooldown <= 0) {
-        p.pigeonCooldown = 0.2;
-        const o = offsets[pigIdx];
-        this.addMuzzleFlash(p.x + o.x, p.y + o.y - 14, 7, PALETTE.cream);
-        this.spawnPlayerBullet('feather', p.x + o.x, p.y + o.y - 12, 0, -860, 11);
-      }
-    }
-
-    const jlyIdx = p.crew.indexOf('jellyfish');
-    if (jlyIdx >= 0) {
-      p.jellyCooldown -= dt;
-      if (p.jellyCooldown <= 0) {
-        p.jellyCooldown = 0.42;
-        const o = offsets[jlyIdx];
-        this.addMuzzleFlash(p.x + o.x, p.y + o.y - 10, 8, PALETTE.jellyCyan);
-        this.bullets.push({
-          owner: 'player',
-          style: 'jelly-arc',
-          x: p.x + o.x,
-          y: p.y + o.y - 8,
-          vx: tight ? 0 : 90,
-          vy: -420,
-          r: 6,
-          damage: 18,
-          age: 0,
-          maxAge: 3.0,
-          pierce: 0,
-          homing: true,
-          slowOnHit: false,
-          armorBreak: false,
-          grazed: false,
-          spin: 0,
-          dead: false,
-        });
-      }
-    }
-
-    const pufIdx = p.crew.indexOf('pufferfish');
-    if (pufIdx >= 0) {
-      p.pufferCooldown -= dt;
-      if (p.pufferCooldown <= 0) {
-        p.pufferCooldown = 0.56;
-        p.pufferPuffTimer = 0.22;
-        const o = offsets[pufIdx];
-        this.addMuzzleFlash(p.x + o.x, p.y + o.y - 8, 9, PALETTE.pufferCream);
-        const angles = tight ? [-0.14, 0, 0.14] : [-0.42, -0.21, 0, 0.21, 0.42];
-        for (const a of angles) {
-          this.bullets.push({
-            owner: 'player',
-            style: 'puffer-spine',
-            x: p.x + o.x,
-            y: p.y + o.y - 6,
-            vx: Math.sin(a) * 560,
-            vy: -Math.cos(a) * 560,
-            r: 5,
-            damage: 9,
-            age: 0,
-            maxAge: 1.4,
-            pierce: 0,
-            homing: false,
-            slowOnHit: true,
-            armorBreak: false,
-            grazed: false,
-            spin: 0,
-            dead: false,
-          });
-        }
-      }
-    }
-
-    const mntIdx = p.crew.indexOf('mantis');
-    if (mntIdx >= 0) {
-      p.mantisCooldown -= dt;
-      if (p.mantisCooldown <= 0) {
-        p.mantisCooldown = 1.4;
-        p.mantisPunchTimer = 0.28;
-        const o = offsets[mntIdx];
-        this.addMuzzleFlash(p.x + o.x, p.y + o.y - 16, 13, PALETTE.mantisEmerald);
-        this.bullets.push({
-          owner: 'player',
-          style: 'mantis-orb',
-          x: p.x + o.x,
-          y: p.y + o.y - 12,
-          vx: 0,
-          vy: -520,
-          r: 13,
-          damage: 58,
-          age: 0,
-          maxAge: 2.0,
-          pierce: 1,
-          homing: false,
-          slowOnHit: false,
-          armorBreak: true,
-          grazed: false,
-          spin: 0,
-          dead: false,
-        });
-      }
-    }
-  }
-
-  private spawnPlayerBullet(
-    style: Bullet['style'],
-    x: number,
-    y: number,
-    vx: number,
-    vy: number,
-    damage: number,
-    pierce = 0,
-  ): void {
-    this.bullets.push({
-      owner: 'player',
-      style,
-      x,
-      y,
-      vx,
-      vy,
-      r: style === 'salt' ? 6 : 5,
-      damage: Math.round(damage * getChassisSpec(this.player.chassis).shotDmgMult),
-      age: 0,
-      maxAge: 2.0,
-      pierce,
-      homing: false,
-      slowOnHit: false,
-      armorBreak: false,
-      grazed: false,
-      spin: 0,
-      dead: false,
+    firePlayerWeaponsSystem({
+      player: this.player,
+      dt,
+      attractDemo: this.attractDemo,
+      bullets: this.bullets,
+      shotDmgMult: getChassisSpec(this.player.chassis).shotDmgMult,
+      playSfx: (id) => this.audio.playSfx(id),
+      addMuzzleFlash: (x, y, r, color) => this.addMuzzleFlash(x, y, r, color),
     });
   }
 
@@ -2430,50 +2257,13 @@ export class UmiusiEngine {
   }
 
   private updateEnemies(dt: number): void {
+    const targets = [{ x: this.player.x, y: this.player.y }];
+    const hasDoubleFries = this.hasDailyMod('double_fries');
+    const fireIntervalMult = this.getEffectiveTuning().fireIntervalMult;
+
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
-      e.age += dt;
-      e.hitFlash = Math.max(0, e.hitFlash - dt);
-      e.slowTimer = Math.max(0, e.slowTimer - dt);
-      e.knockbackY *= Math.pow(0.05, dt);
-      const speedMult = (e.slowTimer > 0 ? 0.55 : 1) * (this.hasDailyMod('double_fries') ? 1.12 : 1);
-
-      if (e.motion === 'midboss') {
-        const hoverY = 148;
-        if (e.y < hoverY && (this.mode === 'boss_rush' || e.age < 13)) {
-          e.y += 120 * dt;
-        } else if (this.mode !== 'boss_rush' && e.age > 14) {
-          e.y += 110 * dt;
-        } else {
-          e.x = GAME_W / 2 + Math.sin(e.age * 1.35) * 145;
-        }
-      } else if (e.motion === 'swoop-l' || e.motion === 'swoop-r') {
-        const dir = e.motion === 'swoop-l' ? 1 : -1;
-        e.y += e.vy * 1.15 * speedMult * dt;
-        e.x = e.startX + dir * (1 - Math.cos(clamp(e.age * 0.95, 0, Math.PI))) * 210;
-      } else if (e.motion === 'flank-l' || e.motion === 'flank-r') {
-        const dir = e.motion === 'flank-l' ? 1 : -1;
-        const pauseSpot = e.motion === 'flank-l' ? 128 : GAME_W - 128;
-        if (e.age < 1.1) {
-          e.x += (pauseSpot - e.x) * Math.min(1, dt * 3.8);
-        } else if (e.age < 3.6) {
-          e.y += Math.sin(e.age * 3.5) * 28 * dt;
-        } else {
-          e.x += dir * 185 * speedMult * dt;
-          e.y += 75 * speedMult * dt;
-        }
-      } else if (e.motion === 'sine') {
-        e.x += Math.sin(e.age * 2.8) * 95 * e.paramA * speedMult * dt;
-        e.y += e.vy * speedMult * dt;
-      } else if (e.kind === 'flare-mirror' || e.kind === 'fryer' || e.kind === 'cheese-guard') {
-        const hoverY = 140 + (e.id % 3) * 52;
-        if (e.y < hoverY || e.age > 9.5) {
-          e.y += e.vy * speedMult * dt;
-        }
-        e.x += Math.sin(e.age * 1.3 + e.id) * 28 * speedMult * dt;
-      } else {
-        e.y += e.vy * speedMult * dt;
-      }
+      const speedMult = updateEnemyMotion(e, dt, this.mode, hasDoubleFries);
 
       e.fireTimer -= dt * speedMult;
       if (e.kind === 'flare-mirror') {
@@ -2489,7 +2279,13 @@ export class UmiusiEngine {
           e.laserAngle = Math.atan2(this.player.y - e.y, this.player.x - e.x);
         }
       } else if (e.fireTimer <= 0 && e.y > 16 && e.y < GAME_H - 120) {
-        this.enemyShoot(e);
+        fireEnemyPattern(
+          e,
+          targets,
+          fireIntervalMult,
+          this.stageIndex,
+          (style, x, y, vx, vy, r) => this.spawnEnemyBullet(style, x, y, vx, vy, r),
+        );
       }
 
       if (
@@ -2538,290 +2334,47 @@ export class UmiusiEngine {
     }
   }
 
-  private enemyShoot(e: Enemy): void {
-    const aim = Math.atan2(this.player.y - e.y, this.player.x - e.x);
-    const fireMult = this.getEffectiveTuning().fireIntervalMult;
-    if (e.isMidBoss) {
-      e.fireTimer = 0.95 * fireMult;
-      const count = 12;
-      for (let i = 0; i < count; i++) {
-        const a = (i / count) * Math.PI * 2 + e.age * 1.4;
-        this.spawnEnemyBullet('orb-orange', e.x, e.y + 8, Math.cos(a) * 205, Math.sin(a) * 205, 6);
-      }
-      for (const d of [-0.26, 0, 0.26]) {
-        this.spawnEnemyBullet('ketchup', e.x, e.y + 18, Math.cos(aim + d) * 265, Math.sin(aim + d) * 265, 6);
-      }
-      if (this.stageIndex === 2) {
-        this.spawnEnemyBullet('arch-boom', e.x - 36, e.y + 10, -56, 205, 11);
-        this.spawnEnemyBullet('arch-boom', e.x + 36, e.y + 10, 56, 205, 11);
-      }
-      return;
-    }
-
-    if (e.kind === 'ketchup') {
-      e.fireTimer = 1.25 * fireMult;
-      this.spawnEnemyBullet('ketchup', e.x, e.y + 12, Math.cos(aim) * 270, Math.sin(aim) * 270, 6);
-    } else if (e.kind === 'hauler') {
-      e.fireTimer = 1.52 * fireMult;
-      for (const d of [-0.28, 0, 0.28]) {
-        this.spawnEnemyBullet('orb-orange', e.x, e.y + 12, Math.cos(aim + d) * 215, Math.sin(aim + d) * 215, 6);
-      }
-    } else if (e.kind === 'fryer') {
-      e.fireTimer = 1.25 * fireMult;
-      const count = 12;
-      for (let i = 0; i < count; i++) {
-        const a = (i / count) * Math.PI * 2 + e.age;
-        this.spawnEnemyBullet('orb-orange', e.x, e.y, Math.cos(a) * 188, Math.sin(a) * 188, 6);
-      }
-    } else if (e.kind === 'cone') {
-      e.fireTimer = 1.12 * fireMult;
-      for (const d of [-0.36, 0, 0.36]) {
-        this.spawnEnemyBullet('cone-shot', e.x, e.y + 12, Math.cos(aim + d) * 255, Math.sin(aim + d) * 255, 6);
-      }
-    } else if (e.kind === 'cheese-guard') {
-      e.fireTimer = 1.38 * fireMult;
-      for (let i = -2; i <= 2; i++) {
-        this.spawnEnemyBullet('cheese-ring', e.x, e.y + 16, i * 60, 220, 7);
-      }
-    } else if (e.kind === 'elite-slug') {
-      e.fireTimer = 1.0 * fireMult;
-      for (const d of [-0.46, -0.23, 0, 0.23, 0.46]) {
-        this.spawnEnemyBullet('orb-red', e.x, e.y + 12, Math.cos(aim + d) * 275, Math.sin(aim + d) * 275, 6);
-      }
-    } else {
-      e.fireTimer = 1.72 * fireMult;
-      this.spawnEnemyBullet('orb-red', e.x, e.y + 8, Math.cos(aim) * 215, Math.sin(aim) * 215, 5);
-    }
-  }
-
   private updateBoss(dt: number): void {
     const b = this.boss;
     if (!b) return;
-    b.age += dt;
-    b.hitFlash = Math.max(0, b.hitFlash - dt);
-    b.phaseShiftTimer = Math.max(0, b.phaseShiftTimer - dt);
-
-    if (b.entering) {
-      b.y += (b.targetY - b.y) * Math.min(1, dt * 2.5);
-      if (Math.abs(b.y - b.targetY) < 2) {
-        b.y = b.targetY;
-        b.entering = false;
-      }
-      return;
-    }
-
-    if (b.defeatedTimer > 0) {
-      b.defeatedTimer -= dt;
-      if (this.fxRng.next() < 0.65) {
-        this.spawnExplosion(
-          b.x + (this.fxRng.next() - 0.5) * 140,
-          b.y + (this.fxRng.next() - 0.5) * 90,
-          PALETTE.orangeHot,
-          10,
-          true,
-        );
-        this.audio.playSfx('explode');
-      }
-      if (b.defeatedTimer <= 0) {
-        this.screenFlash = 0.7;
-        this.spawnExplosion(b.x, b.y, PALETTE.archYellow, 22, true);
-        this.finishStageClear();
-      }
-      return;
-    }
-
-    if (b.kind === 'emperor-boss') {
-      b.x = GAME_W / 2 + Math.sin(b.age * (0.95 + b.phase * 0.25)) * 144;
-      b.y = b.targetY + Math.sin(b.age * 1.65) * 20;
-    } else {
-      b.x = GAME_W / 2 + Math.sin(b.age * (0.82 + b.phase * 0.24)) * 130;
-    }
-
-    const ratio = b.hp / b.maxHp;
-    if (b.totalPhases === 2 && b.phase === 1 && ratio <= 0.5) {
-      b.phase = 2;
-      b.hp = Math.ceil(b.maxHp * 0.5);
-      b.phaseShiftTimer = 0.75;
-      this.clearEnemyBulletsToFries(b.x, b.y, 900, true);
-      this.shakeMag = 9;
-      this.screenFlash = 0.4;
-      this.audio.playSfx('bonk');
-      this.addPopup(b.x, b.y, getDict(this.lang).popups.pow, PALETTE.ink, PALETTE.archYellow, 1.25, 1.45);
-    } else if (b.totalPhases === 3) {
-      if (b.phase === 1 && ratio <= 0.66) {
-        b.phase = 2;
-        b.hp = Math.ceil(b.maxHp * 0.66);
-        b.phaseShiftTimer = 0.95;
-        this.clearEnemyBulletsToFries(b.x, b.y, 900, true);
-        this.shakeMag = 9;
-        this.screenFlash = 0.4;
-        this.audio.playSfx('bonk');
-        this.addPopup(b.x, b.y, getDict(this.lang).popups.pow, PALETTE.ink, PALETTE.archYellow, 1.25, 1.45);
-      } else if (b.phase === 2 && ratio <= 0.33) {
-        b.phase = 3;
-        b.hp = Math.ceil(b.maxHp * 0.33);
-        b.phaseShiftTimer = 0.95;
-        this.clearEnemyBulletsToFries(b.x, b.y, 900, true);
-        this.shakeMag = 11;
-        this.screenFlash = 0.5;
-        this.audio.playSfx('ipo');
-        this.speak('s3_boss_p3', 4.2);
-      }
-    }
-
-    for (const pt of b.parts) {
-      if (!pt.alive) continue;
-      pt.hitFlash = Math.max(0, pt.hitFlash - dt);
-      pt.fireTimer -= dt;
-      if (pt.fireTimer <= 0) {
-        const isEmperor = b.kind === 'emperor-boss';
-        pt.fireTimer = isEmperor ? (b.phase >= 2 ? 1.05 : 1.35) : 1.2;
-        const tx = b.x + pt.offsetX;
-        const ty = b.y + pt.offsetY;
-        const a = Math.atan2(this.player.y - ty, this.player.x - tx);
-        const speed = isEmperor ? 240 : 230;
-        const style = isEmperor ? 'orb-red' : 'orb-orange';
-        for (const d of [-0.24, 0, 0.24]) {
-          this.spawnEnemyBullet(style, tx, ty + 10, Math.cos(a + d) * speed, Math.sin(a + d) * speed, 6);
-        }
-      }
-    }
-
-    if (b.laserState === 'warn') {
-      b.laserTimer -= dt;
-      if (b.laserTimer <= 0) {
-        b.laserState = 'fire';
-        b.laserTimer = b.kind === 'emperor-boss' ? 1.15 : 1.05;
-        this.audio.playSfx('bonk');
-      }
-    } else if (b.laserState === 'fire') {
-      b.laserTimer -= dt;
-      const trackRate = b.kind === 'emperor-boss' ? 0.85 : 0.78;
-      b.laserX += (this.player.x - b.laserX) * Math.min(1, dt * trackRate);
-      if (
-        this.player.iframeTimer <= 0 &&
-        this.player.y > b.y + 20 &&
-        Math.abs(this.player.x - b.laserX) < 22 + PLAYER_HITBOX_R
-      ) {
-        this.hurtPlayer(false);
-      }
-      if (b.laserTimer <= 0) b.laserState = 'idle';
-    }
-
-    b.patternTimer -= dt;
-    if (b.patternTimer <= 0) {
-      b.burstIndex += 1;
-      const aim = Math.atan2(this.player.y - b.y, this.player.x - b.x);
-      if (b.kind === 'hauler-boss') {
-        if (b.phase === 1) {
-          b.patternTimer = 1.02;
-          this.spawnEnemyBullet('arch-boom', b.x - 42, b.y + 10, -72, 205, 11);
-          this.spawnEnemyBullet('arch-boom', b.x + 42, b.y + 10, 72, 205, 11);
-          const span = b.burstIndex % 2 === 0 ? 2 : 1;
-          for (let i = -span; i <= span; i++) {
-            this.spawnEnemyBullet('orb-red', b.x, b.y + 20, Math.cos(aim + i * 0.2) * 245, Math.sin(aim + i * 0.2) * 245, 6);
-          }
-        } else {
-          b.patternTimer = 0.76;
-          const count = 18;
-          const baseA = b.burstIndex * 0.22;
-          for (let i = 0; i < count; i++) {
-            const a = baseA + (i / count) * Math.PI * 2;
-            this.spawnEnemyBullet('orb-orange', b.x, b.y + 12, Math.cos(a) * 205, Math.sin(a) * 205, 6);
-          }
-          if (b.burstIndex % 2 === 0) {
-            for (const d of [-0.22, 0, 0.22]) {
-              this.spawnEnemyBullet('ketchup', b.x, b.y + 24, Math.cos(aim + d) * 275, Math.sin(aim + d) * 275, 6);
-            }
-          }
-        }
-      } else if (b.kind === 'burger-boss') {
-        if (b.phase === 1) {
-          b.patternTimer = 0.95;
-          const count = 16;
-          for (let i = 0; i < count; i++) {
-            const a = (i / count) * Math.PI * 2 + b.age;
-            const spd = i % 2 === 0 ? 195 : 155;
-            this.spawnEnemyBullet('cheese-ring', b.x, b.y + 16, Math.cos(a) * spd, Math.sin(a) * spd, 6);
-          }
-        } else {
-          b.patternTimer = 1.05;
-          if (b.burstIndex % 3 === 0 && b.laserState === 'idle') {
-            b.laserState = 'warn';
-            b.laserTimer = 0.62;
-            b.laserX = this.player.x;
-          } else {
-            for (let i = -3; i <= 3; i++) {
-              this.spawnEnemyBullet('ketchup', b.x + i * 16, b.y + 22, i * 40, 255, 6);
-            }
-            if (b.burstIndex % 2 === 1) {
-              for (let i = 0; i < 10; i++) {
-                const a = b.age * 1.6 + (i / 10) * Math.PI * 2;
-                this.spawnEnemyBullet('orb-orange', b.x, b.y + 12, Math.cos(a) * 185, Math.sin(a) * 185, 6);
-              }
-            }
-          }
-        }
-      } else {
-        if (b.phase === 1) {
-          b.patternTimer = 0.78;
-          this.spawnEnemyBullet('arch-boom', b.x - 56, b.y + 10, -86, 235, 11);
-          this.spawnEnemyBullet('arch-boom', b.x + 56, b.y + 10, 86, 235, 11);
-          const count = 16;
-          for (let i = 0; i < count; i++) {
-            const a = (i / count) * Math.PI * 2 + b.burstIndex * 0.28;
-            this.spawnEnemyBullet('orb-red', b.x, b.y + 10, Math.cos(a) * 220, Math.sin(a) * 220, 6);
-          }
-          if (b.burstIndex % 2 === 0) {
-            for (let i = -2; i <= 2; i++) {
-              this.spawnEnemyBullet('ketchup', b.x, b.y + 22, Math.cos(aim + i * 0.2) * 275, Math.sin(aim + i * 0.2) * 275, 6);
-            }
-          }
-        } else if (b.phase === 2) {
-          b.patternTimer = 0.58;
-          if (b.burstIndex % 5 === 0 && b.laserState === 'idle') {
-            b.laserState = 'warn';
-            b.laserTimer = 0.6;
-            b.laserX = this.player.x;
-          }
-          for (let i = 0; i < 10; i++) {
-            const a = b.age * 2.1 + (i / 10) * Math.PI * 2;
-            this.spawnEnemyBullet('orb-orange', b.x, b.y + 6, Math.cos(a) * 230, Math.sin(a) * 230, 6);
-          }
-          for (let i = 0; i < 6; i++) {
-            const a = -b.age * 1.7 + (i / 6) * Math.PI * 2;
-            this.spawnEnemyBullet('cone-shot', b.x, b.y + 6, Math.cos(a) * 185, Math.sin(a) * 185, 6);
-          }
-          if (b.burstIndex % 3 === 0) {
-            for (const d of [-0.2, 0, 0.2]) {
-              this.spawnEnemyBullet('ketchup', b.x, b.y + 24, Math.cos(aim + d) * 280, Math.sin(aim + d) * 280, 6);
-            }
-          }
-        } else {
-          b.patternTimer = 0.42;
-          const petals = b.laserState === 'fire' ? 8 : 12;
-          for (let i = 0; i < petals; i++) {
-            const a = b.age * 2.7 + (i / petals) * Math.PI * 2;
-            this.spawnEnemyBullet(i % 2 === 0 ? 'cone-shot' : 'orb-orange', b.x, b.y + 4, Math.cos(a) * 245, Math.sin(a) * 245, 6);
-          }
-          if (b.burstIndex % 3 === 0) {
-            for (const vx of [-125, -45, 45, 125]) {
-              this.spawnEnemyBullet('arch-boom', b.x + (vx < 0 ? -56 : 56), b.y + 10, vx, 235, 11);
-            }
-          }
-          if (b.burstIndex % 4 === 0) {
-            for (let i = -3; i <= 3; i++) {
-              this.spawnEnemyBullet('ketchup', b.x, b.y + 20, Math.cos(aim + i * 0.16) * 285, Math.sin(aim + i * 0.16) * 285, 6);
-            }
-          }
-          if (b.burstIndex % 6 === 0 && b.laserState === 'idle') {
-            b.laserState = 'warn';
-            b.laserTimer = 0.6;
-            b.laserX = this.player.x;
-          }
-        }
-      }
-    }
+    updateBossState(
+      b,
+      dt,
+      [{ x: this.player.x, y: this.player.y, iframeTimer: this.player.iframeTimer }],
+      {
+        fxRand: () => this.fxRng.next(),
+        spawnBullet: (style, x, y, vx, vy, r) => this.spawnEnemyBullet(style, x, y, vx, vy, r),
+        spawnExplosion: (x, y, color, count, comicFireball) =>
+          this.spawnExplosion(x, y, color, count, comicFireball),
+        clearEnemyBulletsToFries: (cx, cy, radius, convertToFries) =>
+          this.clearEnemyBulletsToFries(cx, cy, radius, convertToFries),
+        playSfx: (id) => this.audio.playSfx(id),
+        setShakeMag: (mag) => {
+          this.shakeMag = mag;
+        },
+        setScreenFlash: (flash) => {
+          this.screenFlash = flash;
+        },
+        addPowPopup: (x, y) => {
+          this.addPopup(
+            x,
+            y,
+            getDict(this.lang).popups.pow,
+            PALETTE.ink,
+            PALETTE.archYellow,
+            1.25,
+            1.45,
+          );
+        },
+        speak: (key, duration) => this.speak(key, duration),
+        onLaserHitTarget: () => {
+          this.hurtPlayer(false);
+        },
+        onStageClear: () => {
+          this.finishStageClear();
+        },
+      },
+    );
   }
 
   private checkLineHitPlayer(ox: number, oy: number, angle: number, halfWidth: number): void {
@@ -3142,66 +2695,37 @@ export class UmiusiEngine {
 
   private checkBulletHitBoss(b: Bullet): boolean {
     const boss = this.boss!;
-    const ipoScale =
-      this.ipoActiveTimer > 0 ? (boss.kind === 'emperor-boss' ? 0.45 : 0.55) : 1;
-
-    for (const pt of boss.parts) {
-      if (!pt.alive) continue;
-      const px = boss.x + pt.offsetX;
-      const py = boss.y + pt.offsetY;
-      if (distSq(b.x, b.y, px, py) < (b.r + pt.r) ** 2) {
-        if (boss.phaseShiftTimer > 0) {
-          this.spawnImpactSparks(b.x, b.y, PALETTE.iceCyan, 2);
-          return true;
-        }
-        if (pt.hitFlash <= 0) pt.hitFlash = 0.12;
-        pt.hp -= b.damage * (b.armorBreak ? 1.5 : 1) * ipoScale;
-        this.spawnImpactSparks(b.x, b.y, PALETTE.archYellow, 3);
-        this.audio.playSfx(b.armorBreak ? 'bonk' : 'hit');
-        if (pt.hp <= 0) {
-          pt.alive = false;
-          this.shakeMag = Math.max(this.shakeMag, 9);
-          this.hitstopTimer = 0.06;
-          this.spawnExplosion(px, py, PALETTE.archYellow, 20, true);
-          for (let i = 0; i < 8; i++) {
-            this.spawnPickup('fries', px + (this.simRng.next() - 0.5) * 32, py + (this.simRng.next() - 0.5) * 24, 150);
-          }
-          this.spawnPickup('soda', px, py, 500);
-          this.addPopup(px, py, getDict(this.lang).popups.turretDown, PALETTE.ink, PALETTE.archYellow, 1.15, 1.55);
-          this.addScoreFloat(px, py - 24, '+4500', PALETTE.slugYellow, 1.2);
-          this.addScore(4500);
-          this.rumble('light');
-        }
-        return true;
-      }
-    }
-
-    if (distSq(b.x, b.y, boss.x, boss.y) < (b.r + boss.r * 0.85) ** 2) {
-      if (boss.phaseShiftTimer > 0) {
-        this.spawnImpactSparks(b.x, b.y, PALETTE.iceCyan, 2);
-        return true;
-      }
-      const aliveTurrets = boss.parts.filter((pt) => pt.alive).length;
-      const dmgMult =
-        boss.kind === 'burger-boss' && aliveTurrets > 0
-          ? 0.55
-          : boss.kind === 'emperor-boss'
-            ? aliveTurrets === 2
-              ? 0.55
-              : aliveTurrets === 1
-                ? 0.78
-                : 1
-            : 1;
-      boss.hp -= b.damage * dmgMult * ipoScale;
-      if (boss.hitFlash <= 0) boss.hitFlash = 0.12;
-      this.spawnImpactSparks(b.x, b.y, PALETTE.cream, 2);
-      this.audio.playSfx(b.armorBreak ? 'bonk' : 'hit');
-      if (boss.hp <= 0) {
-        this.triggerBossDefeated();
-      }
-      return true;
-    }
-    return false;
+    return resolveBulletHitBoss(boss, b, this.ipoActiveTimer > 0, {
+      simRand: () => this.simRng.next(),
+      spawnImpactSparks: (x, y, color, count) => this.spawnImpactSparks(x, y, color, count),
+      playSfx: (id) => this.audio.playSfx(id),
+      setMinShakeMag: (mag) => {
+        this.shakeMag = Math.max(this.shakeMag, mag);
+      },
+      setHitstop: (timer) => {
+        this.hitstopTimer = timer;
+      },
+      spawnExplosion: (x, y, color, count, comicFireball) =>
+        this.spawnExplosion(x, y, color, count, comicFireball),
+      spawnPickup: (kind, x, y, value) => this.spawnPickup(kind, x, y, value),
+      addTurretDownPopup: (x, y) => {
+        this.addPopup(
+          x,
+          y,
+          getDict(this.lang).popups.turretDown,
+          PALETTE.ink,
+          PALETTE.archYellow,
+          1.15,
+          1.55,
+        );
+      },
+      addScoreFloat: (x, y, text, color, scale) => this.addScoreFloat(x, y, text, color, scale),
+      addScore: (base) => {
+        this.addScore(base);
+      },
+      rumble: (intensity) => this.rumble(intensity),
+      triggerBossDefeated: () => this.triggerBossDefeated(),
+    });
   }
 
   private triggerBossDefeated(): void {
@@ -3313,13 +2837,6 @@ export class UmiusiEngine {
     this.beginStage(nextIdx);
   }
 
-  private nextBossPhaseFloor(b: BossState): number {
-    if (b.totalPhases === 2 && b.phase === 1) return Math.ceil(b.maxHp * 0.5);
-    if (b.totalPhases === 3 && b.phase === 1) return Math.ceil(b.maxHp * 0.66);
-    if (b.totalPhases === 3 && b.phase === 2) return Math.ceil(b.maxHp * 0.33);
-    return 0;
-  }
-
   private executeIpoBlast(): void {
     const dict = getDict(this.lang);
     this.rumble('heavy');
@@ -3348,7 +2865,7 @@ export class UmiusiEngine {
         }
       }
       const burst = isEmperor ? 650 : this.boss.kind === 'burger-boss' ? 550 : 450;
-      const floor = this.nextBossPhaseFloor(this.boss);
+      const floor = nextBossPhaseFloor(this.boss);
       this.boss.hp = Math.max(floor, this.boss.hp - burst);
       this.boss.hitFlash = 0.28;
       this.boss.laserState = 'idle';
@@ -3361,7 +2878,7 @@ export class UmiusiEngine {
     if (this.boss && !this.boss.entering && this.boss.defeatedTimer <= 0 && this.boss.phaseShiftTimer <= 0) {
       const dps =
         this.boss.kind === 'emperor-boss' ? 180 : this.boss.kind === 'burger-boss' ? 120 : 100;
-      const floor = this.nextBossPhaseFloor(this.boss);
+      const floor = nextBossPhaseFloor(this.boss);
       this.boss.hp = Math.max(floor, this.boss.hp - dps * dt);
       if (this.boss.hp <= 0) this.triggerBossDefeated();
     }

@@ -37,6 +37,19 @@ export const KEY_ACTION_ORDER: readonly KeyAction[] = [
   'pause',
 ];
 
+export type CompanionId = 'jellyfish' | 'pufferfish' | 'mantis' | 'heron' | 'octopus';
+export type CrewLoadout = [CompanionId, CompanionId, CompanionId];
+
+export const VALID_COMPANION_IDS: readonly CompanionId[] = [
+  'jellyfish',
+  'pufferfish',
+  'mantis',
+  'heron',
+  'octopus',
+];
+
+export const DEFAULT_CREW_LOADOUT: CrewLoadout = ['jellyfish', 'pufferfish', 'mantis'];
+
 export const DEFAULT_KEY_BINDINGS: KeyBindings = {
   up: 'KeyW',
   down: 'KeyS',
@@ -47,6 +60,18 @@ export const DEFAULT_KEY_BINDINGS: KeyBindings = {
   dash: 'Space',
   super: 'KeyX',
   pause: 'KeyP',
+};
+
+export const DEFAULT_P2_KEY_BINDINGS: KeyBindings = {
+  up: 'ArrowUp',
+  down: 'ArrowDown',
+  left: 'ArrowLeft',
+  right: 'ArrowRight',
+  focus: 'ShiftRight',
+  formation: 'Period',
+  dash: 'Comma',
+  super: 'Semicolon',
+  pause: 'Escape',
 };
 
 export const ARCADE_KEY_BINDINGS: KeyBindings = {
@@ -71,9 +96,12 @@ export interface GameSettings {
   reducedFlash: boolean;
   gamepadVibration: boolean;
   keyBindings: KeyBindings;
+  p2KeyBindings: KeyBindings;
   dip: DipSettings;
   chassis: ChassisId;
+  p2Chassis: ChassisId;
   cabinetTheme: CabinetThemeId;
+  crewLoadout: CrewLoadout;
 }
 
 export interface LeaderboardEntry {
@@ -111,9 +139,12 @@ const DEFAULT_SETTINGS: GameSettings = {
   reducedFlash: false,
   gamepadVibration: true,
   keyBindings: { ...DEFAULT_KEY_BINDINGS },
+  p2KeyBindings: { ...DEFAULT_P2_KEY_BINDINGS },
   dip: { ...DEFAULT_DIP_SETTINGS },
   chassis: 'classic',
+  p2Chassis: 'classic',
   cabinetTheme: 'candy',
+  crewLoadout: [...DEFAULT_CREW_LOADOUT],
 };
 
 const SEED_ENTRIES: Record<StorageGameMode, readonly LeaderboardEntry[]> = {
@@ -222,7 +253,9 @@ export function sanitizeKeyBindings(
       result[action] = base[action];
       used.add(base[action]);
     } else {
-      const fallback = Object.values(DEFAULT_KEY_BINDINGS).find((code) => !used.has(code));
+      const fallback = [...Object.values(base), ...Object.values(DEFAULT_KEY_BINDINGS)].find(
+        (code) => !used.has(code),
+      );
       if (fallback) {
         result[action] = fallback;
         used.add(fallback);
@@ -305,6 +338,55 @@ export function rebindKeyAction(
   return updated;
 }
 
+/**
+ * Validates a 3-slot companion loadout, preserving valid unique entries and filling missing/invalid slots.
+ */
+export function sanitizeCrewLoadout(
+  raw: unknown,
+  fallback: CrewLoadout = DEFAULT_CREW_LOADOUT,
+): CrewLoadout {
+  const arr = Array.isArray(raw) ? raw : [];
+  const result: [CompanionId | null, CompanionId | null, CompanionId | null] = [null, null, null];
+  const used = new Set<CompanionId>();
+
+  for (let i = 0; i < 3; i++) {
+    const candidate = arr[i];
+    if (
+      typeof candidate === 'string' &&
+      (VALID_COMPANION_IDS as readonly string[]).includes(candidate) &&
+      !used.has(candidate as CompanionId)
+    ) {
+      result[i] = candidate as CompanionId;
+      used.add(candidate as CompanionId);
+    }
+  }
+
+  for (let i = 0; i < 3; i++) {
+    if (result[i] !== null) continue;
+    const fb = fallback[i];
+    if (!used.has(fb)) {
+      result[i] = fb;
+      used.add(fb);
+    } else {
+      const next = VALID_COMPANION_IDS.find((id) => !used.has(id)) ?? fb;
+      result[i] = next;
+      used.add(next);
+    }
+  }
+
+  return result as CrewLoadout;
+}
+
+function cloneSettings(settings: GameSettings): GameSettings {
+  return {
+    ...settings,
+    keyBindings: { ...settings.keyBindings },
+    p2KeyBindings: { ...settings.p2KeyBindings },
+    dip: { ...settings.dip },
+    crewLoadout: [...settings.crewLoadout],
+  };
+}
+
 function normalizeSettings(raw: Partial<GameSettings> | null | undefined, base: GameSettings = DEFAULT_SETTINGS): GameSettings {
   const source = raw ?? {};
   const explicitCrt = typeof source.crt === 'boolean' ? source.crt : undefined;
@@ -340,12 +422,21 @@ function normalizeSettings(raw: Partial<GameSettings> | null | undefined, base: 
       source.keyBindings !== undefined
         ? sanitizeKeyBindings(source.keyBindings, base.keyBindings)
         : { ...base.keyBindings },
+    p2KeyBindings:
+      source.p2KeyBindings !== undefined
+        ? sanitizeKeyBindings(source.p2KeyBindings, base.p2KeyBindings)
+        : { ...base.p2KeyBindings },
     dip,
     chassis: source.chassis !== undefined ? sanitizeChassisId(source.chassis) : base.chassis,
+    p2Chassis: source.p2Chassis !== undefined ? sanitizeChassisId(source.p2Chassis) : base.p2Chassis,
     cabinetTheme:
       source.cabinetTheme !== undefined
         ? sanitizeCabinetTheme(source.cabinetTheme)
         : base.cabinetTheme,
+    crewLoadout:
+      source.crewLoadout !== undefined
+        ? sanitizeCrewLoadout(source.crewLoadout, base.crewLoadout)
+        : [...base.crewLoadout],
   };
 }
 
@@ -418,16 +509,16 @@ function sortAndCapBoard(entries: LeaderboardEntry[], mode: StorageGameMode = 'c
 export function loadSettings(): GameSettings {
   const raw = readRawStorage(SETTINGS_KEY);
   if (raw === null) {
-    return { ...DEFAULT_SETTINGS };
+    return cloneSettings(DEFAULT_SETTINGS);
   }
   try {
     const parsed = JSON.parse(raw) as unknown;
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-      return { ...DEFAULT_SETTINGS };
+      return cloneSettings(DEFAULT_SETTINGS);
     }
-    return normalizeSettings(parsed as Partial<GameSettings>);
+    return cloneSettings(normalizeSettings(parsed as Partial<GameSettings>));
   } catch {
-    return { ...DEFAULT_SETTINGS };
+    return cloneSettings(DEFAULT_SETTINGS);
   }
 }
 
@@ -442,7 +533,7 @@ export function saveSettings(partial: Partial<GameSettings>): GameSettings {
   } catch {
     // JSON.stringify will not fail on plain GameSettings, kept for completeness.
   }
-  return { ...next };
+  return cloneSettings(next);
 }
 
 /**

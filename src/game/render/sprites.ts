@@ -15,6 +15,7 @@ import type {
   StarSpec,
 } from '../types.ts';
 import { PixelSpriteBank } from './pixelSprites.ts';
+import { getCrewOffsets } from '../systems/weapons.ts';
 
 const PIX_SCALE = 2;
 const PIX_W = GAME_W / PIX_SCALE; // 270
@@ -382,20 +383,7 @@ export class ComicRenderer {
     formation: 'wide' | 'focus',
     focusing: boolean,
   ): Array<{ x: number; y: number }> {
-    if (formation === 'focus' || focusing) {
-      return [
-        { x: -24, y: -22 },
-        { x: 24, y: -22 },
-        { x: -32, y: 12 },
-        { x: 32, y: 12 },
-      ];
-    }
-    return [
-      { x: -48, y: -8 },
-      { x: 48, y: -8 },
-      { x: -44, y: 26 },
-      { x: 44, y: 26 },
-    ];
+    return getCrewOffsets(formation, focusing);
   }
 
   public render(ctx: CanvasRenderingContext2D, data: RenderContextData): void {

@@ -136,6 +136,39 @@ export function sampleGamepadLike(
   return { sample, nextButtons };
 }
 
+function isPadConnected(pad: GamepadLike | null | undefined): pad is GamepadLike {
+  if (!pad) return false;
+  return (pad as { connected?: unknown }).connected !== false;
+}
+
+/**
+ * Pure, DOM-free dual-gamepad sampler picking up to 2 distinct connected pads
+ * in slot order `[0, 1]`.
+ */
+export function sampleDualGamepads(
+  pads: readonly (GamepadLike | null)[],
+  prevButtons: readonly [readonly boolean[], readonly boolean[]],
+): { samples: [GamepadSample, GamepadSample]; nextButtons: [boolean[], boolean[]] } {
+  const picked: [GamepadLike | null, GamepadLike | null] = [null, null];
+  let slot = 0;
+
+  for (const pad of pads) {
+    if (!isPadConnected(pad)) continue;
+    if (slot === 1 && picked[0] === pad) continue;
+    picked[slot] = pad;
+    slot++;
+    if (slot >= 2) break;
+  }
+
+  const res0 = sampleGamepadLike(picked[0], prevButtons[0] ?? []);
+  const res1 = sampleGamepadLike(picked[1], prevButtons[1] ?? []);
+
+  return {
+    samples: [res0.sample, res1.sample],
+    nextButtons: [res0.nextButtons, res1.nextButtons],
+  };
+}
+
 type RumbleCapableGamepad = Gamepad & {
   vibrationActuator?: {
     playEffect?: (
@@ -149,6 +182,31 @@ type RumbleCapableGamepad = Gamepad & {
     ) => Promise<unknown>;
   };
 };
+
+function triggerPadRumble(
+  pad: RumbleCapableGamepad | null,
+  intensity: RumbleIntensity,
+  enabled: boolean,
+): void {
+  if (!enabled) return;
+  try {
+    const actuator = pad?.vibrationActuator;
+    if (!actuator || typeof actuator.playEffect !== 'function') return;
+
+    const cfg =
+      intensity === 'heavy'
+        ? { duration: 240, weakMagnitude: 0.75, strongMagnitude: 0.9 }
+        : intensity === 'medium'
+          ? { duration: 140, weakMagnitude: 0.45, strongMagnitude: 0.55 }
+          : { duration: 75, weakMagnitude: 0.28, strongMagnitude: 0.14 };
+
+    void actuator.playEffect('dual-rumble', { startDelay: 0, ...cfg }).catch(() => {
+      // Ignore browser haptic permission rejections
+    });
+  } catch {
+    // Ignore unsupported Gamepad vibration APIs
+  }
+}
 
 export class GamepadPoller {
   private prevButtons: boolean[] = new Array<boolean>(VIRTUAL_BTN_COUNT).fill(false);
@@ -192,23 +250,83 @@ export class GamepadPoller {
 
   public rumble(intensity: RumbleIntensity, enabled: boolean): void {
     if (!enabled) return;
+    triggerPadRumble(this.findPad(), intensity, enabled);
+  }
+}
+
+export class DualGamepadPoller {
+  private activePadIndices: [number | null, number | null] = [null, null];
+  private prevButtons: [boolean[], boolean[]] = [
+    new Array<boolean>(VIRTUAL_BTN_COUNT).fill(false),
+    new Array<boolean>(VIRTUAL_BTN_COUNT).fill(false),
+  ];
+  private connectedSlots: [boolean, boolean] = [false, false];
+
+  private resolveSlotPads(): [RumbleCapableGamepad | null, RumbleCapableGamepad | null] {
     try {
-      const pad = this.findPad();
-      const actuator = pad?.vibrationActuator;
-      if (!actuator || typeof actuator.playEffect !== 'function') return;
+      if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') {
+        this.activePadIndices = [null, null];
+        return [null, null];
+      }
+      const pads = navigator.getGamepads();
+      if (!pads) {
+        this.activePadIndices = [null, null];
+        return [null, null];
+      }
 
-      const cfg =
-        intensity === 'heavy'
-          ? { duration: 240, weakMagnitude: 0.75, strongMagnitude: 0.9 }
-          : intensity === 'medium'
-            ? { duration: 140, weakMagnitude: 0.45, strongMagnitude: 0.55 }
-            : { duration: 75, weakMagnitude: 0.28, strongMagnitude: 0.14 };
+      const slotPads: [RumbleCapableGamepad | null, RumbleCapableGamepad | null] = [null, null];
+      const usedIndices = new Set<number>();
 
-      void actuator.playEffect('dual-rumble', { startDelay: 0, ...cfg }).catch(() => {
-        // Ignore browser haptic permission rejections
-      });
+      // Preserve existing slot assignments stably while connected.
+      for (let slot = 0; slot < 2; slot++) {
+        const idx = this.activePadIndices[slot];
+        if (idx !== null && !usedIndices.has(idx) && pads[idx]?.connected) {
+          slotPads[slot] = pads[idx] as RumbleCapableGamepad;
+          usedIndices.add(idx);
+        } else {
+          this.activePadIndices[slot] = null;
+        }
+      }
+
+      // Fill any vacant slots with newly connected gamepads in array order.
+      for (let slot = 0; slot < 2; slot++) {
+        if (this.activePadIndices[slot] !== null) continue;
+        for (let i = 0; i < pads.length; i++) {
+          const pad = pads[i];
+          if (pad && pad.connected && !usedIndices.has(i)) {
+            this.activePadIndices[slot] = i;
+            slotPads[slot] = pad as RumbleCapableGamepad;
+            usedIndices.add(i);
+            break;
+          }
+        }
+      }
+
+      return slotPads;
     } catch {
-      // Ignore unsupported Gamepad vibration APIs
+      this.activePadIndices = [null, null];
+      return [null, null];
     }
+  }
+
+  public pollAll(): [GamepadSample, GamepadSample] {
+    const [pad0, pad1] = this.resolveSlotPads();
+    const res0 = sampleGamepadLike(pad0, this.prevButtons[0]);
+    const res1 = sampleGamepadLike(pad1, this.prevButtons[1]);
+    this.prevButtons = [res0.nextButtons, res1.nextButtons];
+    this.connectedSlots = [res0.sample.connected, res1.sample.connected];
+    return [res0.sample, res1.sample];
+  }
+
+  public isConnected(slot?: 0 | 1): boolean {
+    if (slot === 0) return this.connectedSlots[0];
+    if (slot === 1) return this.connectedSlots[1];
+    return this.connectedSlots[0] || this.connectedSlots[1];
+  }
+
+  public rumbleSlot(slot: 0 | 1, intensity: RumbleIntensity, enabled: boolean): void {
+    if (!enabled) return;
+    const slotPads = this.resolveSlotPads();
+    triggerPadRumble(slotPads[slot], intensity, enabled);
   }
 }

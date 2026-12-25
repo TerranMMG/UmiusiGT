@@ -1,0 +1,444 @@
+import type { SfxId } from '../audio/synth.ts';
+import { GAME_W, PALETTE, PLAYER_HITBOX_R } from '../constants.ts';
+import type { BossState, Bullet, BulletStyle, DialogueKey, PickupKind } from '../types.ts';
+import { pickNearestTarget } from './enemies.ts';
+
+export interface BossTarget {
+  x: number;
+  y: number;
+  iframeTimer: number;
+}
+
+export interface BossStepCallbacks {
+  fxRand: () => number;
+  spawnBullet: (
+    style: BulletStyle,
+    x: number,
+    y: number,
+    vx: number,
+    vy: number,
+    r?: number,
+  ) => void;
+  spawnExplosion: (
+    x: number,
+    y: number,
+    color: string,
+    count: number,
+    comicFireball?: boolean,
+  ) => void;
+  clearEnemyBulletsToFries: (
+    cx: number,
+    cy: number,
+    radius: number,
+    convertToFries: boolean,
+  ) => void;
+  playSfx: (id: SfxId) => void;
+  setShakeMag: (mag: number) => void;
+  setScreenFlash: (flash: number) => void;
+  addPowPopup: (x: number, y: number) => void;
+  speak: (key: DialogueKey, duration?: number) => void;
+  onLaserHitTarget: (targetIndex: number, target: BossTarget) => void;
+  onStageClear: () => void;
+}
+
+export interface BossHitCallbacks {
+  simRand: () => number;
+  spawnImpactSparks: (x: number, y: number, color: string, count: number) => void;
+  playSfx: (id: SfxId) => void;
+  setMinShakeMag: (mag: number) => void;
+  setHitstop: (timer: number) => void;
+  spawnExplosion: (
+    x: number,
+    y: number,
+    color: string,
+    count: number,
+    comicFireball?: boolean,
+  ) => void;
+  spawnPickup: (kind: PickupKind, x: number, y: number, value: number) => void;
+  addTurretDownPopup: (x: number, y: number) => void;
+  addScoreFloat: (x: number, y: number, text: string, color: string, scale?: number) => void;
+  addScore: (base: number) => void;
+  rumble: (intensity: 'light' | 'medium' | 'heavy') => void;
+  triggerBossDefeated: () => void;
+}
+
+function distSq(ax: number, ay: number, bx: number, by: number): number {
+  const dx = ax - bx;
+  const dy = ay - by;
+  return dx * dx + dy * dy;
+}
+
+/** Returns the HP floor that caps burst/DoT damage before a phase transition. */
+export function nextBossPhaseFloor(b: BossState): number {
+  if (b.totalPhases === 2 && b.phase === 1) return Math.ceil(b.maxHp * 0.5);
+  if (b.totalPhases === 3 && b.phase === 1) return Math.ceil(b.maxHp * 0.66);
+  if (b.totalPhases === 3 && b.phase === 2) return Math.ceil(b.maxHp * 0.33);
+  return 0;
+}
+
+/**
+ * Advances boss entrance, defeated sequence, movement, phase transitions,
+ * turret firing, laser state/hits, and boss attack patterns.
+ */
+export function updateBossState(
+  b: BossState,
+  dt: number,
+  targets: readonly BossTarget[],
+  cb: BossStepCallbacks,
+): void {
+  b.age += dt;
+  b.hitFlash = Math.max(0, b.hitFlash - dt);
+  b.phaseShiftTimer = Math.max(0, b.phaseShiftTimer - dt);
+
+  if (b.entering) {
+    b.y += (b.targetY - b.y) * Math.min(1, dt * 2.5);
+    if (Math.abs(b.y - b.targetY) < 2) {
+      b.y = b.targetY;
+      b.entering = false;
+    }
+    return;
+  }
+
+  if (b.defeatedTimer > 0) {
+    b.defeatedTimer -= dt;
+    if (cb.fxRand() < 0.65) {
+      cb.spawnExplosion(
+        b.x + (cb.fxRand() - 0.5) * 140,
+        b.y + (cb.fxRand() - 0.5) * 90,
+        PALETTE.orangeHot,
+        10,
+        true,
+      );
+      cb.playSfx('explode');
+    }
+    if (b.defeatedTimer <= 0) {
+      cb.setScreenFlash(0.7);
+      cb.spawnExplosion(b.x, b.y, PALETTE.archYellow, 22, true);
+      cb.onStageClear();
+    }
+    return;
+  }
+
+  if (b.kind === 'emperor-boss') {
+    b.x = GAME_W / 2 + Math.sin(b.age * (0.95 + b.phase * 0.25)) * 144;
+    b.y = b.targetY + Math.sin(b.age * 1.65) * 20;
+  } else {
+    b.x = GAME_W / 2 + Math.sin(b.age * (0.82 + b.phase * 0.24)) * 130;
+  }
+
+  const ratio = b.hp / b.maxHp;
+  if (b.totalPhases === 2 && b.phase === 1 && ratio <= 0.5) {
+    b.phase = 2;
+    b.hp = Math.ceil(b.maxHp * 0.5);
+    b.phaseShiftTimer = 0.75;
+    cb.clearEnemyBulletsToFries(b.x, b.y, 900, true);
+    cb.setShakeMag(9);
+    cb.setScreenFlash(0.4);
+    cb.playSfx('bonk');
+    cb.addPowPopup(b.x, b.y);
+  } else if (b.totalPhases === 3) {
+    if (b.phase === 1 && ratio <= 0.66) {
+      b.phase = 2;
+      b.hp = Math.ceil(b.maxHp * 0.66);
+      b.phaseShiftTimer = 0.95;
+      cb.clearEnemyBulletsToFries(b.x, b.y, 900, true);
+      cb.setShakeMag(9);
+      cb.setScreenFlash(0.4);
+      cb.playSfx('bonk');
+      cb.addPowPopup(b.x, b.y);
+    } else if (b.phase === 2 && ratio <= 0.33) {
+      b.phase = 3;
+      b.hp = Math.ceil(b.maxHp * 0.33);
+      b.phaseShiftTimer = 0.95;
+      cb.clearEnemyBulletsToFries(b.x, b.y, 900, true);
+      cb.setShakeMag(11);
+      cb.setScreenFlash(0.5);
+      cb.playSfx('ipo');
+      cb.speak('s3_boss_p3', 4.2);
+    }
+  }
+
+  for (const pt of b.parts) {
+    if (!pt.alive) continue;
+    pt.hitFlash = Math.max(0, pt.hitFlash - dt);
+    pt.fireTimer -= dt;
+    if (pt.fireTimer <= 0) {
+      const isEmperor = b.kind === 'emperor-boss';
+      pt.fireTimer = isEmperor ? (b.phase >= 2 ? 1.05 : 1.35) : 1.2;
+      const tx = b.x + pt.offsetX;
+      const ty = b.y + pt.offsetY;
+      const target = pickNearestTarget(tx, ty, targets);
+      if (target) {
+        const a = Math.atan2(target.y - ty, target.x - tx);
+        const speed = isEmperor ? 240 : 230;
+        const style = isEmperor ? 'orb-red' : 'orb-orange';
+        for (const d of [-0.24, 0, 0.24]) {
+          cb.spawnBullet(style, tx, ty + 10, Math.cos(a + d) * speed, Math.sin(a + d) * speed, 6);
+        }
+      }
+    }
+  }
+
+  if (b.laserState === 'warn') {
+    b.laserTimer -= dt;
+    if (b.laserTimer <= 0) {
+      b.laserState = 'fire';
+      b.laserTimer = b.kind === 'emperor-boss' ? 1.15 : 1.05;
+      cb.playSfx('bonk');
+    }
+  } else if (b.laserState === 'fire') {
+    b.laserTimer -= dt;
+    const trackRate = b.kind === 'emperor-boss' ? 0.85 : 0.78;
+    const laserTarget = pickNearestTarget(b.laserX, b.y, targets);
+    if (laserTarget) {
+      b.laserX += (laserTarget.x - b.laserX) * Math.min(1, dt * trackRate);
+    }
+    for (let ti = 0; ti < targets.length; ti++) {
+      const t = targets[ti];
+      if (
+        t.iframeTimer <= 0 &&
+        t.y > b.y + 20 &&
+        Math.abs(t.x - b.laserX) < 22 + PLAYER_HITBOX_R
+      ) {
+        cb.onLaserHitTarget(ti, t);
+      }
+    }
+    if (b.laserTimer <= 0) b.laserState = 'idle';
+  }
+
+  b.patternTimer -= dt;
+  if (b.patternTimer <= 0) {
+    b.burstIndex += 1;
+    const aimTarget = pickNearestTarget(b.x, b.y, targets);
+    const aim = aimTarget ? Math.atan2(aimTarget.y - b.y, aimTarget.x - b.x) : Math.PI / 2;
+
+    if (b.kind === 'hauler-boss') {
+      if (b.phase === 1) {
+        b.patternTimer = 1.02;
+        cb.spawnBullet('arch-boom', b.x - 42, b.y + 10, -72, 205, 11);
+        cb.spawnBullet('arch-boom', b.x + 42, b.y + 10, 72, 205, 11);
+        const span = b.burstIndex % 2 === 0 ? 2 : 1;
+        for (let i = -span; i <= span; i++) {
+          cb.spawnBullet(
+            'orb-red',
+            b.x,
+            b.y + 20,
+            Math.cos(aim + i * 0.2) * 245,
+            Math.sin(aim + i * 0.2) * 245,
+            6,
+          );
+        }
+      } else {
+        b.patternTimer = 0.76;
+        const count = 18;
+        const baseA = b.burstIndex * 0.22;
+        for (let i = 0; i < count; i++) {
+          const a = baseA + (i / count) * Math.PI * 2;
+          cb.spawnBullet('orb-orange', b.x, b.y + 12, Math.cos(a) * 205, Math.sin(a) * 205, 6);
+        }
+        if (b.burstIndex % 2 === 0) {
+          for (const d of [-0.22, 0, 0.22]) {
+            cb.spawnBullet(
+              'ketchup',
+              b.x,
+              b.y + 24,
+              Math.cos(aim + d) * 275,
+              Math.sin(aim + d) * 275,
+              6,
+            );
+          }
+        }
+      }
+    } else if (b.kind === 'burger-boss') {
+      if (b.phase === 1) {
+        b.patternTimer = 0.95;
+        const count = 16;
+        for (let i = 0; i < count; i++) {
+          const a = (i / count) * Math.PI * 2 + b.age;
+          const spd = i % 2 === 0 ? 195 : 155;
+          cb.spawnBullet('cheese-ring', b.x, b.y + 16, Math.cos(a) * spd, Math.sin(a) * spd, 6);
+        }
+      } else {
+        b.patternTimer = 1.05;
+        if (b.burstIndex % 3 === 0 && b.laserState === 'idle') {
+          b.laserState = 'warn';
+          b.laserTimer = 0.62;
+          b.laserX = aimTarget ? aimTarget.x : b.x;
+        } else {
+          for (let i = -3; i <= 3; i++) {
+            cb.spawnBullet('ketchup', b.x + i * 16, b.y + 22, i * 40, 255, 6);
+          }
+          if (b.burstIndex % 2 === 1) {
+            for (let i = 0; i < 10; i++) {
+              const a = b.age * 1.6 + (i / 10) * Math.PI * 2;
+              cb.spawnBullet('orb-orange', b.x, b.y + 12, Math.cos(a) * 185, Math.sin(a) * 185, 6);
+            }
+          }
+        }
+      }
+    } else {
+      if (b.phase === 1) {
+        b.patternTimer = 0.78;
+        cb.spawnBullet('arch-boom', b.x - 56, b.y + 10, -86, 235, 11);
+        cb.spawnBullet('arch-boom', b.x + 56, b.y + 10, 86, 235, 11);
+        const count = 16;
+        for (let i = 0; i < count; i++) {
+          const a = (i / count) * Math.PI * 2 + b.burstIndex * 0.28;
+          cb.spawnBullet('orb-red', b.x, b.y + 10, Math.cos(a) * 220, Math.sin(a) * 220, 6);
+        }
+        if (b.burstIndex % 2 === 0) {
+          for (let i = -2; i <= 2; i++) {
+            cb.spawnBullet(
+              'ketchup',
+              b.x,
+              b.y + 22,
+              Math.cos(aim + i * 0.2) * 275,
+              Math.sin(aim + i * 0.2) * 275,
+              6,
+            );
+          }
+        }
+      } else if (b.phase === 2) {
+        b.patternTimer = 0.58;
+        if (b.burstIndex % 5 === 0 && b.laserState === 'idle') {
+          b.laserState = 'warn';
+          b.laserTimer = 0.6;
+          b.laserX = aimTarget ? aimTarget.x : b.x;
+        }
+        for (let i = 0; i < 10; i++) {
+          const a = b.age * 2.1 + (i / 10) * Math.PI * 2;
+          cb.spawnBullet('orb-orange', b.x, b.y + 6, Math.cos(a) * 230, Math.sin(a) * 230, 6);
+        }
+        for (let i = 0; i < 6; i++) {
+          const a = -b.age * 1.7 + (i / 6) * Math.PI * 2;
+          cb.spawnBullet('cone-shot', b.x, b.y + 6, Math.cos(a) * 185, Math.sin(a) * 185, 6);
+        }
+        if (b.burstIndex % 3 === 0) {
+          for (const d of [-0.2, 0, 0.2]) {
+            cb.spawnBullet(
+              'ketchup',
+              b.x,
+              b.y + 24,
+              Math.cos(aim + d) * 280,
+              Math.sin(aim + d) * 280,
+              6,
+            );
+          }
+        }
+      } else {
+        b.patternTimer = 0.42;
+        const petals = b.laserState === 'fire' ? 8 : 12;
+        for (let i = 0; i < petals; i++) {
+          const a = b.age * 2.7 + (i / petals) * Math.PI * 2;
+          cb.spawnBullet(
+            i % 2 === 0 ? 'cone-shot' : 'orb-orange',
+            b.x,
+            b.y + 4,
+            Math.cos(a) * 245,
+            Math.sin(a) * 245,
+            6,
+          );
+        }
+        if (b.burstIndex % 3 === 0) {
+          for (const vx of [-125, -45, 45, 125]) {
+            cb.spawnBullet('arch-boom', b.x + (vx < 0 ? -56 : 56), b.y + 10, vx, 235, 11);
+          }
+        }
+        if (b.burstIndex % 4 === 0) {
+          for (let i = -3; i <= 3; i++) {
+            cb.spawnBullet(
+              'ketchup',
+              b.x,
+              b.y + 20,
+              Math.cos(aim + i * 0.16) * 285,
+              Math.sin(aim + i * 0.16) * 285,
+              6,
+            );
+          }
+        }
+        if (b.burstIndex % 6 === 0 && b.laserState === 'idle') {
+          b.laserState = 'warn';
+          b.laserTimer = 0.6;
+          b.laserX = aimTarget ? aimTarget.x : b.x;
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Resolves a player bullet collision against a boss's destructible turrets first,
+ * then its main hull, honoring phase-shift immunity, armor break, and turret armor scaling.
+ */
+export function resolveBulletHitBoss(
+  b: BossState,
+  bullet: Bullet,
+  ipoActive: boolean,
+  cb: BossHitCallbacks,
+): boolean {
+  const ipoScale = ipoActive ? (b.kind === 'emperor-boss' ? 0.45 : 0.55) : 1;
+
+  for (const pt of b.parts) {
+    if (!pt.alive) continue;
+    const px = b.x + pt.offsetX;
+    const py = b.y + pt.offsetY;
+    if (distSq(bullet.x, bullet.y, px, py) < (bullet.r + pt.r) ** 2) {
+      if (b.phaseShiftTimer > 0) {
+        cb.spawnImpactSparks(bullet.x, bullet.y, PALETTE.iceCyan, 2);
+        return true;
+      }
+      if (pt.hitFlash <= 0) pt.hitFlash = 0.12;
+      pt.hp -= bullet.damage * (bullet.armorBreak ? 1.5 : 1) * ipoScale;
+      cb.spawnImpactSparks(bullet.x, bullet.y, PALETTE.archYellow, 3);
+      cb.playSfx(bullet.armorBreak ? 'bonk' : 'hit');
+      if (pt.hp <= 0) {
+        pt.alive = false;
+        cb.setMinShakeMag(9);
+        cb.setHitstop(0.06);
+        cb.spawnExplosion(px, py, PALETTE.archYellow, 20, true);
+        for (let i = 0; i < 8; i++) {
+          cb.spawnPickup(
+            'fries',
+            px + (cb.simRand() - 0.5) * 32,
+            py + (cb.simRand() - 0.5) * 24,
+            150,
+          );
+        }
+        cb.spawnPickup('soda', px, py, 500);
+        cb.addTurretDownPopup(px, py);
+        cb.addScoreFloat(px, py - 24, '+4500', PALETTE.slugYellow, 1.2);
+        cb.addScore(4500);
+        cb.rumble('light');
+      }
+      return true;
+    }
+  }
+
+  if (distSq(bullet.x, bullet.y, b.x, b.y) < (bullet.r + b.r * 0.85) ** 2) {
+    if (b.phaseShiftTimer > 0) {
+      cb.spawnImpactSparks(bullet.x, bullet.y, PALETTE.iceCyan, 2);
+      return true;
+    }
+    const aliveTurrets = b.parts.filter((pt) => pt.alive).length;
+    const dmgMult =
+      b.kind === 'burger-boss' && aliveTurrets > 0
+        ? 0.55
+        : b.kind === 'emperor-boss'
+          ? aliveTurrets === 2
+            ? 0.55
+            : aliveTurrets === 1
+              ? 0.78
+              : 1
+          : 1;
+    b.hp -= bullet.damage * dmgMult * ipoScale;
+    if (b.hitFlash <= 0) b.hitFlash = 0.12;
+    cb.spawnImpactSparks(bullet.x, bullet.y, PALETTE.cream, 2);
+    cb.playSfx(bullet.armorBreak ? 'bonk' : 'hit');
+    if (b.hp <= 0) {
+      cb.triggerBossDefeated();
+    }
+    return true;
+  }
+
+  return false;
+}
