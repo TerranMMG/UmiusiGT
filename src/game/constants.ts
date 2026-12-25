@@ -38,7 +38,8 @@ export const EXTEND_THRESHOLDS: readonly number[] = [300000, 900000];
 export const MEDAL_VALUES: readonly number[] = [100, 200, 500, 1000, 2000, 5000];
 export const BOSS_WARNING_TIME = 2.2;
 export const STAGE_CLEAR_TALLY_TIME = 4.4;
-export const ATTRACT_IDLE_DELAY = 25.0;
+export const ATTRACT_IDLE_DELAY = 12.0;
+export const MIN_SAVED_DEMO_TICKS = 180;
 export const POINT_BLANK_R = 170;
 
 export const PALETTE = {

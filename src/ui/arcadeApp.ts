@@ -1195,6 +1195,7 @@ export class ArcadeApp {
     window.addEventListener('keydown', (e) => {
       if (e.code === 'F2' && !this.bindingAction) {
         e.preventDefault();
+        e.stopImmediatePropagation();
         if (this.serviceOpen) this.closeServiceModal();
         else this.openServiceModal();
         return;

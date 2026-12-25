@@ -45,6 +45,11 @@ import {
   saveSettings,
 } from './storage.ts';
 import {
+  isPureModifierKey,
+  isTitleBackdropOnly,
+  isUsableSavedDemoTicks,
+} from './systems/attract.ts';
+import {
   type ChassisId,
   getChassisSpec,
   sanitizeChassisId,
@@ -182,6 +187,7 @@ export class UmiusiEngine {
   private replayTicks: ReplayTickInput[] = [];
   private replayCursor = 0;
   private replayHeader: ReplayHeader | null = null;
+  private preReplaySettings: { chassis: ChassisId; dip: DipSettings; crt: boolean } | null = null;
   private lastReplayCode: string | null = null;
   private hasSavedDemo = false;
   private touchedThisTick = false;
@@ -466,12 +472,13 @@ export class UmiusiEngine {
 
     // Wake up cleanly from Attract-Mode Demo or Replay
     if (this.attractDemo || this.replayPlaying) {
+      if (isPureModifierKey(e.key)) return;
       this.stopAttractDemo();
       return;
     }
 
     if (this.state === 'title') {
-      if (this.modalOpen || this.leaderboardOpen) return;
+      if (this.modalOpen || this.leaderboardOpen || isPureModifierKey(e.key)) return;
       this.attractIdleTimer = 0;
       if (code === 'Enter' || code === 'Space') {
         e.preventDefault();
@@ -754,11 +761,29 @@ export class UmiusiEngine {
     return true;
   }
 
-  public startReplay(code: string, isDemo = false): boolean {
+  private restorePreReplaySettings(): void {
+    if (!this.preReplaySettings) return;
+    this.chassis = this.preReplaySettings.chassis;
+    this.dip = { ...this.preReplaySettings.dip };
+    this.crt = this.preReplaySettings.crt;
+    this.preReplaySettings = null;
+  }
+
+  public startReplay(code: string, isDemo = false, allowShortDemo = true): boolean {
     const decoded = decodeReplay(code);
     if (!decoded) return false;
+    if (isDemo && !allowShortDemo && !isUsableSavedDemoTicks(decoded.ticks.length)) {
+      return false;
+    }
     this.audio.unlock();
     this.attractIdleTimer = 0;
+    if (!this.preReplaySettings) {
+      this.preReplaySettings = {
+        chassis: this.chassis,
+        dip: { ...this.dip },
+        crt: this.crt,
+      };
+    }
     this.replayPlaying = true;
     this.attractDemo = isDemo;
     this.replayTicks = decoded.ticks;
@@ -769,6 +794,7 @@ export class UmiusiEngine {
     this.mode = decoded.header.mode;
     this.chassis = decoded.header.chassis;
     this.dip = { ...decoded.header.dip };
+    this.crt = this.dip.visualFilter === 'crt';
     if (decoded.header.mode === 'daily') {
       this.dailyConfig = getDailyConfig(decoded.header.dailyDate);
     }
@@ -804,12 +830,12 @@ export class UmiusiEngine {
       this.stageIndex = 1;
       this.waves = buildCaravanWaves();
       this.state = 'playing';
-      this.audio.playBgm('caravan');
+      if (!isDemo) this.audio.playBgm('caravan');
     } else if (this.mode === 'daily') {
       this.stageIndex = this.dailyConfig.stageIndex;
       this.waves = buildDailyWaves(this.dailyConfig);
       this.state = 'playing';
-      this.audio.playBgm(STAGES[this.stageIndex].bgm);
+      if (!isDemo) this.audio.playBgm(STAGES[this.stageIndex].bgm);
     } else {
       this.beginStage(0);
     }
@@ -820,11 +846,20 @@ export class UmiusiEngine {
 
   private startAttractDemo(): void {
     const saved = loadBestReplayCode();
-    if (saved && this.startReplay(saved, true)) {
+    if (saved && this.startReplay(saved, true, false)) {
       return;
     }
+    this.mode = 'campaign';
     this.attractDemo = true;
     this.replayPlaying = false;
+    this.boss = null;
+    this.warningTimer = 0;
+    this.clearElapsed = 0;
+    this.clearTimer = 0;
+    this.tally = null;
+    this.ipoActiveTimer = 0;
+    this.heatwaveActive = false;
+    this.heatwaveTimer = 0;
     this.simRng = createRng(19940819);
     this.stageIndex = 0;
     this.stageTime = 0;
@@ -850,6 +885,7 @@ export class UmiusiEngine {
     this.replayTicks = [];
     this.replayCursor = 0;
     this.replayHeader = null;
+    this.restorePreReplaySettings();
     this.attractIdleTimer = 0;
     if (silent) {
       this.mode = 'campaign';
@@ -968,6 +1004,7 @@ export class UmiusiEngine {
       this.replayCursor = 0;
       this.replayHeader = null;
     }
+    this.restorePreReplaySettings();
     this.attractIdleTimer = 0;
     if (mode !== 'practice') {
       if (this.credits <= 0) this.credits = 1;
@@ -1117,7 +1154,7 @@ export class UmiusiEngine {
 
     if (enc.kind === 'midboss' && enc.enemyKind) {
       this.state = 'playing';
-      this.audio.playBgm('caravan');
+      if (!this.attractDemo) this.audio.playBgm('caravan');
       this.spawnEnemy({
         kind: enc.enemyKind,
         x: GAME_W / 2,
@@ -1183,7 +1220,7 @@ export class UmiusiEngine {
     this.player.heat = 0;
     this.state = 'stage_intro';
     this.introTimer = 3.2;
-    this.audio.playBgm(STAGES[index].bgm);
+    if (!this.attractDemo) this.audio.playBgm(STAGES[index].bgm);
     if (this.mode === 'endless' && index === 0 && this.endlessLoop === 0) {
       this.speak('endless_start', 4.5);
     } else if (index === 0) {
@@ -1280,6 +1317,7 @@ export class UmiusiEngine {
     this.replayTicks = [];
     this.replayCursor = 0;
     this.replayHeader = null;
+    this.restorePreReplaySettings();
     this.mode = 'campaign';
     this.clearArenaEntities();
     this.state = 'title';
@@ -1317,6 +1355,7 @@ export class UmiusiEngine {
   public setLang(lang: Lang): void {
     this.lang = lang;
     saveSettings({ lang });
+    if (this.state === 'title' && !this.attractDemo) this.attractIdleTimer = 0;
     if (this.dialogue && this.lastDialogueKey) {
       const updated = getDialogue(this.lang, this.lastDialogueKey);
       this.dialogue = {
@@ -1331,6 +1370,7 @@ export class UmiusiEngine {
   public setControlMode(mode: ControlMode): void {
     this.controlMode = mode;
     saveSettings({ controlMode: mode });
+    if (this.state === 'title' && !this.attractDemo) this.attractIdleTimer = 0;
     this.emitHud();
   }
 
@@ -1338,6 +1378,7 @@ export class UmiusiEngine {
     this.crt = crt;
     this.dip = { ...this.dip, visualFilter: crt ? 'crt' : 'clean' };
     saveSettings({ crt, dip: this.dip });
+    if (this.state === 'title' && !this.attractDemo) this.attractIdleTimer = 0;
     this.emitHud();
   }
 
@@ -1741,6 +1782,10 @@ export class UmiusiEngine {
         s.y = -8;
         s.x = this.fxRng.next() * GAME_W;
       }
+    }
+
+    if (isTitleBackdropOnly(this.state, this.attractDemo, this.replayPlaying)) {
+      return;
     }
 
     this.propSpawnTimer -= dt;
@@ -3852,6 +3897,7 @@ export class UmiusiEngine {
       overfizzLabel: dict.v15.overfizzBarLabel,
       showArcadeHud,
       attractDemo: this.attractDemo,
+      titleBackdropOnly: isTitleBackdropOnly(this.state, this.attractDemo, this.replayPlaying),
       score: this.score,
       hiScore: this.hiScore,
       ly: this.getCurrentLy(),

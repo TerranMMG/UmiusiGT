@@ -44,6 +44,7 @@ export interface RenderContextData {
   overfizzLabel: string;
   showArcadeHud: boolean;
   attractDemo: boolean;
+  titleBackdropOnly?: boolean;
   score: number;
   hiScore: number;
   ly: number;
@@ -239,6 +240,17 @@ export class ComicRenderer {
     const pctx = this.pctx;
     pctx.imageSmoothingEnabled = false;
 
+    if (data.titleBackdropOnly) {
+      this.drawTitleStarfield(pctx, data);
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.fillStyle = '#0C091F';
+      ctx.fillRect(0, 0, GAME_W, GAME_H);
+      ctx.drawImage(this.offCanvas, 0, 0, GAME_W, GAME_H);
+      ctx.restore();
+      return;
+    }
+
     // 1. Render entire game world onto integer 270×380 pixel-art framebuffer
     this.drawBackground(pctx, data);
 
@@ -360,6 +372,22 @@ export class ComicRenderer {
             }
           }
         }
+      }
+    }
+  }
+
+  /** Calm starfield-only cosmos shown behind the title screen and title modals (DIP, etc.). */
+  private drawTitleStarfield(pctx: CanvasRenderingContext2D, data: RenderContextData): void {
+    this.drawBandedSky(pctx, ['#0B081C', '#100C28', '#151034', '#130D24']);
+    for (const s of data.stars) {
+      const sx = px(s.x);
+      const sy = px(s.y);
+      const bright = Math.sin(data.time * 3 + s.twinkle) > 0.25;
+      if (s.layer === 2 && bright) {
+        drawPxStar(pctx, sx, sy, 2, s.color);
+      } else {
+        pctx.fillStyle = s.color;
+        pctx.fillRect(sx, sy, s.layer === 0 ? 1 : 2, s.layer === 0 ? 1 : 2);
       }
     }
   }
