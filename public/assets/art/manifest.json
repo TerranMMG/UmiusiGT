@@ -8,7 +8,7 @@
   "basePath": "assets/art/",
   "readyCount": 19,
   "totalPlanned": 19,
-  "totalBytes": 3520388,
+  "totalBytes": 3278083,
   "assets": [
     {
       "id": "title-keyart",
@@ -38,7 +38,7 @@
       "aspectRatio": "1:1",
       "width": 512,
       "height": 512,
-      "bytes": 139413
+      "bytes": 78764
     },
     {
       "id": "portrait-jellyfish",
@@ -48,7 +48,7 @@
       "aspectRatio": "1:1",
       "width": 512,
       "height": 512,
-      "bytes": 142940
+      "bytes": 76844
     },
     {
       "id": "portrait-pufferfish",
@@ -58,7 +58,7 @@
       "aspectRatio": "1:1",
       "width": 512,
       "height": 512,
-      "bytes": 143489
+      "bytes": 100009
     },
     {
       "id": "portrait-mantis",
@@ -68,7 +68,7 @@
       "aspectRatio": "1:1",
       "width": 512,
       "height": 512,
-      "bytes": 166417
+      "bytes": 94337
     },
     {
       "id": "portrait-slug-boss",
