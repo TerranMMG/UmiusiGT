@@ -132,6 +132,9 @@ import type {
 } from './types.ts';
 import { getDialogue, getDict } from '../i18n/index.ts';
 
+const MAX_PARTICLES = 240;
+const MAX_FOAMS = 32;
+
 function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
 }
@@ -1888,6 +1891,7 @@ export class UmiusiEngine {
           p.x += p.dashDirX * FIZZ_DASH_SPEED * dt;
           p.y += p.dashDirY * FIZZ_DASH_SPEED * dt;
           if (this.simRng.next() < 0.7) {
+            if (this.foams.length >= MAX_FOAMS) this.foams.shift();
             this.foams.push({
               x: p.x + (this.simRng.next() - 0.5) * 14,
               y: p.y + (this.simRng.next() - 0.5) * 10,
@@ -1964,6 +1968,7 @@ export class UmiusiEngine {
       p.x += p.dashDirX * FIZZ_DASH_SPEED * dt;
       p.y += p.dashDirY * FIZZ_DASH_SPEED * dt;
       if (this.simRng.next() < 0.7) {
+        if (this.foams.length >= MAX_FOAMS) this.foams.shift();
         this.foams.push({
           x: p.x + (this.simRng.next() - 0.5) * 14,
           y: p.y + (this.simRng.next() - 0.5) * 10,
@@ -3633,7 +3638,9 @@ export class UmiusiEngine {
   }
 
   private spawnBubble(x: number, y: number, count: number, color: string): void {
+    if (this.particles.length >= MAX_PARTICLES) return;
     for (let i = 0; i < count; i++) {
+      if (this.particles.length >= MAX_PARTICLES) break;
       this.particles.push({
         x: x + (this.fxRng.next() - 0.5) * 14,
         y: y + (this.fxRng.next() - 0.5) * 14,
@@ -3652,7 +3659,9 @@ export class UmiusiEngine {
   }
 
   private spawnImpactSparks(x: number, y: number, color: string, count: number): void {
+    if (this.particles.length >= MAX_PARTICLES) return;
     for (let i = 0; i < count; i++) {
+      if (this.particles.length >= MAX_PARTICLES) break;
       const a = this.fxRng.next() * Math.PI * 2;
       const spd = 90 + this.fxRng.next() * 140;
       this.particles.push({
@@ -3673,6 +3682,9 @@ export class UmiusiEngine {
   }
 
   private spawnExplosion(x: number, y: number, color: string, count: number, comicFireball = false): void {
+    if (this.particles.length >= MAX_PARTICLES) {
+      this.particles.splice(0, this.particles.length - MAX_PARTICLES + 1);
+    }
     this.particles.push({
       x,
       y,
@@ -3689,6 +3701,9 @@ export class UmiusiEngine {
     });
     if (comicFireball) {
       for (let f = 0; f < 4; f++) {
+        if (this.particles.length >= MAX_PARTICLES) {
+          this.particles.splice(0, this.particles.length - MAX_PARTICLES + 1);
+        }
         const a = (f / 4) * Math.PI * 2 + this.fxRng.next() * 0.5;
         this.particles.push({
           x: x + Math.cos(a) * 10,
@@ -3707,6 +3722,7 @@ export class UmiusiEngine {
       }
     }
     for (let i = 0; i < count; i++) {
+      if (this.particles.length >= MAX_PARTICLES) break;
       const a = this.fxRng.next() * Math.PI * 2;
       const spd = 65 + this.fxRng.next() * 195;
       this.particles.push({
@@ -3833,7 +3849,9 @@ export class UmiusiEngine {
     return computeFinalRank({
       mode: this.mode,
       victory,
-      oneCC: victory && isAuthenticOneCC(this.continuesUsed, this.dip),
+      oneCC:
+        (victory || (this.mode === 'endless' && this.endlessLoop >= 1)) &&
+        isAuthenticOneCC(this.continuesUsed, this.dip),
       score: this.score,
       arches: this.arches,
       stageReached,

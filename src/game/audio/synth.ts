@@ -1,8 +1,9 @@
 /**
  * Pure Web Audio API 80s Synth-Pop / Chiptune Audio Engine for UMIUSI GT.
  * Zero external audio assets — all BGM loops and arcade SFX are synthesized
- * in real time with soft dynamics compression to prevent clipping.
+ * in real time with rate-limiting, polyphony scaling, bus limiting, and soft clipping.
  */
+import { SfxRateLimiter, buildSoftClipCurve } from './mixerPolicy.ts';
 
 export type BgmTrack = 'title' | 'stage1' | 'stage2' | 'stage3' | 'boss' | 'caravan' | 'victory' | 'none';
 
@@ -346,9 +347,7 @@ export class ArcadeAudio {
   private stepIndex = 0;
   private nextStepTime = 0;
 
-  private lastShootMs = 0;
-  private lastHitMs = 0;
-  private lastTallyMs = 0;
+  private mixer = new SfxRateLimiter();
 
   /**
    * Lazily constructs and resumes the Web Audio context inside try/catch
@@ -363,27 +362,46 @@ export class ArcadeAudio {
         const ctx = new AudioCtx();
         const bgmGain = ctx.createGain();
         const sfxGain = ctx.createGain();
+        const sfxCompressor = ctx.createDynamicsCompressor();
+        const busCompressor = ctx.createDynamicsCompressor();
         const masterGain = ctx.createGain();
-        const compressor = ctx.createDynamicsCompressor();
 
-        // Soft arcade limiter to keep layered synth + SFX punchy and clip-free
-        compressor.threshold.setValueAtTime(-10, ctx.currentTime);
-        compressor.knee.setValueAtTime(18, ctx.currentTime);
-        compressor.ratio.setValueAtTime(6, ctx.currentTime);
-        compressor.attack.setValueAtTime(0.003, ctx.currentTime);
-        compressor.release.setValueAtTime(0.15, ctx.currentTime);
+        // Dedicated SFX limiter tames overlapping arcade reward/impact peaks
+        sfxCompressor.threshold.setValueAtTime(-12, ctx.currentTime);
+        sfxCompressor.knee.setValueAtTime(12, ctx.currentTime);
+        sfxCompressor.ratio.setValueAtTime(8, ctx.currentTime);
+        sfxCompressor.attack.setValueAtTime(0.001, ctx.currentTime);
+        sfxCompressor.release.setValueAtTime(0.09, ctx.currentTime);
 
-        bgmGain.gain.setValueAtTime(0.36, ctx.currentTime);
-        sfxGain.gain.setValueAtTime(0.85, ctx.currentTime);
+        // Master bus limiter before safety soft-clipper prevents 0 dBFS crackle
+        busCompressor.threshold.setValueAtTime(-6, ctx.currentTime);
+        busCompressor.knee.setValueAtTime(8, ctx.currentTime);
+        busCompressor.ratio.setValueAtTime(16, ctx.currentTime);
+        busCompressor.attack.setValueAtTime(0.001, ctx.currentTime);
+        busCompressor.release.setValueAtTime(0.12, ctx.currentTime);
+
+        bgmGain.gain.setValueAtTime(0.34, ctx.currentTime);
+        sfxGain.gain.setValueAtTime(0.64, ctx.currentTime);
         masterGain.gain.setValueAtTime(this.muted ? 0 : this.volume, ctx.currentTime);
 
-        bgmGain.connect(masterGain);
-        sfxGain.connect(masterGain);
-        masterGain.connect(compressor);
+        bgmGain.connect(busCompressor);
+        sfxGain.connect(sfxCompressor);
+        sfxCompressor.connect(busCompressor);
+
+        if (typeof ctx.createWaveShaper === 'function') {
+          const softClipper = ctx.createWaveShaper();
+          softClipper.curve = buildSoftClipCurve() as Float32Array<ArrayBuffer>;
+          softClipper.oversample = '2x';
+          busCompressor.connect(softClipper);
+          softClipper.connect(masterGain);
+        } else {
+          busCompressor.connect(masterGain);
+        }
+
         const analyser = ctx.createAnalyser();
         analyser.fftSize = 256;
         analyser.smoothingTimeConstant = 0.78;
-        compressor.connect(analyser);
+        masterGain.connect(analyser);
         analyser.connect(ctx.destination);
 
         this.ctx = ctx;
@@ -485,53 +503,45 @@ export class ArcadeAudio {
     if (!this.ctx || !this.bgmGain) return;
 
     this.bgmGain.gain.cancelScheduledValues(this.ctx.currentTime);
-    this.bgmGain.gain.setValueAtTime(0.36, this.ctx.currentTime);
+    this.bgmGain.gain.setValueAtTime(0.34, this.ctx.currentTime);
     this.startSequencer(track);
   }
 
   /**
    * Plays a crisp rising arcade bell chime ascending a bright pentatonic scale
-   * for medal chains (`step` clamped to `0..5`). Step 5 adds an octave shimmer.
+   * for medal chains (`step` clamped to `0..5`). Rapid bursts stagger cleanly without clipping.
    */
   public playMedal(step: number): void {
     this.unlock();
     if (!this.ctx || !this.sfxGain || this.muted || this.volume <= 0.001) return;
     if (this.ctx.state === 'suspended') return;
 
+    const sched = this.mixer.scheduleMedal(this.ctx.currentTime);
+    if (!sched.allowed) return;
+
     const clamped = Number.isFinite(step) ? Math.max(0, Math.min(5, Math.floor(step))) : 0;
     const scale = [1046.5, 1174.66, 1318.51, 1567.98, 1760.0, 2093.0] as const;
     const freq = scale[clamped] ?? 1046.5;
-    const t = this.ctx.currentTime;
+    const t = sched.startTime;
+    const g = sched.gainScale;
 
-    this.playTone(freq, t, 0.22, 'triangle', 0.2, this.sfxGain);
-    this.playTone(freq * 2, t, 0.14, 'sine', 0.11, this.sfxGain);
-    this.playTone(freq * 3, t, 0.07, 'sine', 0.05, this.sfxGain);
+    this.playTone(freq, t, 0.2, 'triangle', 0.15 * g, this.sfxGain);
+    this.playTone(freq * 2, t, 0.13, 'sine', 0.075 * g, this.sfxGain, 6500);
+    this.playTone(freq * 3, t, 0.065, 'sine', 0.032 * g, this.sfxGain, 6500);
 
     if (clamped === 5) {
       // Sparkling octave-up overtone shimmer at MAX chain
-      this.playTone(freq * 2, t + 0.035, 0.28, 'sine', 0.13, this.sfxGain);
-      this.playTone(freq * 3, t + 0.065, 0.22, 'triangle', 0.08, this.sfxGain);
-      this.playTone(freq * 4, t + 0.09, 0.18, 'sine', 0.06, this.sfxGain);
+      this.playTone(freq * 2, t + 0.035, 0.24, 'sine', 0.085 * g, this.sfxGain, 6500);
+      this.playTone(freq * 3, t + 0.065, 0.19, 'triangle', 0.05 * g, this.sfxGain, 6500);
+      this.playTone(freq * 4, t + 0.09, 0.15, 'sine', 0.03 * g, this.sfxGain, 6500);
     }
   }
 
   /**
-   * Triggers a synthesized retro arcade sound effect.
-   * Slightly rate-limits rapid `shoot`, `hit`, and `tally` calls to stay crisp.
+   * Triggers a synthesized retro arcade sound effect with per-SFX cooldown gating
+   * and dynamic polyphony scaling to stay punchy and clip-free.
    */
   public playSfx(sfx: SfxId): void {
-    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    if (sfx === 'shoot') {
-      if (nowMs - this.lastShootMs < 46) return;
-      this.lastShootMs = nowMs;
-    } else if (sfx === 'hit') {
-      if (nowMs - this.lastHitMs < 42) return;
-      this.lastHitMs = nowMs;
-    } else if (sfx === 'tally') {
-      if (nowMs - this.lastTallyMs < 45) return;
-      this.lastTallyMs = nowMs;
-    }
-
     if (sfx === 'medal') {
       this.playMedal(0);
       return;
@@ -542,63 +552,67 @@ export class ArcadeAudio {
     if (this.ctx.state === 'suspended') return;
 
     const t = this.ctx.currentTime;
+    const gate = this.mixer.tryTriggerSfx(sfx, t);
+    if (!gate.allowed) return;
+    const scale = gate.gainScale;
+
     switch (sfx) {
       case 'shoot':
-        this.sfxShoot(t);
+        this.sfxShoot(t, scale);
         break;
       case 'hit':
-        this.sfxHit(t);
+        this.sfxHit(t, scale);
         break;
       case 'explode':
-        this.sfxExplode(t);
+        this.sfxExplode(t, scale);
         break;
       case 'graze':
-        this.sfxGraze(t);
+        this.sfxGraze(t, scale);
         break;
       case 'pickup':
-        this.sfxPickup(t);
+        this.sfxPickup(t, scale);
         break;
       case 'arch':
-        this.sfxArch(t);
+        this.sfxArch(t, scale);
         break;
       case 'powerup':
-        this.sfxPowerup(t);
+        this.sfxPowerup(t, scale);
         break;
       case 'dash':
-        this.sfxDash(t);
+        this.sfxDash(t, scale);
         break;
       case 'ipo':
-        this.sfxIpo(t);
+        this.sfxIpo(t, scale);
         break;
       case 'bonk':
-        this.sfxBonk(t);
+        this.sfxBonk(t, scale);
         break;
       case 'hurt':
-        this.sfxHurt(t);
+        this.sfxHurt(t, scale);
         break;
       case 'clear':
-        this.sfxClear(t);
+        this.sfxClear(t, scale);
         break;
       case 'ui':
-        this.sfxUi(t);
+        this.sfxUi(t, scale);
         break;
       case 'coin':
-        this.sfxCoin(t);
+        this.sfxCoin(t, scale);
         break;
       case 'warning':
-        this.sfxWarning(t);
+        this.sfxWarning(t, scale);
         break;
       case 'extend':
-        this.sfxExtend(t);
+        this.sfxExtend(t, scale);
         break;
       case 'tally':
-        this.sfxTally(t);
+        this.sfxTally(t, scale);
         break;
       case 'stamp':
-        this.sfxStamp(t);
+        this.sfxStamp(t, scale);
         break;
       case 'wipe':
-        this.sfxWipe(t);
+        this.sfxWipe(t, scale);
         break;
     }
   }
@@ -749,11 +763,14 @@ export class ArcadeAudio {
     osc.type = type;
     osc.frequency.setValueAtTime(freq, startTime);
 
-    const attack = 0.004;
+    const attack = Math.min(0.004, duration * 0.25);
     const releaseStart = Math.max(startTime + attack, startTime + duration - 0.02);
+    const safePeak = Math.max(0.0002, peakGain);
     gain.gain.setValueAtTime(0.0001, startTime);
-    gain.gain.linearRampToValueAtTime(peakGain, startTime + attack);
-    gain.gain.setValueAtTime(peakGain * 0.85, releaseStart);
+    gain.gain.linearRampToValueAtTime(safePeak, startTime + attack);
+    if (releaseStart > startTime + attack + 0.002) {
+      gain.gain.linearRampToValueAtTime(safePeak * 0.82, releaseStart);
+    }
     gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
 
     if (lowpassHz) {
@@ -780,7 +797,8 @@ export class ArcadeAudio {
       osc.type = 'sine';
       osc.frequency.setValueAtTime(165, time);
       osc.frequency.exponentialRampToValueAtTime(42, time + 0.078);
-      gain.gain.setValueAtTime(0.4, time);
+      gain.gain.setValueAtTime(0.0001, time);
+      gain.gain.linearRampToValueAtTime(0.4, time + 0.0025);
       gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.105);
       osc.connect(gain);
       gain.connect(this.bgmGain);
@@ -796,7 +814,8 @@ export class ArcadeAudio {
       body.type = 'triangle';
       body.frequency.setValueAtTime(190, time);
       body.frequency.exponentialRampToValueAtTime(105, time + 0.07);
-      bodyGain.gain.setValueAtTime(0.14, time);
+      bodyGain.gain.setValueAtTime(0.0001, time);
+      bodyGain.gain.linearRampToValueAtTime(0.14, time + 0.0025);
       bodyGain.gain.exponentialRampToValueAtTime(0.0001, time + 0.08);
       body.connect(bodyGain);
       bodyGain.connect(this.bgmGain);
@@ -836,7 +855,9 @@ export class ArcadeAudio {
     }
 
     const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(peakGain, startTime);
+    const safePeak = Math.max(0.0002, peakGain);
+    gain.gain.setValueAtTime(0.0001, startTime);
+    gain.gain.linearRampToValueAtTime(safePeak, startTime + Math.min(0.0025, duration * 0.25));
     gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
 
     src.connect(filter);
@@ -860,7 +881,7 @@ export class ArcadeAudio {
   // --- Signature SFX ---
 
   /** Soft short laser-bubble pip (very gentle volume so rapid fire never fatigues). */
-  private sfxShoot(t: number): void {
+  private sfxShoot(t: number, scale = 1): void {
     if (!this.ctx || !this.sfxGain) return;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -869,7 +890,7 @@ export class ArcadeAudio {
     osc.frequency.exponentialRampToValueAtTime(1180, t + 0.018);
     osc.frequency.exponentialRampToValueAtTime(420, t + 0.055);
     gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.linearRampToValueAtTime(0.075, t + 0.004);
+    gain.gain.linearRampToValueAtTime(0.075 * scale, t + 0.004);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
     osc.connect(gain);
     gain.connect(this.sfxGain);
@@ -878,32 +899,34 @@ export class ArcadeAudio {
   }
 
   /** Crisp light impact tick for enemy armor hits. */
-  private sfxHit(t: number): void {
+  private sfxHit(t: number, scale = 1): void {
     if (!this.ctx || !this.sfxGain) return;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(340, t);
     osc.frequency.exponentialRampToValueAtTime(140, t + 0.045);
-    gain.gain.setValueAtTime(0.11, t);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(0.11 * scale, t + 0.0025);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
     osc.connect(gain);
     gain.connect(this.sfxGain);
     osc.start(t);
     osc.stop(t + 0.055);
-    this.playNoiseBurst(t, 0.028, 2800, 'bandpass', 0.06, this.sfxGain);
+    this.playNoiseBurst(t, 0.028, 2800, 'bandpass', 0.06 * scale, this.sfxGain);
   }
 
   /** Retro crunchy filtered noise boom. */
-  private sfxExplode(t: number): void {
+  private sfxExplode(t: number, scale = 1): void {
     if (!this.ctx || !this.sfxGain) return;
-    this.playNoiseBurst(t, 0.36, 1600, 'lowpass', 0.32, this.sfxGain, 90);
+    this.playNoiseBurst(t, 0.36, 1600, 'lowpass', 0.3 * scale, this.sfxGain, 90);
     const sub = this.ctx.createOscillator();
     const subGain = this.ctx.createGain();
     sub.type = 'sawtooth';
     sub.frequency.setValueAtTime(125, t);
     sub.frequency.exponentialRampToValueAtTime(32, t + 0.28);
-    subGain.gain.setValueAtTime(0.24, t);
+    subGain.gain.setValueAtTime(0.0001, t);
+    subGain.gain.linearRampToValueAtTime(0.22 * scale, t + 0.0025);
     subGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
     sub.connect(subGain);
     subGain.connect(this.sfxGain);
@@ -912,7 +935,7 @@ export class ArcadeAudio {
   }
 
   /** Sparkling high crystalline tick for bullet graze. */
-  private sfxGraze(t: number): void {
+  private sfxGraze(t: number, scale = 1): void {
     if (!this.ctx || !this.sfxGain) return;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -920,7 +943,7 @@ export class ArcadeAudio {
     osc.frequency.setValueAtTime(2200, t);
     osc.frequency.exponentialRampToValueAtTime(3300, t + 0.045);
     gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.linearRampToValueAtTime(0.11, t + 0.003);
+    gain.gain.linearRampToValueAtTime(0.1 * scale, t + 0.003);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);
     osc.connect(gain);
     gain.connect(this.sfxGain);
@@ -929,56 +952,56 @@ export class ArcadeAudio {
   }
 
   /** Cheerful double-blip arcade gem/coin pickup. */
-  private sfxPickup(t: number): void {
+  private sfxPickup(t: number, scale = 1): void {
     if (!this.ctx || !this.sfxGain) return;
-    this.playTone(987.77, t, 0.06, 'square', 0.12, this.sfxGain, 4000);
-    this.playTone(1318.51, t + 0.055, 0.11, 'square', 0.13, this.sfxGain, 4400);
+    this.playTone(987.77, t, 0.06, 'square', 0.11 * scale, this.sfxGain, 4000);
+    this.playTone(1318.51, t + 0.055, 0.11, 'square', 0.12 * scale, this.sfxGain, 4400);
   }
 
   /** Happy ascending major-triad arcade chime for Golden Arch pass-through. */
-  private sfxArch(t: number): void {
+  private sfxArch(t: number, scale = 1): void {
     if (!this.ctx || !this.sfxGain) return;
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((hz, idx) => {
       const onset = t + idx * 0.055;
-      this.playTone(hz, onset, 0.16, 'triangle', 0.2, this.sfxGain!);
-      this.playTone(hz * 2, onset, 0.11, 'sine', 0.08, this.sfxGain!);
+      this.playTone(hz, onset, 0.16, 'triangle', 0.18 * scale, this.sfxGain!);
+      this.playTone(hz * 2, onset, 0.11, 'sine', 0.07 * scale, this.sfxGain!, 6500);
     });
   }
 
   /** Sparkling rising arpeggio for weapon/fizz upgrades. */
-  private sfxPowerup(t: number): void {
+  private sfxPowerup(t: number, scale = 1): void {
     if (!this.ctx || !this.sfxGain) return;
     const notes = [587.33, 739.99, 880, 1174.66, 1479.98];
     notes.forEach((hz, idx) => {
       const onset = t + idx * 0.048;
-      this.playTone(hz, onset, 0.14, 'square', 0.13, this.sfxGain!, 4200);
+      this.playTone(hz, onset, 0.14, 'square', 0.12 * scale, this.sfxGain!, 4200);
     });
   }
 
   /** Crisp soda-can tab click + fizzy filtered white-noise whoosh. */
-  private sfxDash(t: number): void {
+  private sfxDash(t: number, scale = 1): void {
     if (!this.ctx || !this.sfxGain) return;
     // Metallic pull-tab click
-    this.playTone(1950, t, 0.025, 'triangle', 0.2, this.sfxGain);
-    this.playTone(2850, t + 0.012, 0.03, 'square', 0.11, this.sfxGain, 5000);
+    this.playTone(1950, t, 0.025, 'triangle', 0.18 * scale, this.sfxGain);
+    this.playTone(2850, t + 0.012, 0.03, 'square', 0.1 * scale, this.sfxGain, 5000);
     // Carbonated fizz whoosh
-    this.playNoiseBurst(t + 0.015, 0.22, 4800, 'bandpass', 0.22, this.sfxGain, 1100);
+    this.playNoiseBurst(t + 0.015, 0.22, 4800, 'bandpass', 0.2 * scale, this.sfxGain, 1100);
   }
 
   /**
    * Iconic resonant metallic Golden Market Bell "DONG!"
    * (stacked inharmonic FM/triangle partials decaying over ~1.4s) + triumphant fizz roar!
    */
-  private sfxIpo(t: number): void {
+  private sfxIpo(t: number, scale = 1): void {
     if (!this.ctx || !this.sfxGain) return;
     const fundamental = 440;
     const partials: ReadonlyArray<readonly [number, number, number]> = [
-      [1.0, 0.3, 1.45],
-      [2.0, 0.18, 1.2],
-      [2.76, 0.14, 0.95],
-      [4.07, 0.09, 0.7],
-      [5.43, 0.06, 0.5],
+      [1.0, 0.28, 1.45],
+      [2.0, 0.16, 1.2],
+      [2.76, 0.12, 0.95],
+      [4.07, 0.08, 0.7],
+      [5.43, 0.05, 0.5],
     ];
 
     // FM strike modulator for authentic bronze bell clang transient
@@ -1002,7 +1025,7 @@ export class ArcadeAudio {
         modGain.connect(osc.frequency);
       }
       gain.gain.setValueAtTime(0.0001, t);
-      gain.gain.linearRampToValueAtTime(amp, t + 0.004);
+      gain.gain.linearRampToValueAtTime(amp * scale, t + 0.004);
       gain.gain.exponentialRampToValueAtTime(0.0001, t + decay);
       osc.connect(gain);
       gain.connect(this.sfxGain);
@@ -1011,18 +1034,19 @@ export class ArcadeAudio {
     });
 
     // Triumphant carbonated fizz roar underneath
-    this.playNoiseBurst(t + 0.02, 0.58, 5200, 'bandpass', 0.24, this.sfxGain, 900);
+    this.playNoiseBurst(t + 0.02, 0.58, 5200, 'bandpass', 0.22 * scale, this.sfxGain, 900);
   }
 
   /** Comic punchy descending triangle thump + quick pop. */
-  private sfxBonk(t: number): void {
+  private sfxBonk(t: number, scale = 1): void {
     if (!this.ctx || !this.sfxGain) return;
     const thump = this.ctx.createOscillator();
     const thumpGain = this.ctx.createGain();
     thump.type = 'triangle';
     thump.frequency.setValueAtTime(260, t);
     thump.frequency.exponentialRampToValueAtTime(68, t + 0.13);
-    thumpGain.gain.setValueAtTime(0.3, t);
+    thumpGain.gain.setValueAtTime(0.0001, t);
+    thumpGain.gain.linearRampToValueAtTime(0.28 * scale, t + 0.0025);
     thumpGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
     thump.connect(thumpGain);
     thumpGain.connect(this.sfxGain);
@@ -1034,7 +1058,8 @@ export class ArcadeAudio {
     pop.type = 'sine';
     pop.frequency.setValueAtTime(420, t + 0.035);
     pop.frequency.exponentialRampToValueAtTime(740, t + 0.085);
-    popGain.gain.setValueAtTime(0.14, t + 0.035);
+    popGain.gain.setValueAtTime(0.0001, t + 0.035);
+    popGain.gain.linearRampToValueAtTime(0.13 * scale, t + 0.0375);
     popGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.095);
     pop.connect(popGain);
     popGain.connect(this.sfxGain);
@@ -1043,15 +1068,16 @@ export class ArcadeAudio {
   }
 
   /** Icy crunch noise burst + low pitch drop. */
-  private sfxHurt(t: number): void {
+  private sfxHurt(t: number, scale = 1): void {
     if (!this.ctx || !this.sfxGain) return;
-    this.playNoiseBurst(t, 0.2, 3400, 'highpass', 0.26, this.sfxGain, 600);
+    this.playNoiseBurst(t, 0.2, 3400, 'highpass', 0.24 * scale, this.sfxGain, 600);
     const drop = this.ctx.createOscillator();
     const dropGain = this.ctx.createGain();
     drop.type = 'sawtooth';
     drop.frequency.setValueAtTime(240, t);
     drop.frequency.exponentialRampToValueAtTime(52, t + 0.22);
-    dropGain.gain.setValueAtTime(0.24, t);
+    dropGain.gain.setValueAtTime(0.0001, t);
+    dropGain.gain.linearRampToValueAtTime(0.22 * scale, t + 0.0025);
     dropGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
     drop.connect(dropGain);
     dropGain.connect(this.sfxGain);
@@ -1060,37 +1086,37 @@ export class ArcadeAudio {
   }
 
   /** Bright triumphant 4-note chord fanfare for stage clear. */
-  private sfxClear(t: number): void {
+  private sfxClear(t: number, scale = 1): void {
     if (!this.ctx || !this.sfxGain) return;
     const fanfare = [523.25, 659.25, 783.99, 1046.5];
     fanfare.forEach((hz, idx) => {
       const onset = t + idx * 0.11;
       const dur = idx === fanfare.length - 1 ? 0.55 : 0.16;
-      this.playTone(hz, onset, dur, 'square', 0.15, this.sfxGain!, 4200);
-      this.playTone(hz * 0.5, onset, dur, 'triangle', 0.14, this.sfxGain!);
+      this.playTone(hz, onset, dur, 'square', 0.14 * scale, this.sfxGain!, 4200);
+      this.playTone(hz * 0.5, onset, dur, 'triangle', 0.13 * scale, this.sfxGain!);
     });
   }
 
   /** Clean tactile retro button chirp. */
-  private sfxUi(t: number): void {
+  private sfxUi(t: number, scale = 1): void {
     if (!this.ctx || !this.sfxGain) return;
-    this.playTone(1046.5, t, 0.045, 'square', 0.1, this.sfxGain, 3600);
-    this.playTone(1396.91, t + 0.032, 0.055, 'triangle', 0.1, this.sfxGain);
+    this.playTone(1046.5, t, 0.045, 'square', 0.095 * scale, this.sfxGain, 3600);
+    this.playTone(1396.91, t + 0.032, 0.055, 'triangle', 0.095 * scale, this.sfxGain);
   }
 
   /** Unmistakable metallic coin-insert KA-CHINK! (B5 -> E6 sustained dual-harmonic ring). */
-  private sfxCoin(t: number): void {
+  private sfxCoin(t: number, scale = 1): void {
     if (!this.ctx || !this.sfxGain) return;
     // Crisp B5 strike
-    this.playTone(987.77, t, 0.075, 'square', 0.15, this.sfxGain, 4800);
-    this.playTone(1975.53, t, 0.045, 'sine', 0.09, this.sfxGain);
+    this.playTone(987.77, t, 0.075, 'square', 0.14 * scale, this.sfxGain, 4800);
+    this.playTone(1975.53, t, 0.045, 'sine', 0.08 * scale, this.sfxGain);
 
     // Bright E6 sustained dual-harmonic ring at t + 0.075 decaying ~0.45s
     const ringStart = t + 0.075;
     const ringDecay = 0.45;
     const partials: ReadonlyArray<readonly [number, OscillatorType, number]> = [
-      [1318.51, 'square', 0.14],
-      [2637.02, 'sine', 0.12],
+      [1318.51, 'square', 0.13 * scale],
+      [2637.02, 'sine', 0.11 * scale],
     ];
     for (const [hz, wave, peak] of partials) {
       const osc = this.ctx.createOscillator();
@@ -1116,7 +1142,7 @@ export class ArcadeAudio {
   }
 
   /** Authentic 90s Boss Klaxon siren (480Hz -> 880Hz -> 480Hz sawtooth+square through lowpass). */
-  private sfxWarning(t: number): void {
+  private sfxWarning(t: number, scale = 1): void {
     if (!this.ctx || !this.sfxGain) return;
     const dur = 0.58;
     const mid = t + dur * 0.5;
@@ -1131,8 +1157,8 @@ export class ArcadeAudio {
 
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.linearRampToValueAtTime(0.22, t + 0.025);
-    gain.gain.setValueAtTime(0.2, end - 0.04);
+    gain.gain.linearRampToValueAtTime(0.2 * scale, t + 0.025);
+    gain.gain.linearRampToValueAtTime(0.18 * scale, end - 0.04);
     gain.gain.exponentialRampToValueAtTime(0.0001, end);
 
     filter.connect(gain);
@@ -1152,52 +1178,53 @@ export class ArcadeAudio {
   }
 
   /** Joyful 6-note rising 1UP / EXTEND fanfare (C5-E5-G5-C6-E6-G6). */
-  private sfxExtend(t: number): void {
+  private sfxExtend(t: number, scale = 1): void {
     if (!this.ctx || !this.sfxGain) return;
     const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98] as const;
     notes.forEach((hz, idx) => {
       const onset = t + idx * 0.068;
       const dur = idx === notes.length - 1 ? 0.34 : 0.1;
-      this.playTone(hz, onset, dur, 'square', 0.12, this.sfxGain!, 4400);
-      this.playTone(hz, onset, dur, 'triangle', 0.15, this.sfxGain!);
+      this.playTone(hz, onset, dur, 'square', 0.11 * scale, this.sfxGain!, 4400);
+      this.playTone(hz, onset, dur, 'triangle', 0.14 * scale, this.sfxGain!);
     });
   }
 
   /** Ultra-short crisp digital counter blip for score tally ticks. */
-  private sfxTally(t: number): void {
+  private sfxTally(t: number, scale = 1): void {
     if (!this.ctx || !this.sfxGain) return;
-    this.playTone(1567.98, t, 0.028, 'square', 0.09, this.sfxGain, 4400);
+    this.playTone(1567.98, t, 0.028, 'square', 0.085 * scale, this.sfxGain, 4400);
   }
 
   /** Heavy comic ink-stamp thud (low sine drop + short noise slap) + bright ping. */
-  private sfxStamp(t: number): void {
+  private sfxStamp(t: number, scale = 1): void {
     if (!this.ctx || !this.sfxGain) return;
     const thud = this.ctx.createOscillator();
     const thudGain = this.ctx.createGain();
     thud.type = 'sine';
     thud.frequency.setValueAtTime(190, t);
     thud.frequency.exponentialRampToValueAtTime(44, t + 0.12);
-    thudGain.gain.setValueAtTime(0.34, t);
+    thudGain.gain.setValueAtTime(0.0001, t);
+    thudGain.gain.linearRampToValueAtTime(0.32 * scale, t + 0.0025);
     thudGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
     thud.connect(thudGain);
     thudGain.connect(this.sfxGain);
     thud.start(t);
     thud.stop(t + 0.15);
 
-    this.playNoiseBurst(t, 0.045, 1800, 'bandpass', 0.22, this.sfxGain, 400);
-    this.playTone(1318.51, t + 0.02, 0.12, 'triangle', 0.16, this.sfxGain);
-    this.playTone(2637.02, t + 0.02, 0.08, 'sine', 0.08, this.sfxGain);
+    this.playNoiseBurst(t, 0.045, 1800, 'bandpass', 0.2 * scale, this.sfxGain, 400);
+    this.playTone(1318.51, t + 0.02, 0.12, 'triangle', 0.15 * scale, this.sfxGain);
+    this.playTone(2637.02, t + 0.02, 0.08, 'sine', 0.075 * scale, this.sfxGain);
   }
 
   /** Triumphant formation-clear chord chime (G5, B5, D6, G6 quick arpeggio). */
-  private sfxWipe(t: number): void {
+  private sfxWipe(t: number, scale = 1): void {
     if (!this.ctx || !this.sfxGain) return;
     const notes = [783.99, 987.77, 1174.66, 1567.98] as const;
     notes.forEach((hz, idx) => {
       const onset = t + idx * 0.045;
       const dur = idx === notes.length - 1 ? 0.28 : 0.13;
-      this.playTone(hz, onset, dur, 'triangle', 0.17, this.sfxGain!);
-      this.playTone(hz * 2, onset, dur * 0.75, 'sine', 0.07, this.sfxGain!);
+      this.playTone(hz, onset, dur, 'triangle', 0.15 * scale, this.sfxGain!);
+      this.playTone(hz * 2, onset, dur * 0.75, 'sine', 0.065 * scale, this.sfxGain!, 6500);
     });
   }
 }

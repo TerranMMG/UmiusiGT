@@ -93,7 +93,39 @@ function isBossFlashActive(hitFlash: number, time: number): boolean {
   return hitFlash > 0.088;
 }
 
-/** Draw a crisp integer-pixel circle outline using mid-point steps (zero AA!). */
+const ditherPatternCache = new WeakMap<
+  CanvasRenderingContext2D,
+  Map<string, CanvasPattern | null>
+>();
+
+function getDitherPattern(
+  pctx: CanvasRenderingContext2D,
+  color: string,
+): CanvasPattern | null {
+  let byColor = ditherPatternCache.get(pctx);
+  if (!byColor) {
+    byColor = new Map<string, CanvasPattern | null>();
+    ditherPatternCache.set(pctx, byColor);
+  }
+  if (byColor.has(color)) return byColor.get(color) ?? null;
+
+  const tile = document.createElement('canvas');
+  tile.width = 2;
+  tile.height = 2;
+  const tctx = tile.getContext('2d');
+  if (!tctx) {
+    byColor.set(color, null);
+    return null;
+  }
+  tctx.fillStyle = color;
+  tctx.fillRect(0, 0, 1, 1);
+  tctx.fillRect(1, 1, 1, 1);
+  const pat = pctx.createPattern(tile, 'repeat');
+  byColor.set(color, pat);
+  return pat;
+}
+
+/** Draw a crisp integer-pixel circle outline using midpoint/trig steps (zero AA!). */
 function drawPxRing(
   pctx: CanvasRenderingContext2D,
   cx: number,
@@ -102,22 +134,54 @@ function drawPxRing(
   color: string,
   dashed = false,
   phase = 0,
+  maxW = PIX_W,
+  maxH = PIX_H,
 ): void {
   const ir = Math.max(1, Math.round(r));
   const icx = Math.round(cx);
   const icy = Math.round(cy);
-  const steps = Math.max(16, Math.round(ir * 6));
+  if (icx + ir < 0 || icx - ir >= maxW || icy + ir < 0 || icy - ir >= maxH) return;
+
   pctx.fillStyle = color;
+  const plot = (x: number, y: number): void => {
+    if (x >= 0 && x < maxW && y >= 0 && y < maxH) {
+      pctx.fillRect(x, y, 1, 1);
+    }
+  };
+
+  if (!dashed) {
+    let x = ir;
+    let y = 0;
+    let err = 1 - ir;
+    while (x >= y) {
+      plot(icx + x, icy + y);
+      plot(icx + y, icy + x);
+      plot(icx - y, icy + x);
+      plot(icx - x, icy + y);
+      plot(icx - x, icy - y);
+      plot(icx - y, icy - x);
+      plot(icx + y, icy - x);
+      plot(icx + x, icy - y);
+      y += 1;
+      if (err < 0) {
+        err += 2 * y + 1;
+      } else {
+        x -= 1;
+        err += 2 * (y - x) + 1;
+      }
+    }
+    return;
+  }
+
+  const steps = Math.min(480, Math.max(16, Math.round(ir * 5)));
   for (let i = 0; i < steps; i++) {
-    if (dashed && ((i + phase) & 7) >= 4) continue;
+    if (((i + phase) & 7) >= 4) continue;
     const a = (i / steps) * Math.PI * 2;
-    const x = icx + Math.round(Math.cos(a) * ir);
-    const y = icy + Math.round(Math.sin(a) * ir);
-    pctx.fillRect(x, y, 1, 1);
+    plot(icx + Math.round(Math.cos(a) * ir), icy + Math.round(Math.sin(a) * ir));
   }
 }
 
-/** Draw a filled integer-pixel circle/disk without anti-aliasing. */
+/** Draw a filled integer-pixel circle/disk without anti-aliasing, viewport-clipped with cached 2×2 dither pattern. */
 function fillPxDisk(
   pctx: CanvasRenderingContext2D,
   cx: number,
@@ -125,27 +189,30 @@ function fillPxDisk(
   r: number,
   color: string,
   dither = false,
+  maxW = PIX_W,
+  maxH = PIX_H,
 ): void {
   const ir = Math.round(r);
+  if (ir < 0) return;
   const r2 = ir * ir;
   const icx = Math.round(cx);
   const icy = Math.round(cy);
-  pctx.fillStyle = color;
-  for (let dy = -ir; dy <= ir; dy++) {
+  if (icx + ir < 0 || icx - ir >= maxW || icy + ir < 0 || icy - ir >= maxH) return;
+
+  const dyMin = Math.max(-ir, -icy);
+  const dyMax = Math.min(ir, maxH - 1 - icy);
+  pctx.fillStyle = dither ? (getDitherPattern(pctx, color) ?? color) : color;
+  for (let dy = dyMin; dy <= dyMax; dy++) {
     const dxMax = Math.floor(Math.sqrt(Math.max(0, r2 - dy * dy)));
-    if (!dither) {
-      pctx.fillRect(icx - dxMax, icy + dy, dxMax * 2 + 1, 1);
-    } else {
-      for (let dx = -dxMax; dx <= dxMax; dx++) {
-        if (((icx + dx + icy + dy) & 1) === 0) {
-          pctx.fillRect(icx + dx, icy + dy, 1, 1);
-        }
-      }
+    const x0 = Math.max(0, icx - dxMax);
+    const x1 = Math.min(maxW - 1, icx + dxMax);
+    if (x1 >= x0) {
+      pctx.fillRect(x0, icy + dy, x1 - x0 + 1, 1);
     }
   }
 }
 
-/** Draw a crisp integer-pixel diagonal line (Bresenham). */
+/** Draw a crisp integer-pixel diagonal line (Bresenham), clipped to viewport bounds. */
 function drawPxLine(
   pctx: CanvasRenderingContext2D,
   x0: number,
@@ -168,7 +235,9 @@ function drawPxLine(
   const half = Math.floor(thickness / 2);
   let guard = 0;
   while (guard++ < 1000) {
-    pctx.fillRect(ix0 - half, iy0 - half, thickness, thickness);
+    if (ix0 >= -half && ix0 < PIX_W + half && iy0 >= -half && iy0 < PIX_H + half) {
+      pctx.fillRect(ix0 - half, iy0 - half, thickness, thickness);
+    }
     if (ix0 === ix1 && iy0 === iy1) break;
     const e2 = 2 * err;
     if (e2 >= dy) {
@@ -204,6 +273,16 @@ export class ComicRenderer {
   private offCanvas: HTMLCanvasElement;
   private pctx: CanvasRenderingContext2D;
   private sprites: PixelSpriteBank;
+  private bgTitleCanvas: HTMLCanvasElement;
+  private bgStageCanvases: [HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement];
+  private nebulaAmberSprite: HTMLCanvasElement;
+  private nebulaMagentaSprite: HTMLCanvasElement;
+  private highwayRailsCanvas: HTMLCanvasElement;
+  private foamSprite: HTMLCanvasElement;
+  private proximaPulseCache = new Map<number, HTMLCanvasElement>();
+  private hcHaloCache = new Map<string, HTMLCanvasElement>();
+  private bossBarGrad: CanvasGradient | null = null;
+  private bossBarGradCtx: CanvasRenderingContext2D | null = null;
 
   constructor() {
     this.offCanvas = document.createElement('canvas');
@@ -214,6 +293,89 @@ export class ComicRenderer {
     g.imageSmoothingEnabled = false;
     this.pctx = g;
     this.sprites = new PixelSpriteBank();
+
+    this.bgTitleCanvas = this.bakeSkyCanvas(['#0B081C', '#100C28', '#151034', '#130D24']);
+    const s1 = this.bakeSkyCanvas(['#0B081C', '#110E2E', '#161742', '#1B2D66', '#1C4888']);
+    const s1Ctx = s1.getContext('2d')!;
+    const ecx = Math.round(PIX_W / 2);
+    const ecy = PIX_H + 145;
+    fillPxDisk(s1Ctx, ecx, ecy, 212, '#3BA8D9', true);
+    fillPxDisk(s1Ctx, ecx, ecy, 206, '#63F2FF');
+    fillPxDisk(s1Ctx, ecx, ecy, 204, '#1F67C2');
+
+    const s2 = this.bakeSkyCanvas(['#120826', '#210D3B', '#37144E', '#521B54', '#6C1E4D']);
+    const s3 = this.bakeSkyCanvas(['#24061D', '#3D0B28', '#5B1231', '#420F2C', '#1D0A26']);
+    this.bgStageCanvases = [s1, s2, s3];
+
+    this.nebulaAmberSprite = this.makeOffscreen(116, 116);
+    const naCtx = this.nebulaAmberSprite.getContext('2d')!;
+    fillPxDisk(naCtx, 58, 58, 56, '#D96B27', true, 116, 116);
+    fillPxDisk(naCtx, 66, 50, 32, '#F5A642', true, 116, 116);
+
+    this.nebulaMagentaSprite = this.makeOffscreen(132, 132);
+    const nmCtx = this.nebulaMagentaSprite.getContext('2d')!;
+    fillPxDisk(nmCtx, 66, 66, 64, '#C4246A', true, 132, 132);
+    fillPxDisk(nmCtx, 58, 60, 36, '#FF66A6', true, 132, 132);
+
+    this.highwayRailsCanvas = this.makeOffscreen(PIX_W, PIX_H);
+    const hrCtx = this.highwayRailsCanvas.getContext('2d')!;
+    drawPxLine(hrCtx, 102, 0, 34, PIX_H, '#25607B', 1);
+    drawPxLine(hrCtx, 168, 0, 236, PIX_H, '#25607B', 1);
+
+    this.foamSprite = this.makeOffscreen(31, 31);
+    const fCtx = this.foamSprite.getContext('2d')!;
+    fillPxDisk(fCtx, 15, 15, 14, '#C9FAFF', true, 31, 31);
+    drawPxRing(fCtx, 15, 15, 14, '#63F2FF', false, 0, 31, 31);
+  }
+
+  private makeOffscreen(w: number, h: number): HTMLCanvasElement {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    return c;
+  }
+
+  private bakeSkyCanvas(stops: readonly string[]): HTMLCanvasElement {
+    const c = this.makeOffscreen(PIX_W, PIX_H);
+    const g = c.getContext('2d')!;
+    this.drawBandedSky(g, stops);
+    return c;
+  }
+
+  private getProximaSprite(pulse: number): HTMLCanvasElement {
+    const cached = this.proximaPulseCache.get(pulse);
+    if (cached) return cached;
+    const h = 205;
+    const c = this.makeOffscreen(PIX_W, h);
+    const g = c.getContext('2d')!;
+    const sx = Math.round(PIX_W / 2);
+    const sy = 82;
+    drawPxRing(g, sx - 76, sy - 4, 24, '#FFC928', false, 0, PIX_W, h);
+    drawPxRing(g, sx + 76, sy + 2, 26, '#FF7D2E', false, 0, PIX_W, h);
+    fillPxDisk(g, sx, sy, 106 + pulse, '#C4246A', true, PIX_W, h);
+    fillPxDisk(g, sx, sy, 88 + pulse, '#E8353E', false, PIX_W, h);
+    fillPxDisk(g, sx - 8, sy - 10, 56, '#FF6842', true, PIX_W, h);
+    fillPxDisk(g, sx - 12, sy - 16, 32, '#FF9E3B', true, PIX_W, h);
+    g.fillStyle = '#7D1219';
+    g.fillRect(sx + 20, sy + 10, 14, 6);
+    g.fillRect(sx - 32, sy + 18, 10, 5);
+    g.fillRect(sx + 8, sy - 28, 12, 4);
+    this.proximaPulseCache.set(pulse, c);
+    return c;
+  }
+
+  private getHcHaloSprite(cr: number, pulseCol: string): HTMLCanvasElement {
+    const key = `${cr}:${pulseCol}`;
+    const cached = this.hcHaloCache.get(key);
+    if (cached) return cached;
+    const center = cr + 2;
+    const size = center * 2 + 1;
+    const c = this.makeOffscreen(size, size);
+    const g = c.getContext('2d')!;
+    drawPxRing(g, center, center, cr + 1, '#090612', false, 0, size, size);
+    drawPxRing(g, center, center, cr, pulseCol, false, 0, size, size);
+    this.hcHaloCache.set(key, c);
+    return c;
   }
 
   public getCrewOffsets(
@@ -378,7 +540,7 @@ export class ComicRenderer {
 
   /** Calm starfield-only cosmos shown behind the title screen and title modals (DIP, etc.). */
   private drawTitleStarfield(pctx: CanvasRenderingContext2D, data: RenderContextData): void {
-    this.drawBandedSky(pctx, ['#0B081C', '#100C28', '#151034', '#130D24']);
+    pctx.drawImage(this.bgTitleCanvas, 0, 0);
     for (const s of data.stars) {
       const sx = px(s.x);
       const sy = px(s.y);
@@ -394,15 +556,10 @@ export class ComicRenderer {
 
   private drawBackground(pctx: CanvasRenderingContext2D, data: RenderContextData): void {
     const { stageIndex, time, stars, bgProps } = data;
+    const stageBg = this.bgStageCanvases[stageIndex] ?? this.bgStageCanvases[0];
+    pctx.drawImage(stageBg, 0, 0);
 
     if (stageIndex === 0) {
-      this.drawBandedSky(pctx, ['#0B081C', '#110E2E', '#161742', '#1B2D66', '#1C4888']);
-      // Pixel Earth horizon with atmospheric cyan rim & stepped continents
-      const ecx = Math.round(PIX_W / 2);
-      const ecy = PIX_H + 145;
-      fillPxDisk(pctx, ecx, ecy, 212, '#3BA8D9', true);
-      fillPxDisk(pctx, ecx, ecy, 206, '#63F2FF');
-      fillPxDisk(pctx, ecx, ecy, 204, '#1F67C2');
       // Stepped pixel continents
       const cDrift = Math.round((time * 2) % 30);
       fillPxDisk(pctx, 76 + Math.floor(cDrift * 0.15), PIX_H - 18, 28, '#32A885');
@@ -416,47 +573,41 @@ export class ComicRenderer {
       pctx.fillRect(168 - drift, PIX_H - 9, 52, 5);
       pctx.fillRect(182 - drift, PIX_H - 13, 28, 4);
     } else if (stageIndex === 1) {
-      this.drawBandedSky(pctx, ['#120826', '#210D3B', '#37144E', '#521B54', '#6C1E4D']);
-      // Dithered amber & magenta Fryer Nebula clouds
+      // Pre-baked amber & magenta Fryer Nebula clouds
       const s1 = Math.round(Math.sin(time * 0.4) * 6);
-      fillPxDisk(pctx, 48, 106 + s1, 56, '#D96B27', true);
-      fillPxDisk(pctx, 56, 98 + s1, 32, '#F5A642', true);
-      fillPxDisk(pctx, 218, 210 - s1, 64, '#C4246A', true);
-      fillPxDisk(pctx, 210, 204 - s1, 36, '#FF66A6', true);
+      pctx.drawImage(this.nebulaAmberSprite, 48 - 58, 106 + s1 - 58);
+      pctx.drawImage(this.nebulaMagentaSprite, 218 - 66, 210 - s1 - 66);
     } else {
-      this.drawBandedSky(pctx, ['#24061D', '#3D0B28', '#5B1231', '#420F2C', '#1D0A26']);
-      // Proxima Centauri red dwarf with pixel flare loops & sunspots
+      // Pre-baked Proxima Centauri red dwarf per integer pulse
       const pulse = Math.round(Math.sin(time * 1.4) * 3);
       const sx = Math.round(PIX_W / 2);
       const sy = 82;
-      drawPxRing(pctx, sx - 76, sy - 4, 24, '#FFC928', false);
-      drawPxRing(pctx, sx + 76, sy + 2, 26, '#FF7D2E', false);
-      fillPxDisk(pctx, sx, sy, 106 + pulse, '#C4246A', true);
-      fillPxDisk(pctx, sx, sy, 88 + pulse, '#E8353E');
-      fillPxDisk(pctx, sx - 8, sy - 10, 56, '#FF6842', true);
-      fillPxDisk(pctx, sx - 12, sy - 16, 32, '#FF9E3B', true);
-      // Stepped pixel sunspots
-      pctx.fillStyle = '#7D1219';
-      pctx.fillRect(sx + 20, sy + 10, 14, 6);
-      pctx.fillRect(sx - 32, sy + 18, 10, 5);
-      pctx.fillRect(sx + 8, sy - 28, 12, 4);
+      pctx.drawImage(this.getProximaSprite(pulse), 0, 0);
       drawPxRing(pctx, sx, sy, 118 + pulse, '#FFC928', true, Math.floor(time * 8));
     }
 
-    // Crisp pixel space highway rails & scrolling center dashes + chevrons
-    drawPxLine(pctx, 102, 0, 34, PIX_H, '#25607B', 1);
-    drawPxLine(pctx, 168, 0, 236, PIX_H, '#25607B', 1);
+    // Pre-baked pixel space highway rails & fast scanline scrolling center dashes + chevrons
+    pctx.drawImage(this.highwayRailsCanvas, 0, 0);
 
+    const mid = Math.round(PIX_W / 2);
     const dashOff = Math.floor((time * 92) % 24);
     pctx.fillStyle = '#4BC4D9';
     for (let y = -24 + dashOff; y < PIX_H + 24; y += 24) {
-      pctx.fillRect(PIX_W / 2 - 1, y, 2, 11);
+      pctx.fillRect(mid - 1, y, 2, 11);
     }
     const chevOff = Math.floor((time * 82) % 46);
+    pctx.fillStyle = '#1D4D66';
     for (let y = -20 + chevOff; y < PIX_H + 20; y += 46) {
       const half = 16 + Math.round((y / PIX_H) * 44);
-      drawPxLine(pctx, PIX_W / 2 - half, y + 9, PIX_W / 2, y, '#1D4D66', 1);
-      drawPxLine(pctx, PIX_W / 2, y, PIX_W / 2 + half, y + 9, '#1D4D66', 1);
+      for (let dy = 0; dy < 9; dy++) {
+        const ry = y + dy;
+        if (ry < 0 || ry >= PIX_H) continue;
+        const x0 = Math.round((dy / 9) * half);
+        const x1 = Math.max(x0, Math.round(((dy + 1) / 9) * half) - 1);
+        const segW = x1 - x0 + 1;
+        pctx.fillRect(mid - x0 - segW + 1, ry, segW, 1);
+        pctx.fillRect(mid + x0, ry, segW, 1);
+      }
     }
 
     // Crisp integer pixel stars
@@ -823,8 +974,7 @@ export class ComicRenderer {
       if (highContrast) {
         const cr = Math.max(4, px(b.r) + 2);
         const pulseCol = (Math.floor(time * 12) & 1) === 0 ? '#00FFFF' : '#FFFFFF';
-        drawPxRing(pctx, x, y, cr + 1, '#090612');
-        drawPxRing(pctx, x, y, cr, pulseCol);
+        this.drawBlit(pctx, this.getHcHaloSprite(cr, pulseCol), x, y);
       }
       if (b.style === 'arch-boom') {
         const frame = Math.floor(time * 12 + b.spin) & 3;
@@ -867,10 +1017,17 @@ export class ComicRenderer {
 
   private drawFoamZone(pctx: CanvasRenderingContext2D, f: FoamZone): void {
     const a = Math.max(0, f.life / f.maxLife);
+    const fx = px(f.x);
+    const fy = px(f.y);
+    const fr = px(f.r);
     pctx.save();
     pctx.globalAlpha = a * 0.72;
-    fillPxDisk(pctx, px(f.x), px(f.y), px(f.r), '#C9FAFF', true);
-    drawPxRing(pctx, px(f.x), px(f.y), px(f.r), '#63F2FF');
+    if (fr === 14) {
+      this.drawBlit(pctx, this.foamSprite, fx, fy);
+    } else {
+      fillPxDisk(pctx, fx, fy, fr, '#C9FAFF', true);
+      drawPxRing(pctx, fx, fy, fr, '#63F2FF');
+    }
     pctx.restore();
   }
 
@@ -1181,11 +1338,15 @@ export class ComicRenderer {
       ctx.fillStyle = 'rgba(18, 14, 36, 0.85)';
       ctx.fillRect(bx - 2, by - 2, bw + 4, 14);
       const ratio = Math.max(0, Math.min(1, data.boss.hp / data.boss.maxHp));
-      const bg = ctx.createLinearGradient(bx, 0, bx + bw, 0);
-      bg.addColorStop(0, PALETTE.dinerRed);
-      bg.addColorStop(0.55, PALETTE.orangeHot);
-      bg.addColorStop(1, PALETTE.archYellow);
-      ctx.fillStyle = data.boss.phaseShiftTimer > 0 ? PALETTE.iceCyan : bg;
+      if (!this.bossBarGrad || this.bossBarGradCtx !== ctx) {
+        const bg = ctx.createLinearGradient(bx, 0, bx + bw, 0);
+        bg.addColorStop(0, PALETTE.dinerRed);
+        bg.addColorStop(0.55, PALETTE.orangeHot);
+        bg.addColorStop(1, PALETTE.archYellow);
+        this.bossBarGrad = bg;
+        this.bossBarGradCtx = ctx;
+      }
+      ctx.fillStyle = data.boss.phaseShiftTimer > 0 ? PALETTE.iceCyan : this.bossBarGrad;
       ctx.fillRect(bx, by, bw * ratio, 10);
       ctx.strokeStyle = PALETTE.cream;
       ctx.lineWidth = 1.5;

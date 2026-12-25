@@ -142,9 +142,19 @@ export class ArcadeApp {
 
   private oscCanvas!: HTMLCanvasElement;
   private oscCtx!: CanvasRenderingContext2D;
+  private oscGradMint: CanvasGradient | null = null;
+  private oscGradGold: CanvasGradient | null = null;
   private jukeboxCanvas!: HTMLCanvasElement;
   private jukeboxCtx!: CanvasRenderingContext2D;
   private waveformBuf: Uint8Array<ArrayBuffer> = new Uint8Array(new ArrayBuffer(128));
+  private audioOscRafId = 0;
+  private elCache = new Map<string, HTMLElement>();
+  private iceCubes: HTMLElement[] = [];
+  private crewCardEls = new Map<
+    CrewId,
+    { card: HTMLElement; nameEl: HTMLElement | null; weaponEl: HTMLElement | null }
+  >();
+  private lastMutedIcon: boolean | null = null;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -162,20 +172,24 @@ export class ArcadeApp {
       this.renderHud(snap);
     });
     this.engine.setMenuNavHandler((dir) => this.handleGamepadMenuNav(dir));
-    this.startAudioOscLoop();
   }
 
-  private startAudioOscLoop(): void {
+  private ensureAudioOscLoop(): void {
+    if (this.audioOscRafId !== 0) return;
     const tick = (): void => {
+      if (this.oscMode !== 'audio' && !this.jukeboxOpen) {
+        this.audioOscRafId = 0;
+        return;
+      }
       if (this.oscMode === 'audio') {
         this.drawLiveAudioWave(this.oscCtx, this.oscCanvas.width, this.oscCanvas.height);
       }
       if (this.jukeboxOpen) {
         this.drawLiveAudioWave(this.jukeboxCtx, this.jukeboxCanvas.width, this.jukeboxCanvas.height);
       }
-      requestAnimationFrame(tick);
+      this.audioOscRafId = requestAnimationFrame(tick);
     };
-    requestAnimationFrame(tick);
+    this.audioOscRafId = requestAnimationFrame(tick);
   }
 
   private drawLiveAudioWave(ctx: CanvasRenderingContext2D, w: number, h: number): void {
@@ -279,9 +293,22 @@ export class ArcadeApp {
   }
 
   private q<T extends HTMLElement>(selector: string): T {
+    if (/^#[A-Za-z0-9_-]+$/.test(selector)) {
+      const hit = this.elCache.get(selector);
+      if (hit) return hit as T;
+      const el = this.root.querySelector<T>(selector);
+      if (!el) throw new Error(`Missing UI element: ${selector}`);
+      this.elCache.set(selector, el);
+      return el;
+    }
     const el = this.root.querySelector<T>(selector);
     if (!el) throw new Error(`Missing UI element: ${selector}`);
     return el;
+  }
+
+  private setText(selector: string, value: string): void {
+    const el = this.q(selector);
+    if (el.textContent !== value) el.textContent = value;
   }
 
   private buildShell(): void {
@@ -789,6 +816,12 @@ export class ArcadeApp {
     const osc = this.oscCanvas.getContext('2d');
     if (!osc) throw new Error('Oscilloscope canvas context unavailable');
     this.oscCtx = osc;
+    this.oscGradMint = osc.createLinearGradient(0, 0, 0, this.oscCanvas.height);
+    this.oscGradMint.addColorStop(0, 'rgba(50, 230, 183, 0.42)');
+    this.oscGradMint.addColorStop(1, 'rgba(50, 230, 183, 0.02)');
+    this.oscGradGold = osc.createLinearGradient(0, 0, 0, this.oscCanvas.height);
+    this.oscGradGold.addColorStop(0, 'rgba(255, 201, 40, 0.45)');
+    this.oscGradGold.addColorStop(1, 'rgba(50, 230, 183, 0.02)');
 
     this.jukeboxCanvas = this.q<HTMLCanvasElement>('#jukebox-osc');
     const jctx = this.jukeboxCanvas.getContext('2d');
@@ -797,14 +830,17 @@ export class ArcadeApp {
 
     const iceRow = this.q('#ui-ice-row');
     iceRow.innerHTML = '';
+    this.iceCubes = [];
     for (let i = 0; i < PLAYER_MAX_ICE; i++) {
       const div = document.createElement('div');
       div.className = 'ice-cube';
       iceRow.appendChild(div);
+      this.iceCubes.push(div);
     }
 
     const crewGrid = this.q('#ui-crew-grid');
     crewGrid.innerHTML = '';
+    this.crewCardEls.clear();
     for (const cid of CREW_LIST) {
       const card = document.createElement('div');
       card.className = 'crew-card locked';
@@ -815,6 +851,11 @@ export class ArcadeApp {
         <div class="crew-weapon" data-weapon="${cid}"></div>
       `;
       crewGrid.appendChild(card);
+      this.crewCardEls.set(cid, {
+        card,
+        nameEl: card.querySelector<HTMLElement>(`[data-name="${cid}"]`),
+        weaponEl: card.querySelector<HTMLElement>(`[data-weapon="${cid}"]`),
+      });
     }
 
     this.buildWheelSlots();
@@ -1087,6 +1128,7 @@ export class ArcadeApp {
       this.oscMode = this.oscMode === 'combo' ? 'audio' : 'combo';
       this.engine.audio.unlock();
       this.engine.audio.playSfx('ui');
+      if (this.oscMode === 'audio') this.ensureAudioOscLoop();
       if (this.latestHud) this.renderHud(this.latestHud);
     });
 
@@ -1263,51 +1305,64 @@ export class ArcadeApp {
     const stageCopy = dict.stages[h.stageIndex];
 
     // Marquee Header
-    this.q('#ui-brand-title').textContent = dict.brand.title;
-    this.q('#ui-brand-sub').textContent = h.lang === 'zh' ? dict.brand.zhSub : dict.brand.enSub;
-    this.q('#btn-lang').textContent = dict.nav.langToggle;
-    this.q('#btn-ctrl').textContent = h.controlMode === 'keyboard' ? dict.nav.kbMode : dict.nav.mouseMode;
-    this.q('#btn-crt').textContent = dict.nav.crt;
+    this.setText('#ui-brand-title', dict.brand.title);
+    this.setText('#ui-brand-sub', h.lang === 'zh' ? dict.brand.zhSub : dict.brand.enSub);
+    this.setText('#btn-lang', dict.nav.langToggle);
+    this.setText('#btn-ctrl', h.controlMode === 'keyboard' ? dict.nav.kbMode : dict.nav.mouseMode);
+    this.setText('#btn-crt', dict.nav.crt);
     this.q('#btn-crt').classList.toggle('active', h.crt);
-    this.q('#btn-opt').textContent = dict.nav.options;
+    this.setText('#btn-opt', dict.nav.options);
     this.q('#btn-opt').classList.toggle('active', this.optionsOpen);
     const padPill = this.q('#ui-pad-pill');
-    padPill.textContent = dict.nav.padReady;
+    if (padPill.textContent !== dict.nav.padReady) padPill.textContent = dict.nav.padReady;
     padPill.classList.toggle('connected', h.gamepadConnected);
-    this.root.querySelector('.app-shell')?.classList.toggle('touch-active', h.touchDetected);
-    this.q('#btn-touch-focus').textContent = dict.options.touchFocus;
-    this.q('#btn-touch-form').textContent = `${dict.options.touchForm}: ${h.formation === 'wide' ? dict.hud.wide : dict.hud.focus}`;
+    this.setText('#btn-touch-focus', dict.options.touchFocus);
+    this.setText(
+      '#btn-touch-form',
+      `${dict.options.touchForm}: ${h.formation === 'wide' ? dict.hud.wide : dict.hud.focus}`,
+    );
     const tdBtn = this.q<HTMLButtonElement>('#btn-touch-dash');
-    tdBtn.textContent = dict.options.touchDash;
+    if (tdBtn.textContent !== dict.options.touchDash) tdBtn.textContent = dict.options.touchDash;
     tdBtn.classList.toggle('ready', h.fizz >= 30);
     const tsBtn = this.q<HTMLButtonElement>('#btn-touch-super');
-    tsBtn.textContent = dict.options.touchSuper;
+    if (tsBtn.textContent !== dict.options.touchSuper) tsBtn.textContent = dict.options.touchSuper;
     tsBtn.classList.toggle('ready', h.fizz >= 100);
-    this.q('#btn-mute').innerHTML = speakerIconSvg(h.muted);
-    this.q('#ui-vol-label').textContent = dict.nav.volume;
-    this.q<HTMLInputElement>('#input-vol').value = String(Math.round(h.volume * 100));
+    if (this.lastMutedIcon !== h.muted) {
+      this.lastMutedIcon = h.muted;
+      this.q('#btn-mute').innerHTML = speakerIconSvg(h.muted);
+    }
+    this.setText('#ui-vol-label', dict.nav.volume);
+    const volStr = String(Math.round(h.volume * 100));
+    const volInput = this.q<HTMLInputElement>('#input-vol');
+    if (volInput.value !== volStr) volInput.value = volStr;
     const pauseBtn = this.q<HTMLButtonElement>('#btn-pause');
-    pauseBtn.textContent = h.state === 'paused' ? dict.nav.resume : dict.nav.pause;
+    const pauseTxt = h.state === 'paused' ? dict.nav.resume : dict.nav.pause;
+    if (pauseBtn.textContent !== pauseTxt) pauseBtn.textContent = pauseTxt;
     pauseBtn.disabled =
       h.attractDemo ||
       h.replayPlaying ||
       (h.state !== 'playing' && h.state !== 'warning' && h.state !== 'paused');
     const frameEl = this.q('#ui-stage-frame');
-    frameEl.className = `stage-frame filter-${h.dip.visualFilter}`;
+    const nextFrameClass = `stage-frame filter-${h.dip.visualFilter}`;
+    if (frameEl.className !== nextFrameClass) frameEl.className = nextFrameClass;
     const shellEl = this.root.querySelector<HTMLElement>('.app-shell');
     if (shellEl) {
-      shellEl.className = `app-shell theme-${h.cabinetTheme}${h.touchDetected ? ' touch-active' : ''}`;
+      const nextShellClass = `app-shell theme-${h.cabinetTheme}${h.touchDetected ? ' touch-active' : ''}`;
+      if (shellEl.className !== nextShellClass) shellEl.className = nextShellClass;
     }
 
     // Coin-slot hardware deck buttons
-    this.q('#ui-coin-label').textContent = `${dict.arcade.insertCoin} [5]`;
-    this.q('#ui-credit-label').textContent = dict.arcade.credit;
-    this.q('#ui-credit-val').textContent = String(h.credits).padStart(2, '0');
-    this.q('#btn-dip-screw').title = `${dict.v12.serviceBtn} [F2]`;
+    this.setText('#ui-coin-label', `${dict.arcade.insertCoin} [5]`);
+    this.setText('#ui-credit-label', dict.arcade.credit);
+    this.setText('#ui-credit-val', String(h.credits).padStart(2, '0'));
+    const dipBtn = this.q('#btn-dip-screw');
+    const dipTitle = `${dict.v12.serviceBtn} [F2]`;
+    if (dipBtn.title !== dipTitle) dipBtn.title = dipTitle;
 
     // Left Cockpit Stickers
-    this.q('#ui-ly-heading').textContent = dict.hud.ly;
-    this.q('#ui-stage-code').textContent =
+    this.setText('#ui-ly-heading', dict.hud.ly);
+    this.setText(
+      '#ui-stage-code',
       h.mode === 'endless'
         ? `${dict.endless.code} · L${h.endlessLoop + 1}`
         : h.mode === 'boss_rush'
@@ -1318,46 +1373,51 @@ export class ArcadeApp {
               ? `${dict.v15.modeDaily} ${h.dailyDate.slice(5)}`
               : h.mode === 'practice'
                 ? `${dict.v12.modePractice} · ${stageCopy.code}`
-                : stageCopy.code;
-    this.q('#ui-ly-val').textContent = h.ly.toFixed(2);
+                : stageCopy.code,
+    );
+    this.setText('#ui-ly-val', h.ly.toFixed(2));
     this.q('#ui-stage-bar').style.width = `${Math.round(h.stageProgress * 100)}%`;
 
-    this.q('#ui-ice-heading').textContent = dict.hud.ice;
-    this.q('#ui-ice-num').textContent = `${h.ice} / ${h.maxIce}`;
-    this.root.querySelectorAll('.ice-cube').forEach((cube, idx) => {
-      cube.classList.toggle('filled', idx < h.ice);
-    });
+    this.setText('#ui-ice-heading', dict.hud.ice);
+    this.setText('#ui-ice-num', `${h.ice} / ${h.maxIce}`);
+    for (let idx = 0; idx < this.iceCubes.length; idx++) {
+      this.iceCubes[idx].classList.toggle('filled', idx < h.ice);
+    }
 
-    this.q('#ui-heat-label').textContent = dict.hud.heat;
-    this.q('#ui-heat-state').textContent = h.heatwaveActive || h.heat > 50 ? dict.hud.heatWarn : dict.hud.coolOk;
+    this.setText('#ui-heat-label', dict.hud.heat);
+    this.setText('#ui-heat-state', h.heatwaveActive || h.heat > 50 ? dict.hud.heatWarn : dict.hud.coolOk);
     this.q('#ui-thermal-row').classList.toggle('warn', h.heatwaveActive || h.heat > 50);
     this.q('#ui-heat-bar').style.width = `${Math.round(h.heat)}%`;
 
-    this.q('#ui-fizz-heading').textContent = dict.hud.fizz;
-    this.q('#ui-fizz-pct').textContent = `${Math.round(h.fizz)}%`;
+    this.setText('#ui-fizz-heading', dict.hud.fizz);
+    this.setText('#ui-fizz-pct', `${Math.round(h.fizz)}%`);
     this.q('#ui-fizz-bar').style.width = `${Math.round(h.fizz)}%`;
-    this.q('#ui-dash-hint').textContent = dict.hud.pressDash;
-    this.q('#ui-ipo-hint').textContent = dict.hud.pressIpo;
+    this.setText('#ui-dash-hint', dict.hud.pressDash);
+    this.setText('#ui-ipo-hint', dict.hud.pressIpo);
     const ipoBtn = this.q<HTMLButtonElement>('#btn-ipo');
     ipoBtn.disabled = h.fizz < 100 || (h.state !== 'playing' && h.state !== 'warning') || h.attractDemo;
-    ipoBtn.textContent = h.fizz >= 100 ? dict.hud.fizzReady : `${dict.hud.fizz} ${Math.round(h.fizz)}%`;
+    const ipoTxt = h.fizz >= 100 ? dict.hud.fizzReady : `${dict.hud.fizz} ${Math.round(h.fizz)}%`;
+    if (ipoBtn.textContent !== ipoTxt) ipoBtn.textContent = ipoTxt;
 
     // Crew Deck
-    this.q('#ui-crew-heading').textContent = dict.hud.crewDeck;
+    this.setText('#ui-crew-heading', dict.hud.crewDeck);
     const pill = this.q('#ui-formation-pill');
-    pill.textContent = h.formation === 'wide' ? dict.hud.wide : dict.hud.focus;
+    const pillTxt = h.formation === 'wide' ? dict.hud.wide : dict.hud.focus;
+    if (pill.textContent !== pillTxt) pill.textContent = pillTxt;
     pill.classList.toggle('focus', h.formation === 'focus');
 
     for (const cid of CREW_LIST) {
-      const card = this.root.querySelector<HTMLElement>(`.crew-card[data-crew="${cid}"]`);
-      if (!card) continue;
+      const refs = this.crewCardEls.get(cid);
+      if (!refs) continue;
       const unlocked = h.crew.includes(cid);
-      card.classList.toggle('active', unlocked);
-      card.classList.toggle('locked', !unlocked);
-      const nameEl = card.querySelector<HTMLElement>(`[data-name="${cid}"]`);
-      const wEl = card.querySelector<HTMLElement>(`[data-weapon="${cid}"]`);
-      if (nameEl) nameEl.textContent = dict.crew[cid].name;
-      if (wEl) wEl.textContent = unlocked ? dict.crew[cid].weapon : dict.hud.locked;
+      refs.card.classList.toggle('active', unlocked);
+      refs.card.classList.toggle('locked', !unlocked);
+      const nextName = dict.crew[cid].name;
+      const nextWeapon = unlocked ? dict.crew[cid].weapon : dict.hud.locked;
+      if (refs.nameEl && refs.nameEl.textContent !== nextName) refs.nameEl.textContent = nextName;
+      if (refs.weaponEl && refs.weaponEl.textContent !== nextWeapon) {
+        refs.weaponEl.textContent = nextWeapon;
+      }
     }
 
     const bindKeySig = `${h.lang}:${Object.values(h.keyBindings).join(',')}`;
@@ -1385,7 +1445,7 @@ export class ArcadeApp {
     }
 
     // Right Bay: Comms CRT & Arches / Medal / Oscilloscope
-    this.q('#ui-comms-heading').textContent = dict.hud.comms;
+    this.setText('#ui-comms-heading', dict.hud.comms);
     const speaker: SpeakerId = h.dialogue ? h.dialogue.speaker : 'umiusi';
     const portraitUrl = this.art.getUrl(speakerToArtId(speaker));
     const commsImg = this.q<HTMLImageElement>('#img-comms-portrait');
@@ -1394,23 +1454,26 @@ export class ArcadeApp {
       speaker === 'slug-boss'
         ? { name: stageCopy.bossName, tag: stageCopy.bossTitle }
         : dict.crew[speaker];
-    this.q('#ui-comms-speaker').textContent = speakerProfile.name;
-    this.q('#ui-comms-role').textContent = speakerProfile.tag;
-    this.q('#ui-comms-text').textContent = h.dialogue ? h.dialogue.text : dict.brand.tagline;
+    this.setText('#ui-comms-speaker', speakerProfile.name);
+    this.setText('#ui-comms-role', speakerProfile.tag);
+    this.setText('#ui-comms-text', h.dialogue ? h.dialogue.text : dict.brand.tagline);
 
-    this.q('#ui-arches-heading').textContent = dict.hud.arches;
-    this.q('#ui-weapon-lv').textContent = `${dict.hud.weaponLv} ${h.weaponLv}`;
-    this.q('#ui-arches-val').textContent = String(h.arches);
-    this.q('#ui-medal-label').textContent = dict.hud.fryMedal;
+    this.setText('#ui-arches-heading', dict.hud.arches);
+    this.setText('#ui-weapon-lv', `${dict.hud.weaponLv} ${h.weaponLv}`);
+    this.setText('#ui-arches-val', String(h.arches));
+    this.setText('#ui-medal-label', dict.hud.fryMedal);
     const medalVal = MEDAL_VALUES[h.medalStep] ?? 5000;
-    this.q('#ui-medal-val').textContent =
-      h.medalStep === MEDAL_VALUES.length - 1 ? `${medalVal} ${dict.arcade.medalMax}` : `${medalVal}`;
+    this.setText(
+      '#ui-medal-val',
+      h.medalStep === MEDAL_VALUES.length - 1 ? `${medalVal} ${dict.arcade.medalMax}` : `${medalVal}`,
+    );
 
-    this.q('#ui-ipo-heading').textContent = dict.hud.ipoChart;
+    this.setText('#ui-ipo-heading', dict.hud.ipoChart);
     const oscBtn = this.q('#btn-osc-mode');
-    oscBtn.textContent = this.oscMode === 'combo' ? dict.v12.oscCombo : dict.v12.oscAudio;
+    const oscTxt = this.oscMode === 'combo' ? dict.v12.oscCombo : dict.v12.oscAudio;
+    if (oscBtn.textContent !== oscTxt) oscBtn.textContent = oscTxt;
     oscBtn.classList.toggle('active', this.oscMode === 'audio');
-    this.q('#ui-ipo-mult').textContent = `x${h.multiplier.toFixed(1)}`;
+    this.setText('#ui-ipo-mult', `x${h.multiplier.toFixed(1)}`);
     if (this.oscMode === 'combo') {
       this.drawOscilloscope(h.comboHistory, h.multiplier);
     }
@@ -1804,6 +1867,7 @@ export class ArcadeApp {
     this.modesOpen = false;
     this.receiptOpen = false;
     this.jukeboxOpen = true;
+    this.ensureAudioOscLoop();
     this.syncModalState();
     this.engine.audio.unlock();
     this.engine.audio.playSfx('ui');
@@ -2286,13 +2350,11 @@ export class ArcadeApp {
       if (i === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
     });
-    const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, currentMult >= 5 ? 'rgba(255, 201, 40, 0.45)' : 'rgba(50, 230, 183, 0.42)');
-    grad.addColorStop(1, 'rgba(50, 230, 183, 0.02)');
+    const grad = currentMult >= 5 ? this.oscGradGold : this.oscGradMint;
     ctx.lineTo(w, h);
     ctx.lineTo(0, h);
     ctx.closePath();
-    ctx.fillStyle = grad;
+    ctx.fillStyle = grad ?? 'rgba(50, 230, 183, 0.25)';
     ctx.fill();
 
     ctx.beginPath();

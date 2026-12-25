@@ -55,7 +55,7 @@ test('non-victory runs in Campaign, Daily, Boss Rush, and Caravan never receive 
   }
 });
 
-test('campaign victory tiers scale cleanly from B to SSS based on score and 1CC', () => {
+test('campaign victory tiers scale cleanly from B to SSS based on score, arches, and 1CC', () => {
   const base = {
     mode: 'campaign' as const,
     victory: true,
@@ -67,11 +67,96 @@ test('campaign victory tiers scale cleanly from B to SSS based on score and 1CC'
     playTimeSec: 210,
   };
 
-  assert.equal(computeFinalRank({ ...base, oneCC: false, score: 250_000, continuesUsed: 2 }), 'B');
-  assert.equal(computeFinalRank({ ...base, oneCC: false, score: 500_000, continuesUsed: 1 }), 'A');
-  assert.equal(computeFinalRank({ ...base, oneCC: false, score: 900_000, continuesUsed: 1 }), 'S');
-  assert.equal(computeFinalRank({ ...base, oneCC: false, score: 1_800_000, continuesUsed: 1 }), 'S');
-  assert.equal(computeFinalRank({ ...base, oneCC: true, score: 1_550_000, continuesUsed: 0 }), 'SSS');
+  assert.equal(computeFinalRank({ ...base, oneCC: false, score: 200_000, continuesUsed: 2 }), 'B');
+  assert.equal(computeFinalRank({ ...base, oneCC: false, score: 300_000, continuesUsed: 1 }), 'A');
+  assert.equal(computeFinalRank({ ...base, oneCC: false, score: 200_000, continuesUsed: 1 }), 'A');
+  assert.equal(computeFinalRank({ ...base, oneCC: true, score: 410_000, continuesUsed: 0 }), 'S');
+  assert.equal(computeFinalRank({ ...base, oneCC: false, score: 500_000, continuesUsed: 1 }), 'S');
+  assert.equal(computeFinalRank({ ...base, oneCC: false, score: 950_000, continuesUsed: 1 }), 'S');
+  assert.equal(computeFinalRank({ ...base, oneCC: true, score: 830_000, continuesUsed: 0 }), 'SSS');
+});
+
+test('daily, caravan, boss rush, and practice victory tiers reward normal clears', () => {
+  assert.equal(
+    computeFinalRank({
+      mode: 'daily',
+      victory: true,
+      oneCC: false,
+      score: 75_000,
+      arches: 10,
+      stageReached: 1,
+      endlessLoop: 0,
+      bossRushStep: 0,
+      ly: 1.5,
+      continuesUsed: 0,
+      playTimeSec: 60,
+    }),
+    'A',
+  );
+  assert.equal(
+    computeFinalRank({
+      mode: 'daily',
+      victory: true,
+      oneCC: true,
+      score: 300_000,
+      arches: 10,
+      stageReached: 1,
+      endlessLoop: 0,
+      bossRushStep: 0,
+      ly: 1.5,
+      continuesUsed: 0,
+      playTimeSec: 60,
+    }),
+    'SSS',
+  );
+  assert.equal(
+    computeFinalRank({
+      mode: 'caravan',
+      victory: true,
+      oneCC: false,
+      score: 170_000,
+      arches: 10,
+      stageReached: 1,
+      endlessLoop: 0,
+      bossRushStep: 0,
+      ly: 2.0,
+      continuesUsed: 0,
+      playTimeSec: 120,
+    }),
+    'S',
+  );
+  assert.equal(
+    computeFinalRank({
+      mode: 'boss_rush',
+      victory: true,
+      oneCC: true,
+      score: 330_000,
+      arches: 10,
+      stageReached: 6,
+      endlessLoop: 0,
+      bossRushStep: 5,
+      ly: 4.24,
+      continuesUsed: 0,
+      playTimeSec: 150,
+    }),
+    'SSS',
+  );
+  assert.equal(
+    computeFinalRank({
+      mode: 'practice',
+      victory: true,
+      oneCC: false,
+      score: 50_000,
+      arches: 4,
+      stageReached: 1,
+      endlessLoop: 0,
+      bossRushStep: 0,
+      ly: 1.2,
+      continuesUsed: 0,
+      playTimeSec: 50,
+    }),
+    'A',
+  );
 });
 
 test('endless rank gates SSS behind loop 1+ and 1CC', () => {
@@ -80,7 +165,7 @@ test('endless rank gates SSS behind loop 1+ and 1CC', () => {
       mode: 'endless',
       victory: false,
       oneCC: true,
-      score: 1_900_000,
+      score: 1_050_000,
       arches: 30,
       stageReached: 3,
       endlessLoop: 0,
@@ -96,8 +181,8 @@ test('endless rank gates SSS behind loop 1+ and 1CC', () => {
       mode: 'endless',
       victory: false,
       oneCC: true,
-      score: 1_900_000,
-      arches: 35,
+      score: 960_000,
+      arches: 20,
       stageReached: 5,
       endlessLoop: 1,
       bossRushStep: 0,
@@ -109,29 +194,45 @@ test('endless rank gates SSS behind loop 1+ and 1CC', () => {
   );
 });
 
-test('computeStageGrade requires zero hits, zero continues, and solid arches/score for S', () => {
+test('computeStageGrade rewards clean and low-hit clears fairly while gating C to multi-continue clears', () => {
   assert.equal(
-    computeStageGrade({ stageHits: 0, continuesUsedInStage: 0, stageArches: 2, stageScore: 40_000 }),
+    computeStageGrade({ stageHits: 0, continuesUsedInStage: 0, stageArches: 0, stageScore: 20_000 }),
     'S',
   );
   assert.equal(
-    computeStageGrade({ stageHits: 0, continuesUsedInStage: 0, stageArches: 0, stageScore: 130_000 }),
+    computeStageGrade({ stageHits: 1, continuesUsedInStage: 0, stageArches: 3, stageScore: 40_000 }),
     'S',
   );
   assert.equal(
-    computeStageGrade({ stageHits: 0, continuesUsedInStage: 0, stageArches: 1, stageScore: 60_000 }),
+    computeStageGrade({ stageHits: 1, continuesUsedInStage: 0, stageArches: 0, stageScore: 105_000 }),
+    'S',
+  );
+  assert.equal(
+    computeStageGrade({ stageHits: 2, continuesUsedInStage: 0, stageArches: 1, stageScore: 60_000 }),
     'A',
   );
   assert.equal(
-    computeStageGrade({ stageHits: 1, continuesUsedInStage: 0, stageArches: 4, stageScore: 180_000 }),
+    computeStageGrade({ stageHits: 3, continuesUsedInStage: 0, stageArches: 0, stageScore: 50_000 }),
     'A',
   );
   assert.equal(
-    computeStageGrade({ stageHits: 3, continuesUsedInStage: 0, stageArches: 4, stageScore: 180_000 }),
+    computeStageGrade({ stageHits: 0, continuesUsedInStage: 1, stageArches: 3, stageScore: 70_000 }),
+    'A',
+  );
+  assert.equal(
+    computeStageGrade({ stageHits: 4, continuesUsedInStage: 0, stageArches: 4, stageScore: 180_000 }),
+    'A',
+  );
+  assert.equal(
+    computeStageGrade({ stageHits: 4, continuesUsedInStage: 0, stageArches: 1, stageScore: 60_000 }),
     'B',
   );
   assert.equal(
-    computeStageGrade({ stageHits: 0, continuesUsedInStage: 1, stageArches: 4, stageScore: 180_000 }),
+    computeStageGrade({ stageHits: 2, continuesUsedInStage: 1, stageArches: 1, stageScore: 80_000 }),
+    'B',
+  );
+  assert.equal(
+    computeStageGrade({ stageHits: 0, continuesUsedInStage: 2, stageArches: 4, stageScore: 180_000 }),
     'C',
   );
 });
