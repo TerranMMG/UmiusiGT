@@ -6,11 +6,18 @@ export type ArtId =
   | 'portrait-pufferfish'
   | 'portrait-mantis'
   | 'portrait-slug-boss'
+  | 'portrait-heron'
+  | 'portrait-octopus'
+  | 'portrait-p2-slug'
+  | 'portrait-tlb-chairman'
   | 'cutin-ipo'
+  | 'cutin-tag-ipo'
   | 'card-stage1'
   | 'card-stage2'
   | 'card-stage3'
-  | 'ending-victory';
+  | 'card-stage4'
+  | 'ending-victory'
+  | 'ending-true-return';
 
 const PALETTE = {
   indigo: '#120E24',
@@ -21,6 +28,7 @@ const PALETTE = {
   iceCyan: '#63F2FF',
   slugCobalt: '#3388FF',
   slugCoral: '#FF66A6',
+  slugBerry: '#D6337A',
   slugLemon: '#FFE359',
   jellyLavender: '#C4A1FF',
   jellyCyan: '#7FF6FF',
@@ -38,6 +46,12 @@ const PALETTE = {
   proximaMagenta: '#C4246A',
   pigeonSlate: '#8E9BBF',
   pigeonLight: '#C5CEE8',
+  heronNavy: '#1F2A44',
+  heronWhite: '#F4F7FA',
+  heronSlate: '#6A7B96',
+  octoSapphire: '#4468E0',
+  octoCream: '#F5E1B0',
+  tealGoggle: '#1E9E94',
 } as const;
 
 const INK = `stroke="${PALETTE.ink}" stroke-linecap="round" stroke-linejoin="round"`;
@@ -151,15 +165,32 @@ function drawChromodorisSlug(
   scale = 1,
   rotDeg = 0,
   eyewear: 'goggles' | 'sunglasses' = 'goggles',
+  options?: { variant?: 'blue' | 'coral'; flipX?: boolean },
 ): string {
+  const isCoral = options?.variant === 'coral';
+  const bodyColor = isCoral ? PALETTE.slugCoral : PALETTE.slugCobalt;
+  const skirtColor = isCoral ? PALETTE.mantisEmerald : PALETTE.slugCobalt;
+  const skirtColorOuter = isCoral ? PALETTE.mantisEmerald : PALETTE.slugCoral;
+  const highlightColor = isCoral ? '#FFB8D8' : '#85C2FF';
+  const rhinoBase = isCoral ? PALETTE.iceCyan : PALETTE.slugCobalt;
+  const rhinoTip = isCoral ? PALETTE.mantisEmerald : PALETTE.slugCoral;
+  const gillColor = isCoral ? PALETTE.iceCyan : PALETTE.slugCoral;
+  const goggleFrame = isCoral ? PALETTE.tealGoggle : PALETTE.colaGold;
+  const goggleLens = isCoral ? PALETTE.archHighlight : PALETTE.iceCyan;
+  const scaleX = options?.flipX ? -scale : scale;
+  const berryBand = isCoral
+    ? `<path d="M-98,42 C-70,56 -24,44 12,34 C48,26 84,32 94,16 C82,36 42,40 8,48 C-28,58 -72,68 -98,52 Z" fill="${PALETTE.slugBerry}" opacity="0.72"/>`
+    : '';
+  void skirtColor;
+
   const headWear =
     eyewear === 'goggles'
       ? `<g transform="translate(20 -46) rotate(-14)">
            <path d="M-36,4 Q0,-10 36,4" fill="none" ${INK} stroke-width="6"/>
-           <rect x="-34" y="-12" width="30" height="24" rx="10" fill="${PALETTE.colaGold}" ${INK} stroke-width="5"/>
-           <rect x="4" y="-12" width="30" height="24" rx="10" fill="${PALETTE.colaGold}" ${INK} stroke-width="5"/>
-           <rect x="-28" y="-7" width="18" height="14" rx="6" fill="${PALETTE.iceCyan}" ${INK} stroke-width="3"/>
-           <rect x="10" y="-7" width="18" height="14" rx="6" fill="${PALETTE.iceCyan}" ${INK} stroke-width="3"/>
+           <rect x="-34" y="-12" width="30" height="24" rx="10" fill="${goggleFrame}" ${INK} stroke-width="5"/>
+           <rect x="4" y="-12" width="30" height="24" rx="10" fill="${goggleFrame}" ${INK} stroke-width="5"/>
+           <rect x="-28" y="-7" width="18" height="14" rx="6" fill="${goggleLens}" ${INK} stroke-width="3"/>
+           <rect x="10" y="-7" width="18" height="14" rx="6" fill="${goggleLens}" ${INK} stroke-width="3"/>
            <path d="M-24,-4 L-16,-4 L-22,4 Z" fill="#FFFFFF" opacity="0.85"/>
            <path d="M14,-4 L22,-4 L16,4 Z" fill="#FFFFFF" opacity="0.85"/>
          </g>`
@@ -182,29 +213,30 @@ function drawChromodorisSlug(
          <path d="M62,2 Q68,8 75,3" fill="none" ${INK} stroke-width="4"/>`
       : `<path d="M58,8 Q66,15 76,8" fill="none" ${INK} stroke-width="4.5"/>`;
 
-  return `<g transform="translate(${x} ${y}) rotate(${rotDeg}) scale(${scale})">
+  return `<g transform="translate(${x} ${y}) rotate(${rotDeg}) scale(${scaleX} ${scale})">
     <!-- Feathered gill rosette at tail -->
     <g transform="translate(-108 18)">
-      <path d="M0,0 C-26,-26 -42,-16 -24,6 C-48,-4 -50,18 -22,18 C-40,34 -18,44 -6,22 C-2,44 20,38 14,16 C36,24 38,0 14,-2 C24,-24 4,-32 0,0 Z" fill="${PALETTE.slugCoral}" ${INK} stroke-width="4.5"/>
+      <path d="M0,0 C-26,-26 -42,-16 -24,6 C-48,-4 -50,18 -22,18 C-40,34 -18,44 -6,22 C-2,44 20,38 14,16 C36,24 38,0 14,-2 C24,-24 4,-32 0,0 Z" fill="${gillColor}" ${INK} stroke-width="4.5"/>
       <circle cx="-6" cy="6" r="8" fill="${PALETTE.slugLemon}" ${INK} stroke-width="3.5"/>
     </g>
-    <!-- Coral ruffled mantle skirt -->
-    <path d="M-126,56 C-138,34 -116,14 -92,18 C-76,0 -48,-24 -12,-34 C24,-44 70,-42 98,-18 C118,0 120,24 98,38 C76,52 44,44 18,54 C-10,64 -44,80 -80,76 C-108,74 -120,68 -126,56 Z" fill="${PALETTE.slugCoral}" ${INK} stroke-width="5.5"/>
-    <!-- Cobalt gliding body -->
-    <path d="M-112,48 C-98,22 -64,-12 -22,-26 C18,-38 66,-34 92,-8 C108,8 104,26 84,32 C54,42 20,34 -12,46 C-42,56 -78,68 -102,58 Z" fill="${PALETTE.slugCobalt}" ${INK} stroke-width="5"/>
+    <!-- Ruffled mantle skirt -->
+    <path d="M-126,56 C-138,34 -116,14 -92,18 C-76,0 -48,-24 -12,-34 C24,-44 70,-42 98,-18 C118,0 120,24 98,38 C76,52 44,44 18,54 C-10,64 -44,80 -80,76 C-108,74 -120,68 -126,56 Z" fill="${skirtColorOuter}" ${INK} stroke-width="5.5"/>
+    <!-- Gliding body -->
+    <path d="M-112,48 C-98,22 -64,-12 -22,-26 C18,-38 66,-34 92,-8 C108,8 104,26 84,32 C54,42 20,34 -12,46 C-42,56 -78,68 -102,58 Z" fill="${bodyColor}" ${INK} stroke-width="5"/>
+    ${berryBand}
     <!-- Cel highlight along back -->
-    <path d="M-64,6 C-34,-18 14,-28 54,-18" fill="none" stroke="#85C2FF" stroke-width="9" stroke-linecap="round" opacity="0.85"/>
+    <path d="M-64,6 C-34,-18 14,-28 54,-18" fill="none" stroke="${highlightColor}" stroke-width="9" stroke-linecap="round" opacity="0.85"/>
     <!-- Lemon polka dots -->
     <circle cx="-54" cy="24" r="10" fill="${PALETTE.slugLemon}" ${INK} stroke-width="3.5"/>
     <circle cx="-18" cy="2" r="12" fill="${PALETTE.slugLemon}" ${INK} stroke-width="3.5"/>
     <circle cx="24" cy="-6" r="11" fill="${PALETTE.slugLemon}" ${INK} stroke-width="3.5"/>
     <circle cx="-82" cy="40" r="8" fill="${PALETTE.slugLemon}" ${INK} stroke-width="3"/>
     <circle cx="10" cy="22" r="8.5" fill="${PALETTE.slugLemon}" ${INK} stroke-width="3"/>
-    <!-- Twin pink-tipped rhinophores -->
-    <path d="M34,-28 C26,-62 12,-76 4,-72 C-2,-68 8,-44 18,-26 Z" fill="${PALETTE.slugCobalt}" ${INK} stroke-width="4.5"/>
-    <path d="M16,-56 C10,-70 4,-74 2,-70 C0,-64 6,-52 12,-46 Z" fill="${PALETTE.slugCoral}" ${INK} stroke-width="3.5"/>
-    <path d="M62,-22 C66,-58 76,-76 84,-70 C90,-64 80,-40 74,-18 Z" fill="${PALETTE.slugCobalt}" ${INK} stroke-width="4.5"/>
-    <path d="M74,-52 C80,-68 84,-72 86,-66 C88,-58 82,-46 76,-40 Z" fill="${PALETTE.slugCoral}" ${INK} stroke-width="3.5"/>
+    <!-- Twin tipped rhinophores -->
+    <path d="M34,-28 C26,-62 12,-76 4,-72 C-2,-68 8,-44 18,-26 Z" fill="${rhinoBase}" ${INK} stroke-width="4.5"/>
+    <path d="M16,-56 C10,-70 4,-74 2,-70 C0,-64 6,-52 12,-46 Z" fill="${rhinoTip}" ${INK} stroke-width="3.5"/>
+    <path d="M62,-22 C66,-58 76,-76 84,-70 C90,-64 80,-40 74,-18 Z" fill="${rhinoBase}" ${INK} stroke-width="4.5"/>
+    <path d="M74,-52 C80,-68 84,-72 86,-66 C88,-58 82,-46 76,-40 Z" fill="${rhinoTip}" ${INK} stroke-width="3.5"/>
     ${eyes}
     ${headWear}
   </g>`;
@@ -381,7 +413,12 @@ function drawMantisShrimp(x: number, y: number, scale = 1, rotDeg = 0): string {
 }
 
 /** Real chubby armless olive-green land slug overlord */
-function drawLandSlugBoss(x: number, y: number, scale = 1): string {
+function drawLandSlugBoss(x: number, y: number, scale = 1, chairman = false): string {
+  const chairmanCrest = chairman
+    ? `<path d="M-24,-34 L-12,-66 L0,-50 L12,-66 L24,-34 Z" fill="${PALETTE.archGold}" ${INK} stroke-width="4"/>
+       <circle cx="0" cy="-62" r="8" fill="${PALETTE.iceCyan}" ${INK} stroke-width="3.5"/>
+       <circle cx="0" cy="-25" r="7" fill="${PALETTE.archCrimson}" ${INK} stroke-width="3"/>`
+    : '';
   return `<g transform="translate(${x} ${y}) scale(${scale})">
     <!-- Dramatic high-collar cape billowing behind armless body -->
     <path d="M-98,-48 L-134,88 L134,88 L98,-48 Q0,-10 -98,-48 Z" fill="${PALETTE.indigo}" ${INK} stroke-width="5.5"/>
@@ -406,10 +443,115 @@ function drawLandSlugBoss(x: number, y: number, scale = 1): string {
     <path d="M-64,-34 C-62,-88 62,-88 64,-34 Z" fill="${PALETTE.archCrimson}" ${INK} stroke-width="5.5"/>
     <path d="M-74,-34 L74,-34 L68,-16 L-68,-16 Z" fill="${PALETTE.archGold}" ${INK} stroke-width="5"/>
     <polygon points="0,-96 -14,-66 14,-66" fill="${PALETTE.archGold}" ${INK} stroke-width="4.5"/>
+    ${chairmanCrest}
     <ellipse cx="-24" cy="-54" rx="16" ry="7" transform="rotate(-24 -24 -54)" fill="#FFFFFF" opacity="0.45"/>
     <!-- Smug grinning mouth -->
     <path d="M-34,12 Q0,36 38,6 Q18,16 -34,12 Z" fill="${PALETTE.ink}"/>
     <path d="M-24,14 Q0,28 26,12" fill="none" stroke="${PALETTE.cream}" stroke-width="4" stroke-linecap="round"/>
+  </g>`;
+}
+
+/** Cute non-humanoid hunched Black-crowned Night Heron with amber monocle & crescent ribbon */
+function drawNightHeron(x: number, y: number, scale = 1, rotDeg = 0): string {
+  return `<g transform="translate(${x} ${y}) rotate(${rotDeg}) scale(${scale})">
+    <!-- Yellow legs & feet -->
+    <path d="M-16,66 L-20,96 M-20,96 L-34,100 M-20,96 L-10,102" fill="none" stroke="${PALETTE.archGold}" stroke-width="6.5" stroke-linecap="round"/>
+    <path d="M-16,66 L-20,96 M-20,96 L-34,100 M-20,96 L-10,102" fill="none" ${INK} stroke-width="2.5"/>
+    <path d="M18,64 L16,96 M16,96 L4,100 M16,96 L28,102" fill="none" stroke="${PALETTE.archGold}" stroke-width="6.5" stroke-linecap="round"/>
+    <path d="M18,64 L16,96 M16,96 L4,100 M16,96 L28,102" fill="none" ${INK} stroke-width="2.5"/>
+    <!-- Trailing white head plumes curving from nape -->
+    <path d="M-10,-52 C-58,-62 -98,-36 -116,-8 C-86,-22 -52,-34 -12,-34 Z" fill="${PALETTE.heronWhite}" ${INK} stroke-width="4.5"/>
+    <path d="M-14,-40 C-56,-42 -88,-16 -102,12 C-76,-4 -48,-18 -14,-22 Z" fill="${PALETTE.heronWhite}" ${INK} stroke-width="4"/>
+    <!-- Hunched plump heron body & white belly -->
+    <ellipse cx="-4" cy="20" rx="68" ry="56" fill="${PALETTE.heronWhite}" ${INK} stroke-width="5.5"/>
+    <!-- Dark crown and hunched back -->
+    <path d="M-66,26 C-70,-38 -22,-74 28,-66 C58,-60 66,-34 52,-14 C24,-10 -12,6 -38,34 Z" fill="${PALETTE.heronNavy}" ${INK} stroke-width="5"/>
+    <!-- Slate folded wing -->
+    <path d="M-66,18 C-62,-14 -18,-22 10,2 C26,18 14,54 -34,56 C-58,56 -70,38 -66,18 Z" fill="${PALETTE.heronSlate}" ${INK} stroke-width="5"/>
+    <path d="M-48,22 Q-20,16 2,26 M-42,38 Q-18,34 0,40" fill="none" ${INK} stroke-width="4"/>
+    <!-- White cheek & breast -->
+    <path d="M4,-38 C28,-46 58,-34 58,-12 C56,8 28,12 4,4 C-6,-8 -6,-28 4,-38 Z" fill="${PALETTE.heronWhite}" ${INK} stroke-width="4.5"/>
+    <!-- Crown cap -->
+    <path d="M-16,-48 C2,-72 52,-68 58,-38 C38,-44 10,-42 -10,-30 Z" fill="${PALETTE.heronNavy}" ${INK} stroke-width="4.5"/>
+    <!-- Sturdy yellow beak -->
+    <polygon points="54,-34 104,-22 52,-10" fill="${PALETTE.archGold}" ${INK} stroke-width="4.5"/>
+    <path d="M54,-34 L98,-24 L54,-22 Z" fill="${PALETTE.pufferAmber}" opacity="0.65"/>
+    <!-- Ruby eyes -->
+    <circle cx="38" cy="-28" r="10.5" fill="${PALETTE.archCrimson}" ${INK} stroke-width="3.5"/>
+    <circle cx="39" cy="-28" r="5" fill="${PALETTE.ink}"/>
+    <circle cx="41" cy="-31" r="2.8" fill="#FFFFFF"/>
+    <!-- Tiny amber night-vision monocle clip -->
+    <g transform="translate(38 -28)">
+      <circle cx="0" cy="0" r="15.5" fill="${PALETTE.pufferAmber}" fill-opacity="0.48" stroke="${PALETTE.archGold}" stroke-width="4"/>
+      <circle cx="0" cy="0" r="15.5" fill="none" ${INK} stroke-width="2.5"/>
+      <rect x="-20" y="-6" width="8" height="10" rx="2" fill="${PALETTE.heronNavy}" ${INK} stroke-width="2.5"/>
+      <path d="M-8,-8 L-2,-10 L-7,-1 Z" fill="#FFFFFF" opacity="0.85"/>
+    </g>
+    <!-- Crescent neck ribbon -->
+    <path d="M4,0 C24,10 48,8 58,-2 L60,12 C42,22 20,22 2,12 Z" fill="${PALETTE.archCrimson}" ${INK} stroke-width="4"/>
+    <path d="M36,12 A9,9 0 1,0 44,24 A7,7 0 1,1 36,12 Z" fill="${PALETTE.archGold}" ${INK} stroke-width="2.5"/>
+  </g>`;
+}
+
+/** Cute non-humanoid blue-ringed octopus with operator headset and bow clip */
+function drawBlueRingedOctopus(x: number, y: number, scale = 1, rotDeg = 0): string {
+  const blueRing = (cx: number, cy: number, r: number): string =>
+    `<g><circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${PALETTE.ink}" stroke-width="${(r * 0.48).toFixed(1)}"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${PALETTE.slugCobalt}" stroke-width="${(r * 0.34).toFixed(1)}"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${PALETTE.iceCyan}" stroke-width="${(r * 0.16).toFixed(1)}"/></g>`;
+
+  return `<g transform="translate(${x} ${y}) rotate(${rotDeg}) scale(${scale})">
+    <!-- Rear curled tentacles (4) -->
+    <path d="M-54,32 C-92,38 -114,14 -102,-10 C-94,-24 -78,-16 -84,-4" fill="none" stroke="${PALETTE.octoSapphire}" stroke-width="20" stroke-linecap="round"/>
+    <path d="M-54,32 C-92,38 -114,14 -102,-10 C-94,-24 -78,-16 -84,-4" fill="none" ${INK} stroke-width="5"/>
+    <path d="M54,32 C92,38 114,14 102,-10 C94,-24 78,-16 84,-4" fill="none" stroke="${PALETTE.octoSapphire}" stroke-width="20" stroke-linecap="round"/>
+    <path d="M54,32 C92,38 114,14 102,-10 C94,-24 78,-16 84,-4" fill="none" ${INK} stroke-width="5"/>
+    <path d="M-38,44 C-78,68 -106,60 -104,40 C-102,28 -86,30 -86,40" fill="none" stroke="${PALETTE.octoCream}" stroke-width="18" stroke-linecap="round"/>
+    <path d="M-38,44 C-78,68 -106,60 -104,40 C-102,28 -86,30 -86,40" fill="none" ${INK} stroke-width="4.5"/>
+    <path d="M38,44 C78,68 106,60 104,40 C102,28 86,30 86,40" fill="none" stroke="${PALETTE.octoCream}" stroke-width="18" stroke-linecap="round"/>
+    <path d="M38,44 C78,68 106,60 104,40 C102,28 86,30 86,40" fill="none" ${INK} stroke-width="4.5"/>
+    <!-- Bulbous cephalopod mantle -->
+    <path d="M-66,26 C-76,-34 -42,-78 0,-78 C42,-78 76,-34 66,26 C56,50 -56,50 -66,26 Z" fill="${PALETTE.octoSapphire}" ${INK} stroke-width="5.5"/>
+    <!-- Pale cream-ochre lower mantle underside -->
+    <path d="M-56,12 C-40,36 40,36 56,12 C56,38 30,48 0,48 C-30,48 -56,38 -56,12 Z" fill="${PALETTE.octoCream}" ${INK} stroke-width="4"/>
+    <!-- Glossy mantle highlight -->
+    <path d="M-38,-44 C-22,-62 12,-64 32,-48" fill="none" stroke="#85AAFF" stroke-width="9" stroke-linecap="round" opacity="0.8"/>
+    <!-- Glowing blue rings -->
+    ${blueRing(-34, -30, 12)}
+    ${blueRing(28, -36, 11)}
+    ${blueRing(0, -52, 10)}
+    ${blueRing(-46, 0, 9)}
+    ${blueRing(46, -2, 9)}
+    <!-- Front curled tentacles (4) -->
+    <path d="M-46,36 C-72,72 -58,104 -34,94 C-20,88 -26,70 -38,74" fill="none" stroke="${PALETTE.octoSapphire}" stroke-width="20" stroke-linecap="round"/>
+    <path d="M-46,36 C-72,72 -58,104 -34,94 C-20,88 -26,70 -38,74" fill="none" ${INK} stroke-width="5"/>
+    <path d="M46,36 C72,72 58,104 34,94 C20,88 26,70 38,74" fill="none" stroke="${PALETTE.octoSapphire}" stroke-width="20" stroke-linecap="round"/>
+    <path d="M46,36 C72,72 58,104 34,94 C20,88 26,70 38,74" fill="none" ${INK} stroke-width="5"/>
+    <path d="M-18,44 C-26,84 -10,112 6,100 C16,92 8,78 -2,84" fill="none" stroke="${PALETTE.octoSapphire}" stroke-width="19" stroke-linecap="round"/>
+    <path d="M-18,44 C-26,84 -10,112 6,100 C16,92 8,78 -2,84" fill="none" ${INK} stroke-width="5"/>
+    <path d="M18,44 C30,84 18,110 2,98" fill="none" stroke="${PALETTE.octoSapphire}" stroke-width="19" stroke-linecap="round"/>
+    <path d="M18,44 C30,84 18,110 2,98" fill="none" ${INK} stroke-width="5"/>
+    ${blueRing(-56, 62, 7.5)}
+    ${blueRing(56, 62, 7.5)}
+    <!-- Cute octopus eyes & tiny smile -->
+    <circle cx="-24" cy="12" r="10.5" fill="${PALETTE.ink}"/>
+    <circle cx="-21" cy="9" r="3.8" fill="#FFFFFF"/>
+    <circle cx="-27" cy="15" r="2" fill="#FFFFFF"/>
+    <circle cx="24" cy="12" r="10.5" fill="${PALETTE.ink}"/>
+    <circle cx="27" cy="9" r="3.8" fill="#FFFFFF"/>
+    <circle cx="21" cy="15" r="2" fill="#FFFFFF"/>
+    <path d="M-8,24 Q-4,30 0,24 Q4,30 8,24" fill="none" ${INK} stroke-width="3.8"/>
+    <!-- Small crimson-gold bow clip -->
+    <g transform="translate(46 -44) rotate(24)">
+      <polygon points="0,0 -20,-12 -16,12" fill="${PALETTE.archCrimson}" ${INK} stroke-width="4"/>
+      <polygon points="0,0 20,-12 16,12" fill="${PALETTE.archCrimson}" ${INK} stroke-width="4"/>
+      <circle cx="0" cy="0" r="6.5" fill="${PALETTE.archGold}" ${INK} stroke-width="3.5"/>
+    </g>
+    <!-- Tiny boom-mic operator headset -->
+    <path d="M-66,-2 C-74,-52 -36,-86 6,-82" fill="none" stroke="${PALETTE.archCrimson}" stroke-width="7.5" stroke-linecap="round"/>
+    <path d="M-66,-2 C-74,-52 -36,-86 6,-82" fill="none" ${INK} stroke-width="2.8"/>
+    <circle cx="-64" cy="4" r="14" fill="${PALETTE.archCrimson}" ${INK} stroke-width="4.5"/>
+    <circle cx="-64" cy="4" r="7" fill="${PALETTE.iceCyan}" ${INK} stroke-width="2.8"/>
+    <path d="M-56,14 Q-32,32 -10,28" fill="none" ${INK} stroke-width="4"/>
+    <circle cx="-10" cy="28" r="4.5" fill="${PALETTE.iceCyan}" ${INK} stroke-width="2.5"/>
   </g>`;
 }
 
@@ -519,6 +661,86 @@ function buildPortraitSlugBoss(): string {
     ${starSpark(396, 118, 18, PALETTE.archGold)}
   `;
   return wrapSvg(512, 512, defs, bg + boss + trophy);
+}
+
+function buildPortraitHeron(): string {
+  const defs = halftonePattern('ht-her', PALETTE.iceCyan, 'none', 18, 3.5, 0.28);
+  const bg = `
+    <rect width="512" height="512" fill="${PALETTE.indigo}"/>
+    ${starburst(256, 256, 38, 400, 20, '#163D5C', '#115866')}
+    <circle cx="256" cy="256" r="236" fill="url(#ht-her)"/>
+    <circle cx="256" cy="256" r="196" fill="none" stroke="${PALETTE.iceCyan}" stroke-width="4.5" stroke-dasharray="16 14" opacity="0.55"/>
+  `;
+  const hero = drawNightHeron(246, 268, 1.62, -4);
+  const accents = `
+    <path d="M96,104 A26,26 0 1,0 132,138 A21,21 0 1,1 96,104 Z" fill="${PALETTE.archGold}" ${INK} stroke-width="3.5"/>
+    ${starSpark(408, 122, 16, PALETTE.iceCyan)}
+    ${starSpark(104, 396, 14, PALETTE.archGold)}
+    ${bubble(414, 388, 18, PALETTE.iceCyan)}
+  `;
+  return wrapSvg(512, 512, defs, bg + hero + accents);
+}
+
+function buildPortraitOctopus(): string {
+  const defs = halftonePattern('ht-oct', PALETTE.iceCyan, 'none', 17, 3.6, 0.32);
+  const bg = `
+    <rect width="512" height="512" fill="#0F1942"/>
+    ${starburst(256, 256, 38, 400, 22, '#1A3B8F', '#14587A')}
+    <circle cx="256" cy="256" r="234" fill="url(#ht-oct)"/>
+  `;
+  const hero = drawBlueRingedOctopus(256, 268, 1.56, 0);
+  const electricSparks = `
+    <polygon points="74,116 106,96 96,128 130,118 98,148 112,174 82,150 64,174 72,144 46,138" fill="${PALETTE.iceCyan}" ${INK} stroke-width="3.5"/>
+    <polygon points="416,120 446,98 434,132 468,128 434,154 446,184 416,158 394,178 404,148 378,138" fill="${PALETTE.slugLemon}" ${INK} stroke-width="3.5"/>
+    ${starSpark(106, 394, 17, PALETTE.iceCyan)}
+    ${starSpark(414, 388, 16, PALETTE.slugLemon)}
+  `;
+  return wrapSvg(512, 512, defs, bg + hero + electricSparks);
+}
+
+function buildPortraitP2Slug(): string {
+  const defs = halftonePattern('ht-p2s', PALETTE.archGold, 'none', 17, 3.6, 0.32);
+  const bg = `
+    <rect width="512" height="512" fill="#2A0F36"/>
+    ${starburst(256, 256, 38, 400, 20, '#6B1854', '#7A3A14')}
+    <circle cx="256" cy="256" r="236" fill="url(#ht-p2s)"/>
+    <circle cx="256" cy="256" r="196" fill="none" stroke="${PALETTE.mantisEmerald}" stroke-width="5" stroke-dasharray="18 14" opacity="0.65"/>
+  `;
+  const hero = drawChromodorisSlug(264, 276, 1.48, -10, 'goggles', { variant: 'coral' });
+  const accents = [
+    bubble(90, 114, 24, PALETTE.iceCyan),
+    bubble(424, 112, 18, PALETTE.slugLemon),
+    bubble(418, 396, 26, PALETTE.mantisEmerald),
+    bubble(96, 414, 19, PALETTE.slugCoral),
+    starSpark(118, 184, 16, PALETTE.slugLemon),
+    starSpark(404, 190, 14, PALETTE.iceCyan),
+  ].join('');
+  return wrapSvg(512, 512, defs, bg + hero + accents);
+}
+
+function buildPortraitTlbChairman(): string {
+  const defs = halftonePattern('ht-tlb', PALETTE.archCrimson, 'none', 16, 3.8, 0.36);
+  const bg = `
+    <rect width="512" height="512" fill="${PALETTE.indigo}"/>
+    ${starburst(256, 256, 36, 400, 22, '#691532', '#34114A')}
+    <circle cx="256" cy="256" r="238" fill="url(#ht-tlb)"/>
+  `;
+  const lightning = `
+    <polygon points="56,54 114,148 82,154 122,256 48,168 82,162" fill="${PALETTE.archGold}" ${INK} stroke-width="4"/>
+    <polygon points="456,54 398,148 430,154 390,256 464,168 430,162" fill="${PALETTE.iceCyan}" ${INK} stroke-width="4"/>
+  `;
+  const giantSingleArch = `
+    <path d="M96,400 C96,-44 416,-44 416,400 L366,400 C366,38 146,38 146,400 Z" fill="${PALETTE.archGold}" ${INK} stroke-width="6"/>
+    <path d="M116,374 C118,52 204,16 252,22 C190,34 134,110 132,374 Z" fill="${PALETTE.archHighlight}" opacity="0.88"/>
+  `;
+  const chairman = drawLandSlugBoss(256, 294, 1.08, true);
+  const archBase = `
+    <polygon points="74,394 438,394 454,462 58,462" fill="${PALETTE.archCrimson}" ${INK} stroke-width="6"/>
+    <rect x="128" y="408" width="256" height="40" rx="8" fill="${PALETTE.cream}" ${INK} stroke-width="4.5"/>
+    ${starSpark(88, 326, 15, PALETTE.archGold)}
+    ${starSpark(424, 326, 15, PALETTE.archGold)}
+  `;
+  return wrapSvg(512, 512, defs, bg + lightning + giantSingleArch + chairman + archBase);
 }
 
 function buildTitleKeyart(): string {
@@ -738,6 +960,139 @@ function buildCardStage3(): string {
   return wrapSvg(800, 450, defs, star + fortress);
 }
 
+function drawOrderBuoy(x: number, y: number, scale = 1): string {
+  return `<g transform="translate(${x} ${y}) scale(${scale})">
+    <line x1="0" y1="-42" x2="0" y2="-64" ${INK} stroke-width="4.5"/>
+    <circle cx="0" cy="-68" r="7" fill="${PALETTE.iceCyan}" ${INK} stroke-width="3"/>
+    <ellipse cx="0" cy="36" rx="34" ry="10" fill="none" stroke="${PALETTE.iceCyan}" stroke-width="4.5" opacity="0.85"/>
+    <rect x="-26" y="-42" width="52" height="70" rx="14" fill="${PALETTE.archCrimson}" ${INK} stroke-width="5"/>
+    <rect x="-18" y="-32" width="36" height="24" rx="5" fill="${PALETTE.cream}" ${INK} stroke-width="3.5"/>
+    <circle cx="0" cy="10" r="10" fill="${PALETTE.archGold}" ${INK} stroke-width="3.5"/>
+    <circle cx="0" cy="10" r="4" fill="${PALETTE.iceCyan}"/>
+  </g>`;
+}
+
+function drawSaucerVan(x: number, y: number, scale = 1, rotDeg = 0): string {
+  return `<g transform="translate(${x} ${y}) rotate(${rotDeg}) scale(${scale})">
+    <path d="M-84,8 L-126,18 M-78,-4 L-116,2" stroke="${PALETTE.iceCyan}" stroke-width="5" stroke-linecap="round"/>
+    <ellipse cx="0" cy="12" rx="68" ry="20" fill="${PALETTE.archCrimson}" ${INK} stroke-width="5"/>
+    <ellipse cx="0" cy="4" rx="60" ry="14" fill="${PALETTE.cream}" ${INK} stroke-width="4"/>
+    <rect x="-34" y="-22" width="56" height="26" rx="10" fill="${PALETTE.archGold}" ${INK} stroke-width="4.5"/>
+    <path d="M6,-20 L34,-20 C42,-20 46,-8 46,2 L6,2 Z" fill="${PALETTE.iceCyan}" fill-opacity="0.7" ${INK} stroke-width="4"/>
+    <circle cx="-38" cy="12" r="4.5" fill="${PALETTE.iceCyan}"/>
+    <circle cx="0" cy="16" r="4.5" fill="${PALETTE.iceCyan}"/>
+    <circle cx="38" cy="12" r="4.5" fill="${PALETTE.iceCyan}"/>
+  </g>`;
+}
+
+function buildCardStage4(): string {
+  const defs = halftonePattern('ht-s4', PALETTE.iceCyan, 'none', 18, 3.2, 0.24);
+  const sky = `
+    <rect width="1024" height="576" fill="${PALETTE.indigo}"/>
+    <rect width="1024" height="576" fill="url(#ht-s4)"/>
+    ${starSpark(118, 86, 13, PALETTE.cream, 2.5)}
+    ${starSpark(894, 92, 14, PALETTE.slugLemon, 2.5)}
+    ${starSpark(540, 62, 10, PALETTE.iceCyan, 2)}
+    ${starSpark(742, 142, 11, PALETTE.cream, 2)}
+    <circle cx="288" cy="64" r="3" fill="${PALETTE.cream}"/>
+    <circle cx="964" cy="176" r="3" fill="${PALETTE.iceCyan}"/>
+  `;
+  const blueEarth = `
+    <circle cx="210" cy="240" r="148" fill="${PALETTE.slugCobalt}" ${INK} stroke-width="6"/>
+    <circle cx="210" cy="240" r="148" fill="none" stroke="${PALETTE.iceCyan}" stroke-width="9" opacity="0.8"/>
+    <path d="M108,186 C132,158 178,162 194,186 C216,172 246,184 248,208 L100,208 Z" fill="${PALETTE.cream}" ${INK} stroke-width="4.5"/>
+    <path d="M188,286 C214,256 268,260 284,284 C306,272 330,284 332,306 L180,306 Z" fill="${PALETTE.cream}" ${INK} stroke-width="4.5"/>
+  `;
+  const threeLaneHighway = `
+    <!-- Outer roadbed curving from foreground toward blue Earth -->
+    <path d="M620,606 C580,450 470,350 280,288" fill="none" stroke="${PALETTE.ink}" stroke-width="290" stroke-linecap="round"/>
+    <path d="M620,606 C580,450 470,350 280,288" fill="none" stroke="#182F5E" stroke-width="264" stroke-linecap="round"/>
+    <!-- 3 glowing cyan lanes (left, center, right) -->
+    <path d="M498,606 C472,468 386,368 258,302" fill="none" stroke="${PALETTE.iceCyan}" stroke-width="10" stroke-linecap="round" opacity="0.9"/>
+    <path d="M620,606 C580,450 470,350 280,288" fill="none" stroke="${PALETTE.iceCyan}" stroke-width="10" stroke-linecap="round" opacity="0.95"/>
+    <path d="M742,606 C688,432 554,332 302,274" fill="none" stroke="${PALETTE.iceCyan}" stroke-width="10" stroke-linecap="round" opacity="0.9"/>
+    <!-- Center dashed stripes inside each of the 3 lanes -->
+    <path d="M558,606 C526,458 428,358 269,295" fill="none" stroke="#99F7FF" stroke-width="5" stroke-dasharray="18 16" stroke-linecap="round"/>
+    <path d="M680,606 C634,440 512,340 291,281" fill="none" stroke="#99F7FF" stroke-width="5" stroke-dasharray="18 16" stroke-linecap="round"/>
+  `;
+  const dinerGantry = `
+    <g transform="translate(514 294) rotate(-18)">
+      <!-- Gantry support pillars -->
+      <rect x="-176" y="-12" width="22" height="176" rx="4" fill="${PALETTE.archCrimson}" ${INK} stroke-width="5"/>
+      <rect x="154" y="-12" width="22" height="176" rx="4" fill="${PALETTE.archCrimson}" ${INK} stroke-width="5"/>
+      <!-- Overhead gantry beam -->
+      <rect x="-192" y="-38" width="384" height="38" rx="8" fill="${PALETTE.indigo}" ${INK} stroke-width="5.5"/>
+      <rect x="-178" y="-28" width="356" height="18" rx="5" fill="${PALETTE.archCrimson}" ${INK} stroke-width="3.5"/>
+      <line x1="-172" y1="-19" x2="172" y2="-19" stroke="${PALETTE.iceCyan}" stroke-width="5" stroke-dasharray="22 14" stroke-linecap="round"/>
+      <!-- Topped with a SINGLE golden arch -->
+      <g transform="translate(0 -104) scale(1.38)">
+        ${singleArchSign(0, 0, 1, 0)}
+      </g>
+    </g>
+  `;
+  const buoysAndVans = `
+    ${drawOrderBuoy(276, 464, 1.08)}
+    ${drawOrderBuoy(846, 398, 1.15)}
+    ${drawSaucerVan(634, 496, 1.12, -16)}
+    ${drawSaucerVan(436, 366, 0.8, -22)}
+    ${retroSaucerWithSlug(834, 178, 0.88, true)}
+  `;
+  return wrapSvg(1024, 576, defs, sky + blueEarth + threeLaneHighway + dinerGantry + buoysAndVans);
+}
+
+function buildCutinTagIpo(): string {
+  const defs = halftonePattern('ht-tag-ipo', PALETTE.archGold, 'none', 16, 3.6, 0.3);
+  const bg = `
+    <rect width="1024" height="576" fill="${PALETTE.indigo}"/>
+    ${starburst(512, 288, 36, 760, 28, '#3B1248', '#152B5C')}
+    <rect width="1024" height="576" fill="url(#ht-tag-ipo)"/>
+    <!-- Cyan / gold / magenta speedlines -->
+    <line x1="20" y1="68" x2="1004" y2="68" stroke="${PALETTE.iceCyan}" stroke-width="6" opacity="0.7"/>
+    <line x1="64" y1="126" x2="960" y2="126" stroke="${PALETTE.slugCoral}" stroke-width="5" opacity="0.7"/>
+    <line x1="40" y1="196" x2="984" y2="196" stroke="${PALETTE.archGold}" stroke-width="4" opacity="0.6"/>
+    <line x1="40" y1="396" x2="984" y2="396" stroke="${PALETTE.archGold}" stroke-width="5" opacity="0.65"/>
+    <line x1="72" y1="454" x2="952" y2="454" stroke="${PALETTE.slugCoral}" stroke-width="6" opacity="0.7"/>
+    <line x1="24" y1="512" x2="1000" y2="512" stroke="${PALETTE.iceCyan}" stroke-width="6" opacity="0.7"/>
+  `;
+  const clashingBells = `
+    <!-- Golden shockwaves -->
+    <circle cx="512" cy="288" r="196" fill="none" stroke="${PALETTE.iceCyan}" stroke-width="6" stroke-dasharray="26 16"/>
+    <circle cx="512" cy="288" r="144" fill="none" stroke="${PALETTE.archGold}" stroke-width="8"/>
+    <polygon points="512,92 544,194 646,160 584,248 688,288 584,328 646,416 544,382 512,484 480,382 378,416 440,328 336,288 440,248 378,160 480,194" fill="${PALETTE.slugLemon}" fill-opacity="0.32" stroke="${PALETTE.archGold}" stroke-width="5"/>
+    <!-- Left gleaming brass bell -->
+    <g transform="translate(454 274) rotate(22) scale(0.95)">
+      <path d="M-22,-74 C-22,-94 22,-94 22,-74" fill="none" stroke="${PALETTE.archGold}" stroke-width="10" stroke-linecap="round"/>
+      <path d="M-60,44 C-52,-28 -40,-70 0,-70 C40,-70 52,-28 60,44 L74,62 L-74,62 Z" fill="${PALETTE.archGold}" ${INK} stroke-width="6"/>
+      <path d="M-36,30 C-30,-22 -20,-50 -6,-54" fill="none" stroke="${PALETTE.archHighlight}" stroke-width="10" stroke-linecap="round"/>
+      <circle cx="14" cy="72" r="15" fill="${PALETTE.colaDark}" ${INK} stroke-width="5"/>
+    </g>
+    <!-- Right gleaming brass bell -->
+    <g transform="translate(570 274) rotate(-22) scale(0.95)">
+      <path d="M-22,-74 C-22,-94 22,-94 22,-74" fill="none" stroke="${PALETTE.archGold}" stroke-width="10" stroke-linecap="round"/>
+      <path d="M-60,44 C-52,-28 -40,-70 0,-70 C40,-70 52,-28 60,44 L74,62 L-74,62 Z" fill="${PALETTE.archGold}" ${INK} stroke-width="6"/>
+      <path d="M36,30 C30,-22 20,-50 6,-54" fill="none" stroke="${PALETTE.archHighlight}" stroke-width="10" stroke-linecap="round"/>
+      <circle cx="-14" cy="72" r="15" fill="${PALETTE.colaDark}" ${INK} stroke-width="5"/>
+    </g>
+    <!-- Impact star & fizzy cola splashes -->
+    ${starSpark(512, 294, 34, '#FFFFFF', 4)}
+    <path d="M404,132 Q370,84 342,122 Q382,136 404,132 Z" fill="${PALETTE.colaGold}" ${INK} stroke-width="4.5"/>
+    <path d="M620,132 Q654,84 682,122 Q642,136 620,132 Z" fill="${PALETTE.colaGold}" ${INK} stroke-width="4.5"/>
+    <path d="M412,438 Q372,486 346,448 Q386,434 412,438 Z" fill="${PALETTE.colaDark}" ${INK} stroke-width="4.5"/>
+    <path d="M612,438 Q652,486 678,448 Q638,434 612,438 Z" fill="${PALETTE.colaDark}" ${INK} stroke-width="4.5"/>
+    ${bubble(418, 404, 18, PALETTE.colaGold)}
+    ${bubble(606, 404, 18, PALETTE.iceCyan)}
+    ${bubble(432, 168, 16, PALETTE.iceCyan)}
+    ${bubble(592, 168, 16, PALETTE.colaGold)}
+  `;
+  const chargingSlugs = `
+    ${drawChromodorisSlug(206, 308, 1.38, -8, 'goggles', { variant: 'blue' })}
+    ${drawChromodorisSlug(818, 308, 1.38, 8, 'goggles', { variant: 'coral', flipX: true })}
+    ${starSpark(112, 136, 18, PALETTE.iceCyan)}
+    ${starSpark(912, 136, 18, PALETTE.slugCoral)}
+  `;
+  return wrapSvg(1024, 576, defs, bg + clashingBells + chargingSlugs);
+}
+
 function parachuteArch(x: number, y: number, scale: number, rotDeg: number): string {
   return `<g transform="translate(${x} ${y}) rotate(${rotDeg}) scale(${scale})">
     <line x1="-24" y1="-22" x2="-12" y2="12" stroke="${PALETTE.cream}" stroke-width="2.5"/>
@@ -799,6 +1154,94 @@ function buildEndingVictory(): string {
   return wrapSvg(800, 450, defs, skyAndSea + parachutes + beachParty);
 }
 
+function drawStripedSodaCup(
+  x: number,
+  y: number,
+  scale = 1,
+  rotDeg = 0,
+  stripeColor: string = PALETTE.archCrimson,
+): string {
+  return `<g transform="translate(${x} ${y}) rotate(${rotDeg}) scale(${scale})">
+    <path d="M4,-22 L12,-50 L32,-56" fill="none" stroke="${PALETTE.iceCyan}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M4,-22 L12,-50 L32,-56" fill="none" ${INK} stroke-width="2.5"/>
+    <polygon points="-24,-18 24,-18 17,34 -17,34" fill="${PALETTE.cream}" ${INK} stroke-width="4.5"/>
+    <polygon points="-14,-18 -4,-18 -6,34 -12,34" fill="${stripeColor}"/>
+    <polygon points="6,-18 16,-18 12,34 4,34" fill="${stripeColor}"/>
+    <rect x="-27" y="-26" width="54" height="10" rx="4" fill="${PALETTE.iceCyan}" ${INK} stroke-width="4"/>
+  </g>`;
+}
+
+function drawPalmSilhouette(x: number, y: number, scale = 1, flipX = false): string {
+  const sx = flipX ? -scale : scale;
+  return `<g transform="translate(${x} ${y}) scale(${sx} ${scale})" fill="#191130" ${INK} stroke-width="4">
+    <path d="M-12,180 C-26,90 -6,20 34,-64 L50,-58 C18,22 2,90 14,180 Z"/>
+    <path d="M40,-62 C-12,-96 -62,-76 -92,-38 C-48,-54 -8,-52 34,-50 Z"/>
+    <path d="M42,-64 C2,-120 -50,-124 -86,-102 C-38,-104 4,-86 36,-58 Z"/>
+    <path d="M44,-64 C48,-126 102,-130 138,-100 C94,-104 60,-84 48,-58 Z"/>
+    <path d="M46,-60 C96,-88 142,-62 164,-24 C122,-46 82,-48 44,-50 Z"/>
+    <path d="M42,-58 C64,-28 84,8 84,44 C64,12 50,-22 38,-50 Z"/>
+  </g>`;
+}
+
+function buildEndingTrueReturn(): string {
+  const defs = `
+    <linearGradient id="dawn-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FF7BA9"/>
+      <stop offset="48%" stop-color="#FFB647"/>
+      <stop offset="100%" stop-color="#FFF099"/>
+    </linearGradient>
+    ${halftonePattern('ht-true-end', PALETTE.colaGold, 'none', 18, 3.0, 0.24)}
+  `;
+  const skyAndSea = `
+    <rect width="1024" height="310" fill="url(#dawn-sky)"/>
+    <rect width="1024" height="170" fill="url(#ht-true-end)"/>
+    <!-- Golden dawn sun -->
+    <circle cx="512" cy="264" r="110" fill="#FFF7BD" ${INK} stroke-width="4.5"/>
+    <rect x="380" y="222" width="264" height="7" fill="#FF9E6D"/>
+    <rect x="380" y="244" width="264" height="9" fill="#FF9E6D"/>
+    <!-- Calm dawn ocean -->
+    <rect y="266" width="1024" height="112" fill="#239CC9" ${INK} stroke-width="4"/>
+    <line x1="364" y1="292" x2="660" y2="292" stroke="#FFF7BD" stroke-width="5" stroke-linecap="round"/>
+    <line x1="422" y1="314" x2="602" y2="314" stroke="#FFF7BD" stroke-width="4.5" stroke-linecap="round"/>
+    <line x1="128" y1="334" x2="278" y2="334" stroke="${PALETTE.iceCyan}" stroke-width="4" stroke-linecap="round"/>
+    <line x1="744" y1="328" x2="904" y2="328" stroke="${PALETTE.iceCyan}" stroke-width="4" stroke-linecap="round"/>
+    <!-- Golden sandy beach -->
+    <path d="M0,372 Q512,336 1024,372 L1024,576 L0,576 Z" fill="${PALETTE.pufferCream}" ${INK} stroke-width="5.5"/>
+    <path d="M0,384 Q512,348 1024,384" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round"/>
+    <!-- Tidepool in sand -->
+    <ellipse cx="512" cy="484" rx="196" ry="52" fill="#2BB3E0" ${INK} stroke-width="5"/>
+    <ellipse cx="512" cy="480" rx="164" ry="38" fill="${PALETTE.iceCyan}" fill-opacity="0.45"/>
+    <path d="M402,482 Q472,468 552,480" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
+    <path d="M518,500 Q590,492 644,498" fill="none" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round"/>
+  `;
+  const palmsAndParachutes = `
+    ${parachuteArch(166, 94, 0.96, -8)}
+    ${parachuteArch(342, 134, 0.78, 7)}
+    ${parachuteArch(476, 78, 0.7, -4)}
+    ${parachuteArch(676, 96, 0.82, 8)}
+    ${parachuteArch(850, 128, 0.92, -7)}
+    ${drawPalmSilhouette(56, 232, 1.32, false)}
+    ${drawPalmSilhouette(968, 232, 1.32, true)}
+  `;
+  const relaxingFriends = `
+    <!-- Striped soda cups & souvenir cola ice by the tidepool -->
+    ${drawStripedSodaCup(302, 504, 1.05, -6, PALETTE.archCrimson)}
+    ${drawStripedSodaCup(716, 502, 1.05, 8, PALETTE.slugCoral)}
+    ${colaIceChunk(512, 466, 0.56, -8)}
+    ${starSpark(512, 424, 12, '#FFFFFF', 2.5)}
+    <!-- Blue + coral sea slugs & friends relaxing near tidepool -->
+    ${drawMoonJellyfish(434, 376, 0.54, -8)}
+    ${drawPigeon(164, 464, 0.76, 4)}
+    ${drawChromodorisSlug(344, 424, 0.82, 4, 'goggles', { variant: 'blue' })}
+    ${drawChromodorisSlug(682, 424, 0.82, -4, 'goggles', { variant: 'coral', flipX: true })}
+    ${drawNightHeron(216, 390, 0.62, 4)}
+    ${drawBlueRingedOctopus(596, 388, 0.54, -4)}
+    ${drawPufferfish(812, 404, 0.62, -6)}
+    ${drawMantisShrimp(864, 492, 0.76, -6)}
+  `;
+  return wrapSvg(1024, 576, defs, skyAndSea + palmsAndParachutes + relaxingFriends);
+}
+
 const ART_BUILDERS: Record<ArtId, () => string> = {
   'title-keyart': buildTitleKeyart,
   'portrait-umiusi': buildPortraitUmiusi,
@@ -807,11 +1250,18 @@ const ART_BUILDERS: Record<ArtId, () => string> = {
   'portrait-pufferfish': buildPortraitPufferfish,
   'portrait-mantis': buildPortraitMantis,
   'portrait-slug-boss': buildPortraitSlugBoss,
+  'portrait-heron': buildPortraitHeron,
+  'portrait-octopus': buildPortraitOctopus,
+  'portrait-p2-slug': buildPortraitP2Slug,
+  'portrait-tlb-chairman': buildPortraitTlbChairman,
   'cutin-ipo': buildCutinIpo,
+  'cutin-tag-ipo': buildCutinTagIpo,
   'card-stage1': buildCardStage1,
   'card-stage2': buildCardStage2,
   'card-stage3': buildCardStage3,
+  'card-stage4': buildCardStage4,
   'ending-victory': buildEndingVictory,
+  'ending-true-return': buildEndingTrueReturn,
 };
 
 /**

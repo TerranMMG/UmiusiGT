@@ -4,10 +4,16 @@ import test from 'node:test';
 import {
   MAX_NONCRITICAL_VOICES,
   MEDAL_MIN_STEP_SEC,
+  SFX_COOLDOWN_MS,
   SfxRateLimiter,
   buildSoftClipCurve,
   computePolyphonyGainScale,
 } from '../src/game/audio/mixerPolicy.ts';
+import {
+  ArcadeAudio,
+  BGM_CATALOG_ORDER,
+  SFX_CATALOG,
+} from '../src/game/audio/synth.ts';
 
 test('SfxRateLimiter.scheduleMedal staggers rapid fry vacuums into a capped 4-note cascade', () => {
   const limiter = new SfxRateLimiter();
@@ -108,4 +114,77 @@ test('buildSoftClipCurve is odd-symmetric, monotonic, linear below knee, and str
       assert.ok(Math.abs(curve[i] - x) < 0.01, `Expected linear region at x=${x}, got y=${curve[i]}`);
     }
   }
+});
+
+test('BGM and SFX catalogs include v2.0 tracks and sound effects cleanly', () => {
+  assert.equal(BGM_CATALOG_ORDER.length, 11);
+  assert.equal(new Set(BGM_CATALOG_ORDER).size, 11);
+  for (const id of ['stage4', 'return_cruise', 'tlb', 'true_victory'] as const) {
+    assert.ok(BGM_CATALOG_ORDER.includes(id), `Expected ${id} in BGM_CATALOG_ORDER`);
+  }
+
+  const audio = new ArcadeAudio();
+  const catalog = audio.getBgmCatalog();
+  assert.equal(catalog.length, 11);
+  const bpmById = new Map(catalog.map((entry) => [entry.id, entry.bpm]));
+  assert.equal(bpmById.get('stage4'), 144);
+  assert.equal(bpmById.get('return_cruise'), 150);
+  assert.equal(bpmById.get('tlb'), 164);
+  assert.equal(bpmById.get('true_victory'), 128);
+
+  assert.equal(SFX_CATALOG.length, 25);
+  assert.equal(new Set(SFX_CATALOG).size, 25);
+  for (const id of SFX_CATALOG) {
+    assert.equal(typeof SFX_COOLDOWN_MS[id], 'number', `Missing cooldown for ${id}`);
+    assert.ok(SFX_COOLDOWN_MS[id] > 0, `Cooldown for ${id} should be positive`);
+  }
+});
+
+test('v2.0 critical SFX bypass voice saturation while non-critical parry/venom SFX are gated with cooldowns', () => {
+  const limiter = new SfxRateLimiter();
+
+  // Cooldown gating for non-critical v2.0 SFX (55ms cooldown)
+  for (const sfx of ['heron_parry', 'venom_mark'] as const) {
+    limiter.reset();
+    assert.equal(limiter.tryTriggerSfx(sfx, 1.0).allowed, true, `${sfx} initial trigger should pass`);
+    assert.equal(limiter.tryTriggerSfx(sfx, 1.03).allowed, false, `${sfx} within 55ms cooldown should be blocked`);
+    assert.equal(limiter.tryTriggerSfx(sfx, 1.06).allowed, true, `${sfx} after 55ms cooldown should recover`);
+  }
+
+  // Saturate bus with MAX_NONCRITICAL_VOICES active voices
+  limiter.reset();
+  const filler: ReadonlyArray<'ipo' | 'clear' | 'extend' | 'warning' | 'powerup' | 'arch' | 'wipe' | 'coin' | 'dash' | 'hurt'> = [
+    'ipo',
+    'clear',
+    'extend',
+    'warning',
+    'powerup',
+    'arch',
+    'wipe',
+    'coin',
+    'dash',
+    'hurt',
+  ];
+  for (let i = 0; i < MAX_NONCRITICAL_VOICES; i++) {
+    assert.equal(limiter.tryTriggerSfx(filler[i], 10.0).allowed, true);
+  }
+
+  const tBusy = 10.01;
+  // Non-critical v2.0 SFX should be suppressed under MAX_NONCRITICAL_VOICES pressure
+  assert.equal(limiter.tryTriggerSfx('heron_parry', tBusy).allowed, false);
+  assert.equal(limiter.tryTriggerSfx('venom_mark', tBusy).allowed, false);
+
+  // Critical v2.0 SFX must still fire under MAX_NONCRITICAL_VOICES pressure
+  assert.equal(limiter.tryTriggerSfx('tag_ipo', tBusy).allowed, true);
+  assert.equal(limiter.tryTriggerSfx('join_2p', tBusy).allowed, true);
+  assert.equal(limiter.tryTriggerSfx('lane_warn', tBusy).allowed, true);
+
+  // Critical v2.0 SFX still respect their own cooldowns (120ms, 80ms, 90ms)
+  assert.equal(limiter.tryTriggerSfx('tag_ipo', tBusy + 0.08).allowed, false);
+  assert.equal(limiter.tryTriggerSfx('join_2p', tBusy + 0.05).allowed, false);
+  assert.equal(limiter.tryTriggerSfx('lane_warn', tBusy + 0.06).allowed, false);
+
+  assert.equal(limiter.tryTriggerSfx('tag_ipo', tBusy + 0.13).allowed, true);
+  assert.equal(limiter.tryTriggerSfx('join_2p', tBusy + 0.09).allowed, true);
+  assert.equal(limiter.tryTriggerSfx('lane_warn', tBusy + 0.10).allowed, true);
 });

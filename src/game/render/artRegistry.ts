@@ -20,11 +20,18 @@ const ALL_ART_IDS: readonly ArtId[] = [
   'portrait-pufferfish',
   'portrait-mantis',
   'portrait-slug-boss',
+  'portrait-heron',
+  'portrait-octopus',
+  'portrait-p2-slug',
+  'portrait-tlb-chairman',
   'cutin-ipo',
+  'cutin-tag-ipo',
   'card-stage1',
   'card-stage2',
   'card-stage3',
+  'card-stage4',
   'ending-victory',
+  'ending-true-return',
 ] as const;
 
 const ART_ID_SET = new Set<string>(ALL_ART_IDS);

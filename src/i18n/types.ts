@@ -270,7 +270,20 @@ export interface I18nDict {
     practiceCrew: string;
     practiceLaunch: string;
     practiceNoRankHint: string;
-    trackNames: Record<'title' | 'stage1' | 'stage2' | 'stage3' | 'boss' | 'caravan' | 'victory', string>;
+    trackNames: Record<
+      | 'title'
+      | 'stage1'
+      | 'stage2'
+      | 'stage3'
+      | 'stage4'
+      | 'boss'
+      | 'return_cruise'
+      | 'tlb'
+      | 'caravan'
+      | 'victory'
+      | 'true_victory',
+      string
+    >;
   };
   v15: {
     chassisNames: Record<'classic' | 'zero' | 'lemon', string>;

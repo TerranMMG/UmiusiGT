@@ -286,9 +286,13 @@ export const ZH_DICT: I18nDict = {
       stage1: 'S1 · 地球轨道启程',
       stage2: 'S2 · 炸锅星云高速',
       stage3: 'S3 · 比邻星耀斑',
+      stage4: '太空得来速高速',
       boss: '首领决战 riff',
+      return_cruise: '2-ALL 返航急行',
+      tlb: '终极要塞 Ω',
       caravan: 'Caravan 疾速电音',
       victory: '凯旋归航庆典',
+      true_victory: '黎明凯旋曲',
     },
   },
   v15: {

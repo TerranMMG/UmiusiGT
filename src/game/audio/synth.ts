@@ -5,16 +5,32 @@
  */
 import { SfxRateLimiter, buildSoftClipCurve } from './mixerPolicy.ts';
 
-export type BgmTrack = 'title' | 'stage1' | 'stage2' | 'stage3' | 'boss' | 'caravan' | 'victory' | 'none';
+export type BgmTrack =
+  | 'title'
+  | 'stage1'
+  | 'stage2'
+  | 'stage3'
+  | 'stage4'
+  | 'boss'
+  | 'return_cruise'
+  | 'tlb'
+  | 'caravan'
+  | 'victory'
+  | 'true_victory'
+  | 'none';
 
 export const BGM_CATALOG_ORDER: readonly Exclude<BgmTrack, 'none'>[] = [
   'title',
   'stage1',
   'stage2',
   'stage3',
+  'stage4',
   'boss',
+  'return_cruise',
+  'tlb',
   'caravan',
   'victory',
+  'true_victory',
 ];
 
 export const SFX_CATALOG: readonly SfxId[] = [
@@ -38,6 +54,11 @@ export const SFX_CATALOG: readonly SfxId[] = [
   'tally',
   'stamp',
   'wipe',
+  'tag_ipo',
+  'join_2p',
+  'lane_warn',
+  'heron_parry',
+  'venom_mark',
 ];
 
 export type SfxId =
@@ -60,7 +81,12 @@ export type SfxId =
   | 'extend'
   | 'tally'
   | 'stamp'
-  | 'wipe';
+  | 'wipe'
+  | 'tag_ipo'
+  | 'join_2p'
+  | 'lane_warn'
+  | 'heron_parry'
+  | 'venom_mark';
 
 type DrumHit = 'K' | 'S' | 'H' | 'O' | null;
 
@@ -210,6 +236,39 @@ const TRACK_PATTERNS: Record<Exclude<BgmTrack, 'none'>, TrackPattern> = {
     ],
   },
 
+  // Drive-Thru Neon Funk (144 BPM, Gm7 -> C9 -> Ebmaj7 -> D7alt)
+  stage4: {
+    bpm: 144,
+    steps: 32,
+    bassWave: 'sawtooth',
+    leadWave: 'square',
+    arpWave: 'triangle',
+    bass: [
+      43, null, 55, 43, null, 41, 43, 55,
+      36, null, 48, 36, null, 40, 43, 48,
+      39, null, 51, 39, null, 43, 46, 51,
+      38, null, 50, 38, 42, null, 48, 50,
+    ],
+    arp: [
+      67, 70, 74, 77, 74, 70, 67, 74,
+      64, 67, 70, 74, 70, 67, 64, 70,
+      63, 67, 70, 74, 70, 67, 63, 70,
+      66, 70, 72, 77, 72, 70, 66, 68,
+    ],
+    lead: [
+      79, null, 77, 74, null, 70, 74, null,
+      76, null, 74, 72, null, 70, 72, null,
+      75, null, 79, 82, null, 79, 77, null,
+      78, null, 77, null, 75, 74, 72, null,
+    ],
+    drums: [
+      'K', 'H', 'O', 'K', 'S', 'H', 'O', 'H',
+      'K', 'H', 'O', 'K', 'S', 'H', 'O', 'K',
+      'K', 'H', 'O', 'K', 'S', 'H', 'O', 'H',
+      'K', 'S', 'O', 'K', 'S', 'H', 'S', 'O',
+    ],
+  },
+
   // Urgent high-energy arcade boss riff (~156 BPM, C#m -> A -> B -> G#7)
   boss: {
     bpm: 156,
@@ -240,6 +299,88 @@ const TRACK_PATTERNS: Record<Exclude<BgmTrack, 'none'>, TrackPattern> = {
       'K', 'K', 'S', 'H', 'S', 'H', 'K', 'O',
       'K', 'H', 'K', 'H', 'S', 'H', 'K', 'H',
       'K', 'S', 'K', 'S', 'S', 'S', 'S', 'O',
+    ],
+  },
+
+  // 2-ALL Return Turbo Remix (150 BPM, Am -> F -> G -> E7)
+  return_cruise: {
+    bpm: 150,
+    steps: 32,
+    bassWave: 'sawtooth',
+    leadWave: 'square',
+    arpWave: 'triangle',
+    bass: [
+      45, 57, 45, 57, 45, 57, 45, 57,
+      41, 53, 41, 53, 41, 53, 41, 53,
+      43, 55, 43, 55, 43, 55, 43, 55,
+      40, 52, 40, 52, 44, 56, 47, 59,
+    ],
+    arp: [
+      69, 72, 76, 81, 76, 72, 69, 76,
+      65, 69, 72, 77, 72, 69, 65, 72,
+      67, 71, 74, 79, 74, 71, 67, 74,
+      64, 68, 71, 74, 76, 74, 71, 68,
+    ],
+    lead: [
+      81, null, 79, 76, null, 72, 76, null,
+      77, null, 76, 72, null, 69, 72, null,
+      79, null, 83, 86, null, 83, 79, null,
+      80, null, 76, null, 83, null, 80, 76,
+    ],
+    drums: [
+      'K', 'H', 'K', 'H', 'S', 'H', 'K', 'O',
+      'K', 'H', 'K', 'H', 'S', 'H', 'K', 'H',
+      'K', 'H', 'K', 'H', 'S', 'H', 'K', 'O',
+      'K', 'S', 'K', 'H', 'S', 'S', 'K', 'O',
+    ],
+  },
+
+  // Relentless 64-step True Last Boss anthem (164 BPM, Dm -> Bb -> Gm -> A7#9 + heroic B-section)
+  tlb: {
+    bpm: 164,
+    steps: 64,
+    bassWave: 'sawtooth',
+    leadWave: 'square',
+    arpWave: 'square',
+    bass: [
+      38, 50, 38, 50, 38, 50, 41, 50,
+      34, 46, 34, 46, 34, 46, 38, 46,
+      43, 55, 43, 55, 43, 55, 46, 55,
+      33, 45, 33, 45, 37, 45, 40, 45,
+      38, 38, 50, 38, 50, 38, 50, 41,
+      34, 34, 46, 34, 36, 36, 48, 36,
+      43, 43, 55, 43, 43, 55, 46, 55,
+      33, 45, 33, 45, 37, 45, 40, 45,
+    ],
+    arp: [
+      62, 65, 69, 74, 69, 65, 62, 69,
+      58, 62, 65, 70, 65, 62, 58, 65,
+      67, 70, 74, 79, 74, 70, 67, 74,
+      61, 64, 67, 72, 69, 67, 64, 61,
+      74, 69, 65, 74, 69, 65, 77, 74,
+      70, 65, 62, 70, 72, 67, 64, 72,
+      79, 74, 70, 67, 70, 74, 79, 82,
+      76, 72, 69, 67, 64, 67, 72, 76,
+    ],
+    lead: [
+      74, 77, 74, null, 81, null, 79, 77,
+      74, null, 70, null, 74, 77, 74, null,
+      79, 82, 79, null, 77, null, 74, 70,
+      73, null, 76, null, 84, 81, 79, null,
+      86, null, 84, 81, null, 77, 81, null,
+      82, null, 81, 79, 84, null, 79, null,
+      86, null, 82, 79, 81, null, 82, 84,
+      85, null, 84, null, 81, 79, 76, 73,
+    ],
+    drums: [
+      'K', 'K', 'H', 'K', 'S', 'H', 'K', 'H',
+      'K', 'K', 'S', 'K', 'S', 'H', 'K', 'O',
+      'K', 'K', 'H', 'K', 'S', 'H', 'K', 'H',
+      'K', 'S', 'K', 'S', 'S', 'S', 'S', 'O',
+      'K', 'K', 'H', 'K', 'S', 'H', 'K', 'O',
+      'K', 'K', 'S', 'K', 'S', 'H', 'K', 'K',
+      'K', 'K', 'H', 'K', 'S', 'K', 'S', 'H',
+      'K', 'S', 'K', 'S', 'S', 'S', 'K', 'S',
     ],
   },
 
@@ -300,6 +441,39 @@ const TRACK_PATTERNS: Record<Exclude<BgmTrack, 'none'>, TrackPattern> = {
       81, null, 78, null, 74, null, null, null,
       76, null, 79, null, 84, null, 83, null,
       81, null, 78, 81, 86, null, null, null,
+    ],
+    drums: [
+      'K', 'H', 'H', 'H', 'S', 'H', 'H', 'O',
+      'K', 'H', 'K', 'H', 'S', 'H', 'H', 'O',
+      'K', 'H', 'H', 'H', 'S', 'H', 'K', 'H',
+      'K', 'H', 'S', 'H', 'S', 'S', 'K', 'O',
+    ],
+  },
+
+  // Grand Return Dawn Fanfare (128 BPM, C -> G/B -> Am7 -> Fmaj7 -> G11)
+  true_victory: {
+    bpm: 128,
+    steps: 32,
+    bassWave: 'triangle',
+    leadWave: 'square',
+    arpWave: 'triangle',
+    bass: [
+      36, null, 48, null, 36, null, 48, null,
+      35, null, 47, null, 35, null, 47, null,
+      45, null, 57, null, 41, null, 53, null,
+      43, null, 55, null, 43, 45, 47, 55,
+    ],
+    arp: [
+      60, 64, 67, 72, 76, 72, 67, 72,
+      59, 62, 67, 71, 74, 71, 67, 71,
+      69, 72, 76, 79, 65, 69, 72, 76,
+      67, 72, 74, 77, 74, 72, 67, 74,
+    ],
+    lead: [
+      72, null, 76, null, 79, null, 84, null,
+      83, null, 79, null, 74, null, null, null,
+      76, null, 79, null, 81, null, 84, null,
+      83, null, 79, 81, 86, null, 83, null,
     ],
     drums: [
       'K', 'H', 'H', 'H', 'S', 'H', 'H', 'O',
@@ -613,6 +787,21 @@ export class ArcadeAudio {
         break;
       case 'wipe':
         this.sfxWipe(t, scale);
+        break;
+      case 'tag_ipo':
+        this.sfxTagIpo(t, scale);
+        break;
+      case 'join_2p':
+        this.sfxJoin2p(t, scale);
+        break;
+      case 'lane_warn':
+        this.sfxLaneWarn(t, scale);
+        break;
+      case 'heron_parry':
+        this.sfxHeronParry(t, scale);
+        break;
+      case 'venom_mark':
+        this.sfxVenomMark(t, scale);
         break;
     }
   }
@@ -1226,5 +1415,116 @@ export class ArcadeAudio {
       this.playTone(hz, onset, dur, 'triangle', 0.15 * scale, this.sfxGain!);
       this.playTone(hz * 2, onset, dur * 0.75, 'sine', 0.065 * scale, this.sfxGain!, 6500);
     });
+  }
+
+  /** Dual harmonized brass-bell chord + shimmering upward synth sweep for TAG-IPO. */
+  private sfxTagIpo(t: number, scale = 1): void {
+    if (!this.ctx || !this.sfxGain) return;
+    // Dual harmonized brass-bell chord (C5 + G5 fundamentals with bell overtones)
+    const chord = [523.25, 783.99] as const;
+    for (const root of chord) {
+      this.playTone(root, t, 0.92, 'sawtooth', 0.11 * scale, this.sfxGain, 2600);
+      this.playTone(root, t, 1.0, 'triangle', 0.14 * scale, this.sfxGain);
+      this.playTone(root * 2, t, 0.78, 'sine', 0.075 * scale, this.sfxGain, 6200);
+      this.playTone(root * 2.76, t, 0.52, 'sine', 0.045 * scale, this.sfxGain, 6800);
+    }
+
+    // Shimmering upward synth sweep
+    const sweep = this.ctx.createOscillator();
+    const sweepGain = this.ctx.createGain();
+    sweep.type = 'triangle';
+    sweep.frequency.setValueAtTime(523.25, t + 0.06);
+    sweep.frequency.exponentialRampToValueAtTime(2093.0, t + 1.02);
+    sweepGain.gain.setValueAtTime(0.0001, t + 0.06);
+    sweepGain.gain.linearRampToValueAtTime(0.11 * scale, t + 0.16);
+    sweepGain.gain.linearRampToValueAtTime(0.08 * scale, t + 0.85);
+    sweepGain.gain.exponentialRampToValueAtTime(0.0001, t + 1.05);
+    sweep.connect(sweepGain);
+    sweepGain.connect(this.sfxGain);
+    sweep.start(t + 0.06);
+    sweep.stop(t + 1.07);
+
+    // Sparkling octave arpeggio trail + light fizz shimmer
+    const shimmer = [1046.5, 1318.51, 1567.98, 2093.0] as const;
+    shimmer.forEach((hz, idx) => {
+      this.playTone(hz, t + 0.14 + idx * 0.07, 0.24, 'sine', 0.055 * scale, this.sfxGain!, 6500);
+    });
+    this.playNoiseBurst(t + 0.02, 0.42, 4800, 'bandpass', 0.12 * scale, this.sfxGain, 1400);
+  }
+
+  /** Classic arcade 2P coin-drop chime + 4-note ascending fanfare. */
+  private sfxJoin2p(t: number, scale = 1): void {
+    if (!this.ctx || !this.sfxGain) return;
+    // Quick coin-drop chime (B5 -> E6)
+    this.playTone(987.77, t, 0.05, 'square', 0.11 * scale, this.sfxGain, 4800);
+    this.playTone(1318.51, t + 0.045, 0.09, 'sine', 0.11 * scale, this.sfxGain);
+
+    // 4-note ascending fanfare (C5 - E5 - G5 - C6)
+    const fanfare = [523.25, 659.25, 783.99, 1046.5] as const;
+    fanfare.forEach((hz, idx) => {
+      const onset = t + 0.11 + idx * 0.065;
+      const dur = idx === fanfare.length - 1 ? 0.19 : 0.075;
+      this.playTone(hz, onset, dur, 'square', 0.11 * scale, this.sfxGain!, 4400);
+      this.playTone(hz, onset, dur, 'triangle', 0.12 * scale, this.sfxGain!);
+    });
+  }
+
+  /** Retro diner order-bell double-ding ("ding-ding!"). */
+  private sfxLaneWarn(t: number, scale = 1): void {
+    if (!this.ctx || !this.sfxGain) return;
+    const strikes = [0, 0.13] as const;
+    strikes.forEach((offset, idx) => {
+      const onset = t + offset;
+      const dur = idx === 0 ? 0.14 : 0.19;
+      this.playTone(1318.51, onset, dur, 'triangle', 0.16 * scale, this.sfxGain!);
+      this.playTone(2637.02, onset, dur * 0.85, 'sine', 0.09 * scale, this.sfxGain!, 6800);
+      this.playTone(3639.09, onset, dur * 0.55, 'sine', 0.045 * scale, this.sfxGain!, 6800);
+    });
+  }
+
+  /** Crisp watery feather/crystal deflect ping. */
+  private sfxHeronParry(t: number, scale = 1): void {
+    if (!this.ctx || !this.sfxGain) return;
+    const droplet = this.ctx.createOscillator();
+    const dropletGain = this.ctx.createGain();
+    droplet.type = 'sine';
+    droplet.frequency.setValueAtTime(920, t);
+    droplet.frequency.exponentialRampToValueAtTime(1860, t + 0.042);
+    dropletGain.gain.setValueAtTime(0.0001, t);
+    dropletGain.gain.linearRampToValueAtTime(0.15 * scale, t + 0.003);
+    dropletGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+    droplet.connect(dropletGain);
+    dropletGain.connect(this.sfxGain);
+    droplet.start(t);
+    droplet.stop(t + 0.12);
+
+    this.playTone(2637.02, t + 0.015, 0.13, 'triangle', 0.085 * scale, this.sfxGain, 6500);
+    this.playNoiseBurst(t, 0.035, 5200, 'highpass', 0.065 * scale, this.sfxGain);
+  }
+
+  /** Snappy high-voltage electric-blue bio-zap. */
+  private sfxVenomMark(t: number, scale = 1): void {
+    if (!this.ctx || !this.sfxGain) return;
+    const zap = this.ctx.createOscillator();
+    const zapGain = this.ctx.createGain();
+    zap.type = 'sawtooth';
+    zap.frequency.setValueAtTime(1720, t);
+    zap.frequency.exponentialRampToValueAtTime(340, t + 0.14);
+
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(4600, t);
+
+    zapGain.gain.setValueAtTime(0.0001, t);
+    zapGain.gain.linearRampToValueAtTime(0.14 * scale, t + 0.003);
+    zapGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+    zap.connect(lp);
+    lp.connect(zapGain);
+    zapGain.connect(this.sfxGain);
+    zap.start(t);
+    zap.stop(t + 0.16);
+
+    this.playTone(2240, t, 0.055, 'square', 0.08 * scale, this.sfxGain, 5200);
+    this.playNoiseBurst(t, 0.05, 3600, 'bandpass', 0.095 * scale, this.sfxGain, 1200);
   }
 }

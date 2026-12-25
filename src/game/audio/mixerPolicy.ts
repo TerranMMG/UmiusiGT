@@ -21,6 +21,11 @@ export const SFX_COOLDOWN_MS: Readonly<Record<SfxId, number>> = {
   extend: 120,
   stamp: 60,
   medal: 48,
+  tag_ipo: 120,
+  join_2p: 80,
+  lane_warn: 90,
+  heron_parry: 55,
+  venom_mark: 55,
 };
 
 export const MEDAL_MIN_STEP_SEC = 0.048;
@@ -36,6 +41,8 @@ const NONCRITICAL_SFX: ReadonlySet<SfxId> = new Set<SfxId>([
   'ui',
   'bonk',
   'explode',
+  'heron_parry',
+  'venom_mark',
 ]);
 
 const SFX_VOICE_DURATION_SEC: Readonly<Record<SfxId, number>> = {
@@ -59,6 +66,11 @@ const SFX_VOICE_DURATION_SEC: Readonly<Record<SfxId, number>> = {
   extend: 0.68,
   stamp: 0.16,
   medal: 0.22,
+  tag_ipo: 1.05,
+  join_2p: 0.5,
+  lane_warn: 0.32,
+  heron_parry: 0.15,
+  venom_mark: 0.16,
 };
 
 /**

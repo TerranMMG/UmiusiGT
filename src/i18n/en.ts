@@ -286,9 +286,13 @@ export const EN_DICT: I18nDict = {
       stage1: 'S1 · Earth Departure',
       stage2: 'S2 · Fryer Nebula',
       stage3: 'S3 · Proxima Flare',
+      stage4: 'DRIVE-THRU NEON',
       boss: 'Boss · Dreadnought Riff',
+      return_cruise: 'RETURN CRUISE',
+      tlb: 'GRAND FORTRESS Ω',
       caravan: 'Caravan · Blitz Synth',
       victory: 'Victory · Beach Fanfare',
+      true_victory: 'DAWN VICTORY',
     },
   },
   v15: {

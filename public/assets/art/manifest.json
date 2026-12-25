@@ -6,9 +6,9 @@
     "characterDesign": "Strictly real-prototype, non-humanoid, bright and cute creatures — NO human arms, shoulders, torsos, or abs."
   },
   "basePath": "assets/art/",
-  "readyCount": 12,
-  "totalPlanned": 12,
-  "totalBytes": 2622152,
+  "readyCount": 19,
+  "totalPlanned": 19,
+  "totalBytes": 3520388,
   "assets": [
     {
       "id": "title-keyart",
@@ -129,6 +129,76 @@
       "width": 1024,
       "height": 576,
       "bytes": 274674
+    },
+    {
+      "id": "portrait-heron",
+      "path": "assets/art/portrait-heron.jpg",
+      "status": "ready",
+      "role": "Crew #5 portrait: Night Heron (夜鹭)",
+      "aspectRatio": "1:1",
+      "width": 512,
+      "height": 512,
+      "bytes": 78370
+    },
+    {
+      "id": "portrait-octopus",
+      "path": "assets/art/portrait-octopus.jpg",
+      "status": "ready",
+      "role": "Crew #6 portrait: Blue-Ringed Octopus (蓝环章鱼)",
+      "aspectRatio": "1:1",
+      "width": 512,
+      "height": 512,
+      "bytes": 101465
+    },
+    {
+      "id": "portrait-p2-slug",
+      "path": "assets/art/portrait-p2-slug.jpg",
+      "status": "ready",
+      "role": "P2 Co-Captain portrait: Coral Nudibranch (珊瑚海牛副船长)",
+      "aspectRatio": "1:1",
+      "width": 512,
+      "height": 512,
+      "bytes": 87515
+    },
+    {
+      "id": "portrait-tlb-chairman",
+      "path": "assets/art/portrait-tlb-chairman.jpg",
+      "status": "ready",
+      "role": "True Last Boss portrait: Chairman Land Slug (陆蛞蝓总董事长)",
+      "aspectRatio": "1:1",
+      "width": 512,
+      "height": 512,
+      "bytes": 85661
+    },
+    {
+      "id": "cutin-tag-ipo",
+      "path": "assets/art/cutin-tag-ipo.jpg",
+      "status": "ready",
+      "role": "2P Tag-Team Super Move cut-in banner (Double IPO Bell)",
+      "aspectRatio": "16:9",
+      "width": 1024,
+      "height": 576,
+      "bytes": 182559
+    },
+    {
+      "id": "card-stage4",
+      "path": "assets/art/card-stage4.jpg",
+      "status": "ready",
+      "role": "Stage 4 GT travel postcard: Space Drive-Thru Highway (1.85-0.50 LY)",
+      "aspectRatio": "16:9",
+      "width": 1024,
+      "height": 576,
+      "bytes": 190051
+    },
+    {
+      "id": "ending-true-return",
+      "path": "assets/art/ending-true-return.jpg",
+      "status": "ready",
+      "role": "True 2-ALL ending comic illustration: Golden dawn beach with all 8 buddies",
+      "aspectRatio": "16:9",
+      "width": 1024,
+      "height": 576,
+      "bytes": 172615
     }
   ]
 }
