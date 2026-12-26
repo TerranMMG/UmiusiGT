@@ -428,6 +428,9 @@ export interface I18nDict {
     keyConflictHint: string;
     coopControlsTip: string;
     coopDropInTip: string;
+    coinDeckBtn: string;
+    coopTipRescue: string;
+    coopTipTagSuper: string;
     continuePromptCoop: string;
     nameEntryCoopTitle: string;
     dashRescuePopup: string;

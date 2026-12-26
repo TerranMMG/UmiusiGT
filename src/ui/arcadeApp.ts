@@ -461,6 +461,7 @@ export class ArcadeApp {
               <div class="coop-hud-row">
                 <span class="coop-tag p1 hidden" id="ui-p1-ice-tag">1P</span>
                 <div class="ice-row" id="ui-ice-row"></div>
+                <span class="coop-mini-val hidden" id="ui-p1-ice-num"></span>
               </div>
               <div class="coop-hud-row hidden" id="ui-p2-ice-wrap">
                 <span class="coop-tag p2">2P</span>
@@ -486,6 +487,7 @@ export class ArcadeApp {
                 <div class="bar-track">
                   <div class="bar-fill fizz" id="ui-fizz-bar" style="width: 45%"></div>
                 </div>
+                <span class="coop-mini-val hidden" id="ui-p1-fizz-pct"></span>
               </div>
               <div class="coop-hud-row hidden" id="ui-p2-fizz-wrap">
                 <span class="coop-tag p2">2P</span>
@@ -1716,7 +1718,7 @@ export class ArcadeApp {
     }
 
     // Coin-slot hardware deck buttons
-    this.setText('#ui-coin-label', `${dict.arcade.insertCoin} [5]`);
+    this.setText('#ui-coin-label', dict.v20.coinDeckBtn);
     this.setText('#ui-credit-label', dict.arcade.credit);
     this.setText('#ui-credit-val', String(h.credits).padStart(2, '0'));
     const dipBtn = this.q('#btn-dip-screw');
@@ -1757,15 +1759,19 @@ export class ArcadeApp {
     this.setText(
       '#ui-stage-code',
       h.mode === 'endless'
-        ? `${dict.endless.code} · L${h.endlessLoop + 1}`
+        ? h.lang === 'zh'
+          ? `无限 · L${h.endlessLoop + 1}`
+          : `LOOP · L${h.endlessLoop + 1}`
         : h.mode === 'boss_rush'
-          ? `${h.bossRushEx ? dict.v20.modeBossRushEx : dict.v12.modeBossRush} ${h.bossRushStep + 1}/${h.bossRushTotal}`
+          ? `${h.bossRushEx ? (h.lang === 'zh' ? '首领EX' : 'BR EX') : h.lang === 'zh' ? '首领战' : 'BR'} ${h.bossRushStep + 1}/${h.bossRushTotal}`
           : h.mode === 'caravan'
-            ? dict.v12.modeCaravan
+            ? h.lang === 'zh'
+              ? '2分钟赛'
+              : '2-MIN'
             : h.mode === 'daily'
-              ? `${dict.v15.modeDaily} ${h.dailyDate.slice(5)}`
+              ? `${h.lang === 'zh' ? '每日' : 'DAILY'} ${h.dailyDate.slice(5)}`
               : h.mode === 'practice'
-                ? `${dict.v12.modePractice} · ${stageCopy.code}`
+                ? `${h.lang === 'zh' ? '练习' : 'PRC'} · ${h.tlbActive ? 'TLB Ω' : `ST-${h.stageIndex + 1}`}`
                 : stageCopy.code,
     );
     this.setText('#ui-ly-val', h.ly.toFixed(2));
@@ -1775,18 +1781,18 @@ export class ArcadeApp {
     const formatDownOrPct = (progress: number): string =>
       progress > 0.02 ? `${Math.round(Math.min(1, progress) * 100)}%` : dict.v20.statusDown;
     this.setText('#ui-ice-heading', dict.hud.ice);
-    this.setText(
-      '#ui-ice-num',
-      isCoopDual && h.p2
-        ? `${h.p1Alive ? `${h.ice}/${h.maxIce}` : formatDownOrPct(h.p1RescueProgress)} · ${h.p2.alive ? `${h.p2.ice}/${h.p2.maxIce}` : formatDownOrPct(h.p2.rescueProgress)}`
-        : `${h.ice} / ${h.maxIce}`,
-    );
+    this.setText('#ui-ice-num', isCoopDual ? '1P / 2P' : `${h.ice} / ${h.maxIce}`);
     for (let idx = 0; idx < this.iceCubes.length; idx++) {
       this.iceCubes[idx].classList.toggle('filled', h.p1Alive && idx < h.ice);
     }
     this.q('#ui-p1-ice-tag').classList.toggle('hidden', !isCoopDual);
+    this.q('#ui-p1-ice-num').classList.toggle('hidden', !isCoopDual);
     this.q('#ui-p2-ice-wrap').classList.toggle('hidden', !isCoopDual);
     if (isCoopDual && h.p2) {
+      this.setText(
+        '#ui-p1-ice-num',
+        h.p1Alive ? `${h.ice}/${h.maxIce}` : formatDownOrPct(h.p1RescueProgress),
+      );
       for (let idx = 0; idx < this.p2IceCubes.length; idx++) {
         this.p2IceCubes[idx].classList.toggle('filled', h.p2.alive && idx < h.p2.ice);
       }
@@ -1806,16 +1812,16 @@ export class ArcadeApp {
     this.q('#ui-heat-bar').style.width = `${Math.round(maxHeat)}%`;
 
     this.setText('#ui-fizz-heading', dict.hud.fizz);
-    this.setText(
-      '#ui-fizz-pct',
-      h.p1Alive ? `${Math.round(h.fizz)}%` : formatDownOrPct(h.p1RescueProgress),
-    );
+    const p1FizzTxt = h.p1Alive ? `${Math.round(h.fizz)}%` : formatDownOrPct(h.p1RescueProgress);
+    this.setText('#ui-fizz-pct', isCoopDual ? '1P / 2P' : p1FizzTxt);
     this.q('#ui-fizz-bar').style.width = `${
       h.p1Alive ? Math.round(h.fizz) : Math.round(Math.min(1, h.p1RescueProgress) * 100)
     }%`;
     this.q('#ui-p1-fizz-tag').classList.toggle('hidden', !isCoopDual);
+    this.q('#ui-p1-fizz-pct').classList.toggle('hidden', !isCoopDual);
     this.q('#ui-p2-fizz-wrap').classList.toggle('hidden', !isCoopDual);
     if (isCoopDual && h.p2) {
+      this.setText('#ui-p1-fizz-pct', p1FizzTxt);
       this.q('#ui-p2-fizz-bar').style.width = `${
         h.p2.alive ? Math.round(h.p2.fizz) : Math.round(Math.min(1, h.p2.rescueProgress) * 100)
       }%`;
@@ -1854,12 +1860,30 @@ export class ArcadeApp {
     // Crew Deck
     this.setText('#ui-crew-heading', dict.hud.crewDeck);
     const pill = this.q('#ui-formation-pill');
-    const pillTxt =
-      isCoopDual && h.p2
-        ? `1P:${h.formation === 'wide' ? dict.hud.wide : dict.hud.focus} · 2P:${h.p2.formation === 'wide' ? dict.hud.wide : dict.hud.focus}`
-        : h.formation === 'wide'
-          ? dict.hud.wide
-          : dict.hud.focus;
+    let pillTxt: string;
+    if (isCoopDual && h.p2) {
+      const f1 =
+        h.lang === 'zh'
+          ? h.formation === 'wide'
+            ? '广'
+            : '聚'
+          : h.formation === 'wide'
+            ? 'W'
+            : 'F';
+      const f2 =
+        h.lang === 'zh'
+          ? h.p2.formation === 'wide'
+            ? '广'
+            : '聚'
+          : h.p2.formation === 'wide'
+            ? 'W'
+            : 'F';
+      pillTxt = h.lang === 'zh' ? `1P${f1}·2P${f2}` : `1P:${f1} 2P:${f2}`;
+      pill.title = `1P: ${h.formation === 'wide' ? dict.hud.wide : dict.hud.focus} · 2P: ${h.p2.formation === 'wide' ? dict.hud.wide : dict.hud.focus}`;
+    } else {
+      pillTxt = h.formation === 'wide' ? dict.hud.wide : dict.hud.focus;
+      pill.title = '';
+    }
     if (pill.textContent !== pillTxt) pill.textContent = pillTxt;
     pill.classList.toggle('focus', h.formation === 'focus');
 
@@ -1920,11 +1944,11 @@ export class ArcadeApp {
           (showDropInTip ? `<div class="control-tip-row">${dict.v20.coopDropInTip}</div>` : '');
       } else {
         const actLabel = h.lang === 'zh' ? '操作' : 'ACT';
-        const actMove = h.lang === 'zh' ? '移动' : 'Move';
+        const actMove = h.lang === 'zh' ? '移动' : 'MOVE';
         const actFocus = dict.options.touchFocus;
         const actForm = dict.options.touchForm;
         const actDash = dict.options.touchDash;
-        const actSuper = h.lang === 'zh' ? '大招' : 'Super';
+        const actSuper = h.lang === 'zh' ? '大招' : 'SUPER';
         const coopRows = [
           {
             act: actMove,
@@ -1948,7 +1972,10 @@ export class ArcadeApp {
               )
               .join('')}
           </div>
-          <div class="control-tip-row">${dict.v20.coopControlsTip}</div>
+          <div class="control-tip-stack">
+            <div class="control-tip-line">${dict.v20.coopTipRescue}</div>
+            <div class="control-tip-line">${dict.v20.coopTipTagSuper}</div>
+          </div>
         `;
       }
     }
