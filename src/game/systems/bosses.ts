@@ -142,7 +142,7 @@ export function updateBossState(
   }
 
   if (b.kind === 'emperor-boss') {
-    b.x = GAME_W / 2 + Math.sin(b.age * (0.95 + b.phase * 0.25)) * 144;
+    b.x = GAME_W / 2 + Math.sin(b.age * (0.78 + b.phase * 0.18)) * 144;
     b.y = b.targetY + Math.sin(b.age * 1.65) * 20;
   } else if (b.kind === 'tlb-fortress') {
     b.x = GAME_W / 2 + Math.sin(b.age * (0.85 + b.phase * 0.22)) * 138;
@@ -225,23 +225,23 @@ export function updateBossState(
       const isDriveThru = b.kind === 'drive-thru-boss';
       pt.fireTimer = isTlb
         ? b.phase >= 3
-          ? 0.98
-          : 1.25
+          ? 1.15
+          : 1.42
         : isDriveThru
           ? b.phase >= 2
-            ? 1.05
-            : 1.32
+            ? 1.25
+            : 1.52
           : isEmperor
             ? b.phase >= 2
-              ? 1.05
-              : 1.35
-            : 1.2;
+              ? 1.3
+              : 1.62
+            : 1.5;
       const tx = b.x + pt.offsetX;
       const ty = b.y + pt.offsetY;
       const target = pickNearestTarget(tx, ty, targets);
       if (target) {
         const a = Math.atan2(target.y - ty, target.x - tx);
-        const speed = isTlb ? 248 : isDriveThru ? 236 : isEmperor ? 240 : 230;
+        const speed = isTlb ? 222 : isDriveThru ? 208 : isEmperor ? 204 : 192;
         const style: BulletStyle =
           isTlb && pt.id === 'tlb-core'
             ? 'ketchup'
@@ -250,7 +250,8 @@ export function updateBossState(
               : isEmperor || isTlb
                 ? 'orb-red'
                 : 'orb-orange';
-        for (const d of [-0.24, 0, 0.24]) {
+        const spread = isTlb && b.phase >= 3 ? [-0.28, 0, 0.28] : [-0.26, 0.26];
+        for (const d of spread) {
           cb.spawnBullet(style, tx, ty + 10, Math.cos(a + d) * speed, Math.sin(a + d) * speed, 6);
         }
       }
@@ -267,7 +268,7 @@ export function updateBossState(
   } else if (b.laserState === 'fire') {
     b.laserTimer -= dt;
     if (b.kind !== 'tlb-fortress' && b.kind !== 'drive-thru-boss') {
-      const trackRate = b.kind === 'emperor-boss' ? 0.85 : 0.78;
+      const trackRate = b.kind === 'emperor-boss' ? 0.48 : 0.44;
       const laserTarget = pickNearestTarget(b.laserX, b.y, targets);
       if (laserTarget) {
         b.laserX += (laserTarget.x - b.laserX) * Math.min(1, dt * trackRate);
@@ -278,7 +279,7 @@ export function updateBossState(
       if (
         t.iframeTimer <= 0 &&
         t.y > b.y + 20 &&
-        Math.abs(t.x - b.laserX) < 22 + PLAYER_HITBOX_R
+        Math.abs(t.x - b.laserX) < 16 + PLAYER_HITBOX_R
       ) {
         cb.onLaserHitTarget(ti, t);
       }
@@ -294,36 +295,36 @@ export function updateBossState(
 
     if (b.kind === 'hauler-boss') {
       if (b.phase === 1) {
-        b.patternTimer = 1.02;
-        cb.spawnBullet('arch-boom', b.x - 42, b.y + 10, -72, 205, 11);
-        cb.spawnBullet('arch-boom', b.x + 42, b.y + 10, 72, 205, 11);
-        const span = b.burstIndex % 2 === 0 ? 2 : 1;
+        b.patternTimer = 1.18;
+        cb.spawnBullet('arch-boom', b.x - 42, b.y + 10, -68, 176, 11);
+        cb.spawnBullet('arch-boom', b.x + 42, b.y + 10, 68, 176, 11);
+        const span = b.burstIndex % 3 === 0 ? 2 : 1;
         for (let i = -span; i <= span; i++) {
           cb.spawnBullet(
             'orb-red',
             b.x,
             b.y + 20,
-            Math.cos(aim + i * 0.2) * 245,
-            Math.sin(aim + i * 0.2) * 245,
+            Math.cos(aim + i * 0.22) * 204,
+            Math.sin(aim + i * 0.22) * 204,
             6,
           );
         }
       } else {
-        b.patternTimer = 0.76;
-        const count = 18;
+        b.patternTimer = 0.96;
+        const count = 14;
         const baseA = b.burstIndex * 0.22;
         for (let i = 0; i < count; i++) {
           const a = baseA + (i / count) * Math.PI * 2;
-          cb.spawnBullet('orb-orange', b.x, b.y + 12, Math.cos(a) * 205, Math.sin(a) * 205, 6);
+          cb.spawnBullet('orb-orange', b.x, b.y + 12, Math.cos(a) * 172, Math.sin(a) * 172, 6);
         }
-        if (b.burstIndex % 2 === 0) {
+        if (b.burstIndex % 3 === 0) {
           for (const d of [-0.22, 0, 0.22]) {
             cb.spawnBullet(
               'ketchup',
               b.x,
               b.y + 24,
-              Math.cos(aim + d) * 275,
-              Math.sin(aim + d) * 275,
+              Math.cos(aim + d) * 226,
+              Math.sin(aim + d) * 226,
               6,
             );
           }
@@ -331,58 +332,58 @@ export function updateBossState(
       }
     } else if (b.kind === 'burger-boss') {
       if (b.phase === 1) {
-        b.patternTimer = 0.95;
-        const count = 16;
+        b.patternTimer = 1.12;
+        const count = 12;
         for (let i = 0; i < count; i++) {
           const a = (i / count) * Math.PI * 2 + b.age;
-          const spd = i % 2 === 0 ? 195 : 155;
+          const spd = i % 2 === 0 ? 168 : 134;
           cb.spawnBullet('cheese-ring', b.x, b.y + 16, Math.cos(a) * spd, Math.sin(a) * spd, 6);
         }
       } else {
-        b.patternTimer = 1.05;
+        b.patternTimer = 1.22;
         if (b.burstIndex % 3 === 0 && b.laserState === 'idle') {
           b.laserState = 'warn';
-          b.laserTimer = 0.62;
+          b.laserTimer = 0.84;
           b.laserX = aimTarget ? aimTarget.x : b.x;
         } else {
-          for (let i = -3; i <= 3; i++) {
-            cb.spawnBullet('ketchup', b.x + i * 16, b.y + 22, i * 40, 255, 6);
+          for (let i = -2; i <= 2; i++) {
+            cb.spawnBullet('ketchup', b.x + i * 16, b.y + 22, i * 44, 210, 6);
           }
-        if (b.burstIndex % 2 === 1) {
-            for (let i = 0; i < 10; i++) {
-              const a = b.age * 1.6 + (i / 10) * Math.PI * 2;
-              cb.spawnBullet('orb-orange', b.x, b.y + 12, Math.cos(a) * 185, Math.sin(a) * 185, 6);
+          if (b.burstIndex % 2 === 1 && b.laserState !== 'fire') {
+            for (let i = 0; i < 8; i++) {
+              const a = b.age * 1.6 + (i / 8) * Math.PI * 2;
+              cb.spawnBullet('orb-orange', b.x, b.y + 12, Math.cos(a) * 158, Math.sin(a) * 158, 6);
             }
           }
         }
       }
     } else if (b.kind === 'drive-thru-boss') {
       if (b.phase === 1) {
-        b.patternTimer = 0.88;
+        b.patternTimer = 0.98;
         for (let i = -2; i <= 2; i++) {
           cb.spawnBullet(
             'cone-shot',
             b.x,
             b.y + 22,
-            Math.cos(aim + i * 0.18) * 255,
-            Math.sin(aim + i * 0.18) * 255,
+            Math.cos(aim + i * 0.2) * 228,
+            Math.sin(aim + i * 0.2) * 228,
             6,
           );
         }
         if (b.burstIndex % 3 === 0 && b.laserState === 'idle') {
           b.laserState = 'warn';
-          b.laserTimer = 0.68;
+          b.laserTimer = 0.82;
           b.laserX = aimTarget ? snapToLaneCenter(aimTarget.x) : LANE_CENTERS[b.burstIndex % 3];
         }
       } else {
-        b.patternTimer = 0.72;
-        cb.spawnBullet('arch-boom', b.x - 48, b.y + 10, -82, 225, 11);
-        cb.spawnBullet('arch-boom', b.x + 48, b.y + 10, 82, 225, 11);
-        const count = 14;
+        b.patternTimer = 0.84;
+        cb.spawnBullet('arch-boom', b.x - 48, b.y + 10, -74, 200, 11);
+        cb.spawnBullet('arch-boom', b.x + 48, b.y + 10, 74, 200, 11);
+        const count = 12;
         const baseA = b.burstIndex * 0.25;
         for (let i = 0; i < count; i++) {
           const a = baseA + (i / count) * Math.PI * 2;
-          cb.spawnBullet('orb-orange', b.x, b.y + 10, Math.cos(a) * 215, Math.sin(a) * 215, 6);
+          cb.spawnBullet('orb-orange', b.x, b.y + 10, Math.cos(a) * 192, Math.sin(a) * 192, 6);
         }
         if (b.burstIndex % 2 === 0) {
           for (const d of [-0.2, 0, 0.2]) {
@@ -390,8 +391,8 @@ export function updateBossState(
               'ketchup',
               b.x,
               b.y + 24,
-              Math.cos(aim + d) * 280,
-              Math.sin(aim + d) * 280,
+              Math.cos(aim + d) * 248,
+              Math.sin(aim + d) * 248,
               6,
             );
           }
@@ -400,25 +401,25 @@ export function updateBossState(
     } else if (b.kind === 'tlb-fortress') {
       if (b.phase === 1) {
         // Phase 1: Grand Opening — twin arch-boom pendulum + double-spiral red/orange rings
-        b.patternTimer = 0.72;
+        b.patternTimer = 0.82;
         const swing = Math.sin(b.age * 2.2) * 38;
-        cb.spawnBullet('arch-boom', b.x - 56, b.y + 12, -88 + swing, 225, 11);
-        cb.spawnBullet('arch-boom', b.x + 56, b.y + 12, 88 + swing, 225, 11);
-        const count = 12;
+        cb.spawnBullet('arch-boom', b.x - 56, b.y + 12, -80 + swing, 202, 11);
+        cb.spawnBullet('arch-boom', b.x + 56, b.y + 12, 80 + swing, 202, 11);
+        const count = 10;
         for (let i = 0; i < count; i++) {
           const a1 = b.age * 1.9 + (i / count) * Math.PI * 2;
           const a2 = -b.age * 1.5 + (i / count) * Math.PI * 2;
-          cb.spawnBullet('orb-red', b.x, b.y + 8, Math.cos(a1) * 215, Math.sin(a1) * 215, 6);
+          cb.spawnBullet('orb-red', b.x, b.y + 8, Math.cos(a1) * 192, Math.sin(a1) * 192, 6);
           if (i % 2 === 0) {
-            cb.spawnBullet('orb-orange', b.x, b.y + 8, Math.cos(a2) * 180, Math.sin(a2) * 180, 6);
+            cb.spawnBullet('orb-orange', b.x, b.y + 8, Math.cos(a2) * 162, Math.sin(a2) * 162, 6);
           }
         }
       } else if (b.phase === 2) {
         // Phase 2: Rush-Hour Drive-Thru — alternating lane warning lasers + aimed ketchup volleys
-        b.patternTimer = 0.68;
+        b.patternTimer = 0.78;
         if (b.burstIndex % 3 === 0 && b.laserState === 'idle') {
           b.laserState = 'warn';
-          b.laserTimer = 0.64;
+          b.laserTimer = 0.8;
           b.laserX = LANE_CENTERS[(Math.floor(b.burstIndex / 3) + (aimTarget && aimTarget.x < 180 ? 0 : 1)) % 3];
         }
         for (let i = -2; i <= 2; i++) {
@@ -426,64 +427,64 @@ export function updateBossState(
             'ketchup',
             b.x,
             b.y + 22,
-            Math.cos(aim + i * 0.17) * 278,
-            Math.sin(aim + i * 0.17) * 278,
+            Math.cos(aim + i * 0.19) * 248,
+            Math.sin(aim + i * 0.19) * 248,
             6,
           );
         }
         if (b.burstIndex % 2 === 1) {
-          for (let i = 0; i < 10; i++) {
-            const a = b.age * 1.7 + (i / 10) * Math.PI * 2;
-            cb.spawnBullet('cheese-ring', b.x, b.y + 10, Math.cos(a) * 195, Math.sin(a) * 195, 6);
+          for (let i = 0; i < 8; i++) {
+            const a = b.age * 1.7 + (i / 8) * Math.PI * 2;
+            cb.spawnBullet('cheese-ring', b.x, b.y + 10, Math.cos(a) * 174, Math.sin(a) * 174, 6);
           }
         }
       } else if (b.phase === 3) {
         // Phase 3: Hostile Takeover Overdrive — counter-rotating petal rings + periodic heatwave pulse
-        b.patternTimer = 0.56;
+        b.patternTimer = 0.66;
         if (b.burstIndex % 6 === 1) {
           cb.onHeatwavePulse?.();
         }
-        for (let i = 0; i < 10; i++) {
-          const a = b.age * 2.4 + (i / 10) * Math.PI * 2;
-          cb.spawnBullet('orb-orange', b.x, b.y + 8, Math.cos(a) * 235, Math.sin(a) * 235, 6);
-        }
         for (let i = 0; i < 8; i++) {
-          const a = -b.age * 2.1 + (i / 8) * Math.PI * 2;
-          cb.spawnBullet('cone-shot', b.x, b.y + 8, Math.cos(a) * 195, Math.sin(a) * 195, 6);
+          const a = b.age * 2.4 + (i / 8) * Math.PI * 2;
+          cb.spawnBullet('orb-orange', b.x, b.y + 8, Math.cos(a) * 210, Math.sin(a) * 210, 6);
+        }
+        for (let i = 0; i < 6; i++) {
+          const a = -b.age * 2.1 + (i / 6) * Math.PI * 2;
+          cb.spawnBullet('cone-shot', b.x, b.y + 8, Math.cos(a) * 175, Math.sin(a) * 175, 6);
         }
         if (b.burstIndex % 4 === 0 && b.laserState === 'idle') {
           b.laserState = 'warn';
-          b.laserTimer = 0.62;
+          b.laserTimer = 0.8;
           b.laserX = aimTarget ? snapToLaneCenter(aimTarget.x) : LANE_CENTERS[1];
         }
       } else {
         // Phase 4: Final Listing Bell — dense grazeable golden-spiral + bell-ring waves
-        b.patternTimer = 0.4;
-        const petals = 12;
+        b.patternTimer = 0.49;
+        const petals = 10;
         for (let i = 0; i < petals; i++) {
           const a = b.age * 2.8 + (i / petals) * Math.PI * 2;
           cb.spawnBullet(
             i % 2 === 0 ? 'cone-shot' : 'orb-orange',
             b.x,
             b.y + 6,
-            Math.cos(a) * 245,
-            Math.sin(a) * 245,
+            Math.cos(a) * 220,
+            Math.sin(a) * 220,
             6,
           );
         }
         if (b.burstIndex % 3 === 0) {
-          for (const vx of [-128, -46, 46, 128]) {
-            cb.spawnBullet('arch-boom', b.x + (vx < 0 ? -56 : 56), b.y + 10, vx, 238, 11);
+          for (const vx of [-114, -44, 44, 114]) {
+            cb.spawnBullet('arch-boom', b.x + (vx < 0 ? -56 : 56), b.y + 10, vx, 212, 11);
           }
         }
         if (b.burstIndex % 5 === 0) {
-          for (let i = -3; i <= 3; i++) {
+          for (let i = -2; i <= 2; i++) {
             cb.spawnBullet(
               'ketchup',
               b.x,
               b.y + 20,
-              Math.cos(aim + i * 0.16) * 285,
-              Math.sin(aim + i * 0.16) * 285,
+              Math.cos(aim + i * 0.18) * 255,
+              Math.sin(aim + i * 0.18) * 255,
               6,
             );
           }
@@ -491,87 +492,87 @@ export function updateBossState(
       }
     } else {
       if (b.phase === 1) {
-        b.patternTimer = 0.78;
-        cb.spawnBullet('arch-boom', b.x - 56, b.y + 10, -86, 235, 11);
-        cb.spawnBullet('arch-boom', b.x + 56, b.y + 10, 86, 235, 11);
-        const count = 16;
+        b.patternTimer = 0.96;
+        cb.spawnBullet('arch-boom', b.x - 56, b.y + 10, -78, 196, 11);
+        cb.spawnBullet('arch-boom', b.x + 56, b.y + 10, 78, 196, 11);
+        const count = 12;
         for (let i = 0; i < count; i++) {
           const a = (i / count) * Math.PI * 2 + b.burstIndex * 0.28;
-          cb.spawnBullet('orb-red', b.x, b.y + 10, Math.cos(a) * 220, Math.sin(a) * 220, 6);
+          cb.spawnBullet('orb-red', b.x, b.y + 10, Math.cos(a) * 182, Math.sin(a) * 182, 6);
         }
         if (b.burstIndex % 2 === 0) {
-          for (let i = -2; i <= 2; i++) {
+          for (let i = -1; i <= 1; i++) {
             cb.spawnBullet(
               'ketchup',
               b.x,
               b.y + 22,
-              Math.cos(aim + i * 0.2) * 275,
-              Math.sin(aim + i * 0.2) * 275,
+              Math.cos(aim + i * 0.24) * 228,
+              Math.sin(aim + i * 0.24) * 228,
               6,
             );
           }
         }
       } else if (b.phase === 2) {
-        b.patternTimer = 0.58;
+        b.patternTimer = 0.76;
         if (b.burstIndex % 5 === 0 && b.laserState === 'idle') {
           b.laserState = 'warn';
-          b.laserTimer = 0.6;
+          b.laserTimer = 0.85;
           b.laserX = aimTarget ? aimTarget.x : b.x;
         }
-        for (let i = 0; i < 10; i++) {
-          const a = b.age * 2.1 + (i / 10) * Math.PI * 2;
-          cb.spawnBullet('orb-orange', b.x, b.y + 6, Math.cos(a) * 230, Math.sin(a) * 230, 6);
+        for (let i = 0; i < 8; i++) {
+          const a = b.age * 2.1 + (i / 8) * Math.PI * 2;
+          cb.spawnBullet('orb-orange', b.x, b.y + 6, Math.cos(a) * 192, Math.sin(a) * 192, 6);
         }
-        for (let i = 0; i < 6; i++) {
-          const a = -b.age * 1.7 + (i / 6) * Math.PI * 2;
-          cb.spawnBullet('cone-shot', b.x, b.y + 6, Math.cos(a) * 185, Math.sin(a) * 185, 6);
+        for (let i = 0; i < 5; i++) {
+          const a = -b.age * 1.7 + (i / 5) * Math.PI * 2;
+          cb.spawnBullet('cone-shot', b.x, b.y + 6, Math.cos(a) * 156, Math.sin(a) * 156, 6);
         }
-        if (b.burstIndex % 3 === 0) {
-          for (const d of [-0.2, 0, 0.2]) {
+        if (b.burstIndex % 3 === 0 && b.laserState !== 'fire') {
+          for (const d of [-0.22, 0, 0.22]) {
             cb.spawnBullet(
               'ketchup',
               b.x,
               b.y + 24,
-              Math.cos(aim + d) * 280,
-              Math.sin(aim + d) * 280,
+              Math.cos(aim + d) * 228,
+              Math.sin(aim + d) * 228,
               6,
             );
           }
         }
       } else {
-        b.patternTimer = 0.42;
-        const petals = b.laserState === 'fire' ? 8 : 12;
+        b.patternTimer = 0.58;
+        const petals = b.laserState === 'fire' ? 6 : 9;
         for (let i = 0; i < petals; i++) {
           const a = b.age * 2.7 + (i / petals) * Math.PI * 2;
           cb.spawnBullet(
             i % 2 === 0 ? 'cone-shot' : 'orb-orange',
             b.x,
             b.y + 4,
-            Math.cos(a) * 245,
-            Math.sin(a) * 245,
+            Math.cos(a) * 204,
+            Math.sin(a) * 204,
             6,
           );
         }
-        if (b.burstIndex % 3 === 0) {
-          for (const vx of [-125, -45, 45, 125]) {
-            cb.spawnBullet('arch-boom', b.x + (vx < 0 ? -56 : 56), b.y + 10, vx, 235, 11);
+        if (b.burstIndex % 4 === 0) {
+          for (const vx of [-96, 96]) {
+            cb.spawnBullet('arch-boom', b.x + (vx < 0 ? -56 : 56), b.y + 10, vx, 198, 11);
           }
         }
-        if (b.burstIndex % 4 === 0) {
-          for (let i = -3; i <= 3; i++) {
+        if (b.burstIndex % 5 === 0 && b.laserState !== 'fire') {
+          for (let i = -2; i <= 2; i++) {
             cb.spawnBullet(
               'ketchup',
               b.x,
               b.y + 20,
-              Math.cos(aim + i * 0.16) * 285,
-              Math.sin(aim + i * 0.16) * 285,
+              Math.cos(aim + i * 0.19) * 232,
+              Math.sin(aim + i * 0.19) * 232,
               6,
             );
           }
         }
-        if (b.burstIndex % 6 === 0 && b.laserState === 'idle') {
+        if (b.burstIndex % 7 === 0 && b.laserState === 'idle') {
           b.laserState = 'warn';
-          b.laserTimer = 0.6;
+          b.laserTimer = 0.85;
           b.laserX = aimTarget ? aimTarget.x : b.x;
         }
       }

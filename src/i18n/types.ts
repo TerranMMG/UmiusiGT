@@ -452,6 +452,11 @@ export interface I18nDict {
     boardColArch: string;
     boardColRank: string;
     backToHangarBtn: string;
+    backToArtBtn: string;
+    artPrevLabel: string;
+    artNextLabel: string;
+    copyLastReplayBtn: string;
+    clearInputBtn: string;
     artTitles: Record<string, string>;
   };
   dialogues: Record<DialogueKey, DialogueLine>;

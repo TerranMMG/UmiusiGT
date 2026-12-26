@@ -110,7 +110,7 @@ export function firePlayerWeapons(ctx: WeaponFireContext): void {
   const offsets = getCrewOffsets(p.formation, p.focusing);
 
   const pigIdx = p.crew.indexOf('pigeon');
-  if (pigIdx >= 0) {
+  if (pigIdx >= 0 && offsets[pigIdx]) {
     p.pigeonCooldown -= ctx.dt;
     if (p.pigeonCooldown <= 0) {
       p.pigeonCooldown = 0.2;
@@ -121,7 +121,7 @@ export function firePlayerWeapons(ctx: WeaponFireContext): void {
   }
 
   const jlyIdx = p.crew.indexOf('jellyfish');
-  if (jlyIdx >= 0) {
+  if (jlyIdx >= 0 && offsets[jlyIdx]) {
     p.jellyCooldown -= ctx.dt;
     if (p.jellyCooldown <= 0) {
       p.jellyCooldown = 0.42;
@@ -150,7 +150,7 @@ export function firePlayerWeapons(ctx: WeaponFireContext): void {
   }
 
   const pufIdx = p.crew.indexOf('pufferfish');
-  if (pufIdx >= 0) {
+  if (pufIdx >= 0 && offsets[pufIdx]) {
     p.pufferCooldown -= ctx.dt;
     if (p.pufferCooldown <= 0) {
       p.pufferCooldown = 0.56;
@@ -183,7 +183,7 @@ export function firePlayerWeapons(ctx: WeaponFireContext): void {
   }
 
   const mntIdx = p.crew.indexOf('mantis');
-  if (mntIdx >= 0) {
+  if (mntIdx >= 0 && offsets[mntIdx]) {
     p.mantisCooldown -= ctx.dt;
     if (p.mantisCooldown <= 0) {
       p.mantisCooldown = 1.4;
@@ -213,7 +213,7 @@ export function firePlayerWeapons(ctx: WeaponFireContext): void {
   }
 
   const heronIdx = p.crew.indexOf('heron');
-  if (heronIdx >= 0) {
+  if (heronIdx >= 0 && offsets[heronIdx]) {
     p.heronCooldown -= ctx.dt;
     if (p.heronCooldown <= 0) {
       p.heronCooldown = computeHeronCooldown(p.focusing, p.formation);
@@ -244,7 +244,7 @@ export function firePlayerWeapons(ctx: WeaponFireContext): void {
   }
 
   const octoIdx = p.crew.indexOf('octopus');
-  if (octoIdx >= 0) {
+  if (octoIdx >= 0 && offsets[octoIdx]) {
     p.octopusCooldown -= ctx.dt;
     if (p.octopusCooldown <= 0) {
       p.octopusCooldown = OCTOPUS_COOLDOWN;

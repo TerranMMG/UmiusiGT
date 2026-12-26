@@ -153,6 +153,7 @@ export class ArcadeApp {
   private pendingReceiptData: ReceiptData | null = null;
   private galleryTab: 'stamps' | 'postcards' | 'bio' | 'replays' = 'stamps';
   private previewArtId: ArtId | null = null;
+  private galleryArtScrollTop = 0;
   private lastGallerySig = '';
   private lastModesSig = '';
   private squadDraft: CrewId[] = [];
@@ -206,6 +207,11 @@ export class ArcadeApp {
     }
   >();
   private lastMutedIcon: boolean | null = null;
+  private lastStageBarPct = '';
+  private lastHeatBarPct = '';
+  private lastFizzBarPct = '';
+  private lastP2FizzBarPct = '';
+  private lastOscSig = '';
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -310,6 +316,8 @@ export class ArcadeApp {
     this.practiceOpen = false;
     this.practiceOpenedFromModes = false;
     this.galleryOpen = false;
+    this.previewArtId = null;
+    this.galleryArtScrollTop = 0;
     this.modesOpen = false;
     this.clearSquadHint();
     this.receiptOpen = false;
@@ -633,27 +641,29 @@ export class ArcadeApp {
                       <span class="stamp-badge allclear hidden" id="ui-allclear-badge">1-ALL</span>
                       <h2 class="modal-title" id="ui-end-title"></h2>
                     </div>
-                    <img class="postcard-img end-ending-img hidden" id="img-ending" alt="Victory Celebration" />
-                    <p class="modal-blurb" id="ui-end-sub"></p>
-                    <div class="end-summary-strip">
-                      <div class="rank-stamp sm grade-a" id="val-end-rank-letter" aria-label="Final Rank">A</div>
-                      <div class="end-summary-right">
-                        <div class="end-rank-meta">
-                          <span class="end-rank-kicker" id="lbl-end-rank">RANK</span>
-                          <span class="end-rank-epithet" id="val-end-rank-title"></span>
-                        </div>
-                        <div class="end-mini-stats">
-                          <div class="end-stat-box">
-                            <span class="end-stat-lbl" id="lbl-end-score">SCORE</span>
-                            <span class="end-stat-val" id="val-end-score">0</span>
-                          </div>
-                          <div class="end-stat-box">
-                            <span class="end-stat-lbl" id="lbl-end-arches">ARCHES</span>
-                            <span class="end-stat-val" id="val-end-arches">0</span>
+                    <div class="end-hero-row" id="ui-end-hero-row">
+                      <img class="postcard-img end-ending-img hidden" id="img-ending" alt="Victory Celebration" />
+                      <div class="end-summary-strip">
+                        <div class="rank-stamp sm grade-a" id="val-end-rank-letter" aria-label="Final Rank">A</div>
+                        <div class="end-summary-right">
+                          <div class="end-rank-meta">
+                            <span class="end-rank-kicker" id="lbl-end-rank">RANK</span>
+                            <span class="end-rank-epithet" id="val-end-rank-title"></span>
                           </div>
                         </div>
                       </div>
                     </div>
+                    <div class="end-mini-stats">
+                      <div class="end-stat-box">
+                        <span class="end-stat-lbl" id="lbl-end-score">SCORE</span>
+                        <span class="end-stat-val" id="val-end-score">0</span>
+                      </div>
+                      <div class="end-stat-box">
+                        <span class="end-stat-lbl" id="lbl-end-arches">ARCHES</span>
+                        <span class="end-stat-val" id="val-end-arches">0</span>
+                      </div>
+                    </div>
+                    <p class="modal-blurb end-sub" id="ui-end-sub"></p>
                     <div class="end-coop-split hidden" id="ui-end-coop-split">
                       <div class="end-coop-box p1">
                         <span class="end-coop-tag" id="lbl-end-p1">1P</span>
@@ -665,23 +675,29 @@ export class ArcadeApp {
                       </div>
                     </div>
                     <div class="wheel-entry hidden" id="ui-wheel-box">
-                      <div class="wheel-title" id="ui-wheel-title">NAME ENTRY</div>
-                      <div class="wheel-slots" id="ui-wheel-slots"></div>
-                      <div class="wheel-hint" id="ui-wheel-hint"></div>
-                      <button class="arcade-btn mint sm" id="btn-save-score" type="button">OK</button>
+                      <div class="wheel-top-row">
+                        <div class="wheel-title" id="ui-wheel-title">NAME ENTRY</div>
+                        <div class="wheel-hint" id="ui-wheel-hint"></div>
+                      </div>
+                      <div class="wheel-main-row">
+                        <div class="wheel-slots" id="ui-wheel-slots"></div>
+                        <button class="arcade-btn mint sm wheel-ok-btn" id="btn-save-score" type="button">OK</button>
+                      </div>
                     </div>
                     <div class="end-notice saved hidden" id="ui-saved-msg"></div>
                     <div class="end-notice muted hidden" id="ui-practice-end-hint"></div>
+                    <div class="end-notice info hidden" id="ui-receipt-msg"></div>
+                  </div>
+                  <div class="end-actions-dock">
                     <div class="end-tools-row">
                       <button class="arcade-btn secondary sm" id="btn-receipt" type="button">VIEW RECEIPT</button>
                       <button class="arcade-btn dark sm" id="btn-copy-replay" type="button">COPY REPLAY</button>
                       <button class="arcade-btn dark sm" id="btn-set-demo" type="button">SET AS DEMO</button>
                     </div>
-                    <div class="end-notice info hidden" id="ui-receipt-msg"></div>
-                  </div>
-                  <div class="modal-footer-row end-footer">
-                    <button class="arcade-btn primary compact" id="btn-end-retry" type="button"></button>
-                    <button class="arcade-btn ghost compact" id="btn-end-title" type="button"></button>
+                    <div class="modal-footer-row end-footer">
+                      <button class="arcade-btn primary compact" id="btn-end-retry" type="button"></button>
+                      <button class="arcade-btn ghost compact" id="btn-end-title" type="button"></button>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1033,7 +1049,7 @@ export class ArcadeApp {
     this.p2IceCubes = [];
     for (let i = 0; i < PLAYER_MAX_ICE; i++) {
       const div = document.createElement('div');
-      div.className = 'ice-cube sm p2';
+      div.className = 'ice-cube p2';
       p2IceRow.appendChild(div);
       this.p2IceCubes.push(div);
     }
@@ -1395,8 +1411,16 @@ export class ArcadeApp {
     this.q('#btn-open-gallery').addEventListener('click', () => this.openGalleryModal());
     this.q('#btn-open-jukebox').addEventListener('click', () => this.openJukeboxModal());
     this.q('#btn-gal-close').addEventListener('click', () => {
+      if (this.galleryTab === 'postcards' && this.previewArtId !== null) {
+        this.previewArtId = null;
+        this.lastGallerySig = '';
+        this.engine.audio.playSfx('ui');
+        if (this.latestHud) this.renderGalleryModal(this.latestHud);
+        return;
+      }
       this.galleryOpen = false;
       this.previewArtId = null;
+      this.galleryArtScrollTop = 0;
       this.syncModalState();
       this.engine.audio.playSfx('ui');
       if (this.latestHud) this.renderHud(this.latestHud);
@@ -1405,6 +1429,8 @@ export class ArcadeApp {
       this.q(`#gtab-${gt}`).addEventListener('click', () => {
         this.galleryTab = gt;
         this.previewArtId = null;
+        this.galleryArtScrollTop = 0;
+        this.q('#ui-gal-body').scrollTop = 0;
         this.lastGallerySig = '';
         this.engine.audio.playSfx('ui');
         if (this.latestHud) this.renderGalleryModal(this.latestHud);
@@ -1414,6 +1440,7 @@ export class ArcadeApp {
     // Oscilloscope mode toggle (COMBO vs live Web Audio waveform)
     this.q('#btn-osc-mode').addEventListener('click', () => {
       this.oscMode = this.oscMode === 'combo' ? 'audio' : 'combo';
+      this.lastOscSig = '';
       this.engine.audio.unlock();
       this.engine.audio.playSfx('ui');
       if (this.oscMode === 'audio') this.ensureAudioOscLoop();
@@ -1628,12 +1655,24 @@ export class ArcadeApp {
         else if (this.jukeboxOpen) this.closeJukeboxModal();
         else if (this.serviceOpen) this.closeServiceModal();
         else if (this.optionsOpen) this.closeOptionsModal();
-        else {
+        else if (this.galleryOpen && this.galleryTab === 'postcards' && this.previewArtId !== null) {
+          this.previewArtId = null;
+          this.lastGallerySig = '';
+          this.engine.audio.playSfx('ui');
+          if (this.latestHud) this.renderGalleryModal(this.latestHud);
+        } else {
           this.closeAllModals();
           this.engine.audio.playSfx('ui');
           if (this.latestHud) this.renderHud(this.latestHud);
         }
         return;
+      }
+      if (this.galleryOpen && this.galleryTab === 'postcards' && this.previewArtId !== null) {
+        if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+          e.preventDefault();
+          this.stepGalleryArt(e.code === 'ArrowLeft' ? -1 : 1);
+          return;
+        }
       }
       const h = this.latestHud;
       if (!h || this.scoreSavedForRun || this.isAnyModalOpen() || h.mode === 'practice') return;
@@ -1775,14 +1814,21 @@ export class ArcadeApp {
                 : stageCopy.code,
     );
     this.setText('#ui-ly-val', h.ly.toFixed(2));
-    this.q('#ui-stage-bar').style.width = `${Math.round(h.stageProgress * 100)}%`;
+    const stageBarPct = `${Math.round(h.stageProgress * 100)}%`;
+    if (this.lastStageBarPct !== stageBarPct) {
+      this.lastStageBarPct = stageBarPct;
+      this.q('#ui-stage-bar').style.width = stageBarPct;
+    }
 
     const isCoopDual = Boolean(h.coopActive && h.p2);
     const formatDownOrPct = (progress: number): string =>
       progress > 0.02 ? `${Math.round(Math.min(1, progress) * 100)}%` : dict.v20.statusDown;
     this.setText('#ui-ice-heading', dict.hud.ice);
     this.setText('#ui-ice-num', isCoopDual ? '1P / 2P' : `${h.ice} / ${h.maxIce}`);
+    this.q('#ui-ice-row').classList.toggle('is-coop', isCoopDual);
+    this.q('#ui-p2-ice-row').classList.toggle('is-coop', isCoopDual);
     for (let idx = 0; idx < this.iceCubes.length; idx++) {
+      this.iceCubes[idx].classList.toggle('hidden', idx >= h.maxIce);
       this.iceCubes[idx].classList.toggle('filled', h.p1Alive && idx < h.ice);
     }
     this.q('#ui-p1-ice-tag').classList.toggle('hidden', !isCoopDual);
@@ -1794,6 +1840,7 @@ export class ArcadeApp {
         h.p1Alive ? `${h.ice}/${h.maxIce}` : formatDownOrPct(h.p1RescueProgress),
       );
       for (let idx = 0; idx < this.p2IceCubes.length; idx++) {
+        this.p2IceCubes[idx].classList.toggle('hidden', idx >= h.p2.maxIce);
         this.p2IceCubes[idx].classList.toggle('filled', h.p2.alive && idx < h.p2.ice);
       }
       this.setText(
@@ -1809,22 +1856,44 @@ export class ArcadeApp {
       h.heatwaveActive || maxHeat > 50 ? dict.hud.heatWarn : dict.hud.coolOk,
     );
     this.q('#ui-thermal-row').classList.toggle('warn', h.heatwaveActive || maxHeat > 50);
-    this.q('#ui-heat-bar').style.width = `${Math.round(maxHeat)}%`;
+    const heatBarPct = `${Math.round(maxHeat)}%`;
+    if (this.lastHeatBarPct !== heatBarPct) {
+      this.lastHeatBarPct = heatBarPct;
+      this.q('#ui-heat-bar').style.width = heatBarPct;
+    }
 
     this.setText('#ui-fizz-heading', dict.hud.fizz);
     const p1FizzTxt = h.p1Alive ? `${Math.round(h.fizz)}%` : formatDownOrPct(h.p1RescueProgress);
     this.setText('#ui-fizz-pct', isCoopDual ? '1P / 2P' : p1FizzTxt);
-    this.q('#ui-fizz-bar').style.width = `${
+    const fizzBarEl = this.q('#ui-fizz-bar');
+    const fizzBarPct = `${
       h.p1Alive ? Math.round(h.fizz) : Math.round(Math.min(1, h.p1RescueProgress) * 100)
     }%`;
+    if (this.lastFizzBarPct !== fizzBarPct) {
+      this.lastFizzBarPct = fizzBarPct;
+      fizzBarEl.style.width = fizzBarPct;
+    }
+    const p1Rescuing = !h.p1Alive && h.p1RescueProgress > 0.02;
+    const p1Downed = !h.p1Alive && !p1Rescuing;
+    fizzBarEl.classList.toggle('rescuing', p1Rescuing);
+    fizzBarEl.classList.toggle('downed', p1Downed);
     this.q('#ui-p1-fizz-tag').classList.toggle('hidden', !isCoopDual);
     this.q('#ui-p1-fizz-pct').classList.toggle('hidden', !isCoopDual);
     this.q('#ui-p2-fizz-wrap').classList.toggle('hidden', !isCoopDual);
     if (isCoopDual && h.p2) {
       this.setText('#ui-p1-fizz-pct', p1FizzTxt);
-      this.q('#ui-p2-fizz-bar').style.width = `${
+      const p2FizzBarEl = this.q('#ui-p2-fizz-bar');
+      const p2FizzBarPct = `${
         h.p2.alive ? Math.round(h.p2.fizz) : Math.round(Math.min(1, h.p2.rescueProgress) * 100)
       }%`;
+      if (this.lastP2FizzBarPct !== p2FizzBarPct) {
+        this.lastP2FizzBarPct = p2FizzBarPct;
+        p2FizzBarEl.style.width = p2FizzBarPct;
+      }
+      const p2Rescuing = !h.p2.alive && h.p2.rescueProgress > 0.02;
+      const p2Downed = !h.p2.alive && !p2Rescuing;
+      p2FizzBarEl.classList.toggle('rescuing', p2Rescuing);
+      p2FizzBarEl.classList.toggle('downed', p2Downed);
       this.setText(
         '#ui-p2-fizz-pct',
         h.p2.alive ? `${Math.round(h.p2.fizz)}%` : formatDownOrPct(h.p2.rescueProgress),
@@ -1845,16 +1914,33 @@ export class ArcadeApp {
     const ipoBtn = this.q<HTMLButtonElement>('#btn-ipo');
     const tagReady = Boolean(isCoopDual && h.tagSuperReady);
     ipoBtn.classList.toggle('tag-ready', tagReady);
-    ipoBtn.disabled =
-      !h.p1Alive ||
-      (!tagReady && h.fizz < 100) ||
-      (h.state !== 'playing' && h.state !== 'warning') ||
-      h.attractDemo;
-    const ipoTxt = tagReady
-      ? dict.v20.tagSuperReady
-      : h.fizz >= 100
-        ? dict.hud.fizzReady
-        : `${dict.hud.fizz} ${Math.round(h.fizz)}%`;
+    let ipoTxt: string;
+    if (isCoopDual && h.p2) {
+      const p1Ready = h.p1Alive && h.fizz >= 100;
+      const p2Ready = h.p2.alive && h.p2.fizz >= 100;
+      ipoBtn.disabled =
+        (!tagReady && !p1Ready && !p2Ready) ||
+        (h.state !== 'playing' && h.state !== 'warning') ||
+        h.attractDemo;
+      ipoTxt = tagReady
+        ? dict.v20.tagSuperReady
+        : p1Ready
+          ? `1P ${dict.hud.fizzReady}`
+          : p2Ready
+            ? `2P ${dict.hud.fizzReady}`
+            : `1P ${Math.round(h.fizz)}% · 2P ${Math.round(h.p2.fizz)}%`;
+    } else {
+      ipoBtn.disabled =
+        !h.p1Alive ||
+        (!tagReady && h.fizz < 100) ||
+        (h.state !== 'playing' && h.state !== 'warning') ||
+        h.attractDemo;
+      ipoTxt = tagReady
+        ? dict.v20.tagSuperReady
+        : h.fizz >= 100
+          ? dict.hud.fizzReady
+          : `${dict.hud.fizz} ${Math.round(h.fizz)}%`;
+    }
     if (ipoBtn.textContent !== ipoTxt) ipoBtn.textContent = ipoTxt;
 
     // Crew Deck
@@ -1901,9 +1987,10 @@ export class ArcadeApp {
       if (refs.ownerEl) {
         if (isCoopDual && unlocked && (h.p1Alive || h.p2?.alive)) {
           const ownerTag = p2Owns ? '2P' : '1P';
-          refs.ownerEl.textContent = ownerTag;
-          refs.ownerEl.className = `crew-owner-pill ${p2Owns ? 'owner-2p' : 'owner-1p'}`;
-        } else {
+          const nextOwnerCls = `crew-owner-pill ${p2Owns ? 'owner-2p' : 'owner-1p'}`;
+          if (refs.ownerEl.textContent !== ownerTag) refs.ownerEl.textContent = ownerTag;
+          if (refs.ownerEl.className !== nextOwnerCls) refs.ownerEl.className = nextOwnerCls;
+        } else if (refs.ownerEl.className !== 'crew-owner-pill hidden') {
           refs.ownerEl.className = 'crew-owner-pill hidden';
         }
       }
@@ -2005,7 +2092,7 @@ export class ArcadeApp {
     this.setText(
       '#ui-weapon-lv',
       isCoopDual && h.p2
-        ? `1P LV.${h.weaponLv} · 2P LV.${h.p2.weaponLv}`
+        ? `LV 1P:${h.weaponLv}·2P:${h.p2.weaponLv}`
         : `${dict.hud.weaponLv} ${h.weaponLv}`,
     );
     this.setText('#ui-arches-val', String(h.arches));
@@ -2023,45 +2110,53 @@ export class ArcadeApp {
     oscBtn.classList.toggle('active', this.oscMode === 'audio');
     this.setText('#ui-ipo-mult', `x${h.multiplier.toFixed(1)}`);
     if (this.oscMode === 'combo') {
-      this.drawOscilloscope(h.comboHistory, h.multiplier);
+      const oscSig = `${h.multiplier.toFixed(2)}:${h.comboHistory.join(',')}`;
+      if (this.lastOscSig !== oscSig) {
+        this.lastOscSig = oscSig;
+        this.drawOscilloscope(h.comboHistory, h.multiplier);
+      }
+    } else {
+      this.lastOscSig = '';
     }
 
     // Overlays
     if (h.state === 'title') this.lastPostcardStage = -1;
-    this.q('#ov-title').classList.toggle(
-      'hidden',
-      h.state !== 'title' || this.isAnyModalOpen() || h.attractDemo,
-    );
-    this.q('#ui-title-sub').textContent = h.lang === 'zh' ? dict.brand.zhSub : dict.brand.enSub;
-    this.q('#ui-title-tagline').textContent = dict.brand.tagline;
-    const isTitle2p = h.preferredPlayers === 2;
-    const title1pBtn = this.q('#btn-title-1p');
-    const title2pBtn = this.q('#btn-title-2p');
-    title1pBtn.textContent = dict.v20.players1p;
-    title2pBtn.textContent = dict.v20.players2p;
-    title1pBtn.classList.toggle('active', !isTitle2p);
-    title2pBtn.classList.toggle('active', isTitle2p);
-    this.q('#ui-push-start').textContent = isTitle2p ? dict.v20.pushStartCoop : dict.arcade.pushStart;
-    this.q('#ui-btn-campaign-label').textContent = isTitle2p
-      ? dict.v20.titleStartCoop
-      : dict.title.startCampaign;
-    this.q('#btn-start-campaign').classList.toggle('coop-selected', isTitle2p);
-    const badgeEl = this.q('#ui-active-chassis-badge');
-    badgeEl.textContent = dict.v15.chassisNames[h.chassis];
-    badgeEl.className = `chassis-chip ${h.chassis}`;
-    const p2BadgeEl = this.q('#ui-active-p2-chassis-badge');
-    if (isTitle2p) {
-      p2BadgeEl.textContent = dict.v15.chassisNames[h.p2Chassis];
-      p2BadgeEl.className = `chassis-chip ${h.p2Chassis}`;
-    } else {
-      p2BadgeEl.className = `chassis-chip ${h.p2Chassis} hidden`;
+    const showTitle = h.state === 'title' && !this.isAnyModalOpen() && !h.attractDemo;
+    this.q('#ov-title').classList.toggle('hidden', !showTitle);
+    if (showTitle) {
+      this.q('#ui-title-sub').textContent = h.lang === 'zh' ? dict.brand.zhSub : dict.brand.enSub;
+      this.q('#ui-title-tagline').textContent = dict.brand.tagline;
+      const isTitle2p = h.preferredPlayers === 2;
+      const title1pBtn = this.q('#btn-title-1p');
+      const title2pBtn = this.q('#btn-title-2p');
+      title1pBtn.textContent = dict.v20.players1p;
+      title2pBtn.textContent = dict.v20.players2p;
+      title1pBtn.classList.toggle('active', !isTitle2p);
+      title2pBtn.classList.toggle('active', isTitle2p);
+      this.q('#ui-push-start').textContent = isTitle2p ? dict.v20.pushStartCoop : dict.arcade.pushStart;
+      this.q('#ui-btn-campaign-label').textContent = isTitle2p
+        ? dict.v20.titleStartCoop
+        : dict.title.startCampaign;
+      this.q('#btn-start-campaign').classList.toggle('coop-selected', isTitle2p);
+      const badgeEl = this.q('#ui-active-chassis-badge');
+      const p2BadgeEl = this.q('#ui-active-p2-chassis-badge');
+      if (isTitle2p) {
+        badgeEl.textContent = `1P:${dict.v15.chassisNames[h.chassis]}`;
+        badgeEl.className = `chassis-chip ${h.chassis} p1-chip`;
+        p2BadgeEl.textContent = `2P:${dict.v15.chassisNames[h.p2Chassis]}`;
+        p2BadgeEl.className = `chassis-chip ${h.p2Chassis} p2-chip`;
+      } else {
+        badgeEl.textContent = dict.v15.chassisNames[h.chassis];
+        badgeEl.className = `chassis-chip ${h.chassis}`;
+        p2BadgeEl.className = `chassis-chip ${h.p2Chassis} hidden`;
+      }
+      const dailyCfg = getDailyConfig();
+      this.q('#ui-btn-modes-label').textContent = dict.title.modesBtn;
+      this.q('#ui-modes-daily-chip').textContent = `${dict.v15.modeDaily} ${dailyCfg.dateKey.slice(5)}`;
+      this.q('#btn-leaderboard').textContent = dict.title.leaderboard;
+      this.q('#btn-open-gallery').textContent = `${dict.v15.galleryBtn} ${h.trophiesUnlocked}/${h.trophiesTotal}`;
+      this.q('#btn-open-jukebox').textContent = dict.v12.soundTestBtn;
     }
-    const dailyCfg = getDailyConfig();
-    this.q('#ui-btn-modes-label').textContent = dict.title.modesBtn;
-    this.q('#ui-modes-daily-chip').textContent = `${dict.v15.modeDaily} ${dailyCfg.dateKey.slice(5)}`;
-    this.q('#btn-leaderboard').textContent = dict.title.leaderboard;
-    this.q('#btn-open-gallery').textContent = `${dict.v15.galleryBtn} ${h.trophiesUnlocked}/${h.trophiesTotal}`;
-    this.q('#btn-open-jukebox').textContent = dict.v12.soundTestBtn;
 
     // Stage Intro Postcard
     this.q('#ov-intro').classList.toggle('hidden', h.state !== 'stage_intro');
@@ -2113,25 +2208,29 @@ export class ArcadeApp {
     }
 
     // Pause
-    this.q('#ov-pause').classList.toggle(
-      'hidden',
-      h.state !== 'paused' || h.attractDemo || h.replayPlaying || this.isAnyModalOpen(),
-    );
-    const pauseCoopBadge = this.q('#ui-pause-coop');
-    pauseCoopBadge.classList.toggle('hidden', !h.coopActive);
-    if (h.coopActive) pauseCoopBadge.textContent = dict.v20.players2p;
-    this.q('#ui-pause-title').textContent = dict.overlays.pausedTitle;
-    this.q('#btn-resume').textContent = dict.overlays.resumeBtn;
-    this.q('#btn-restart').textContent = dict.overlays.restartBtn;
-    this.q('#btn-pause-title').textContent = dict.overlays.titleBtn;
+    const showPause =
+      h.state === 'paused' && !h.attractDemo && !h.replayPlaying && !this.isAnyModalOpen();
+    this.q('#ov-pause').classList.toggle('hidden', !showPause);
+    if (showPause) {
+      const pauseCoopBadge = this.q('#ui-pause-coop');
+      pauseCoopBadge.classList.toggle('hidden', !h.coopActive);
+      if (h.coopActive) pauseCoopBadge.textContent = dict.v20.players2p;
+      this.q('#ui-pause-title').textContent = dict.overlays.pausedTitle;
+      this.q('#btn-resume').textContent = dict.overlays.resumeBtn;
+      this.q('#btn-restart').textContent = dict.overlays.restartBtn;
+      this.q('#btn-pause-title').textContent = dict.overlays.titleBtn;
+    }
 
     // Continue
-    this.q('#ov-continue').classList.toggle('hidden', h.state !== 'continue');
-    this.q('#ui-cont-title').textContent = dict.overlays.continueTitle;
-    this.q('#ui-cont-timer').textContent = String(h.continueTimer);
-    this.q('#ui-cont-prompt').textContent = `${h.coopActive ? dict.v20.continuePromptCoop : dict.overlays.continuePrompt} (${h.continuesLeft})`;
-    this.q('#btn-continue-yes').textContent = dict.overlays.continueBtn;
-    this.q('#btn-continue-no').textContent = dict.overlays.giveUpBtn;
+    const showContinue = h.state === 'continue';
+    this.q('#ov-continue').classList.toggle('hidden', !showContinue);
+    if (showContinue) {
+      this.q('#ui-cont-title').textContent = dict.overlays.continueTitle;
+      this.q('#ui-cont-timer').textContent = String(h.continueTimer);
+      this.q('#ui-cont-prompt').textContent = `${h.coopActive ? dict.v20.continuePromptCoop : dict.overlays.continuePrompt} (${h.continuesLeft})`;
+      this.q('#btn-continue-yes').textContent = dict.overlays.continueBtn;
+      this.q('#btn-continue-no').textContent = dict.overlays.giveUpBtn;
+    }
 
     // Pack B: Ticking Stage Clear Tally Board
     this.q('#ov-clear').classList.toggle('hidden', h.state !== 'stage_clear');
@@ -2180,6 +2279,7 @@ export class ArcadeApp {
           ? dict.overlays.victorySub
           : dict.overlays.gameOverSub;
       const endImg = this.q<HTMLImageElement>('#img-ending');
+      this.q('#ui-end-hero-row').classList.toggle('has-art', win);
       endImg.classList.toggle('hidden', !win);
       if (win) {
         const endArtUrl = this.art.getUrl(trueWin ? 'ending-true-return' : 'ending-victory');
@@ -3004,10 +3104,23 @@ export class ArcadeApp {
     this.exitDemoIfActive();
     this.closeAllModals();
     this.galleryOpen = true;
+    this.previewArtId = null;
+    this.galleryArtScrollTop = 0;
     this.lastGallerySig = '';
     this.syncModalState();
     this.engine.audio.playSfx('ui');
     if (this.latestHud) this.renderHud(this.latestHud);
+  }
+
+  private stepGalleryArt(delta: -1 | 1): void {
+    if (!this.previewArtId) return;
+    const idx = ALL_ART_IDS.indexOf(this.previewArtId);
+    if (idx === -1) return;
+    const nextIdx = (idx + delta + ALL_ART_IDS.length) % ALL_ART_IDS.length;
+    this.previewArtId = ALL_ART_IDS[nextIdx];
+    this.lastGallerySig = '';
+    this.engine.audio.playSfx('ui');
+    if (this.latestHud) this.renderGalleryModal(this.latestHud);
   }
 
   private renderGalleryModal(h: HudSnapshot): void {
@@ -3020,13 +3133,17 @@ export class ArcadeApp {
     for (const gt of ['stamps', 'postcards', 'bio', 'replays'] as const) {
       this.q(`#gtab-${gt}`).classList.toggle('active', this.galleryTab === gt);
     }
-    this.q('#btn-gal-close').textContent = dict.overlays.closeBtn;
-
-    const sig = `${h.lang}:${this.galleryTab}:${h.trophiesUnlocked}:${h.cabinetTheme}:${this.previewArtId ?? ''}:${h.hasSavedDemo}`;
-    if (this.lastGallerySig === sig) return;
-    this.lastGallerySig = sig;
+    const inArtPreview = this.galleryTab === 'postcards' && this.previewArtId !== null;
+    const galCloseBtn = this.q('#btn-gal-close');
+    galCloseBtn.textContent = inArtPreview ? dict.v20.backToArtBtn : dict.overlays.closeBtn;
+    galCloseBtn.className = inArtPreview ? 'arcade-btn secondary compact' : 'arcade-btn ghost compact';
 
     const body = this.q('#ui-gal-body');
+    body.classList.toggle('is-preview', inArtPreview);
+
+    const sig = `${h.lang}:${this.galleryTab}:${h.trophiesUnlocked}:${h.cabinetTheme}:${this.previewArtId ?? ''}:${h.hasSavedDemo}:${Boolean(h.lastReplayCode)}`;
+    if (this.lastGallerySig === sig) return;
+    this.lastGallerySig = sig;
     if (this.galleryTab === 'stamps') {
       const unlocked = new Set(loadUnlockedTrophies());
       const themeBtns = CABINET_THEMES.map((t) => {
@@ -3062,29 +3179,34 @@ export class ArcadeApp {
 
     if (this.galleryTab === 'postcards') {
       if (this.previewArtId) {
+        const idx = ALL_ART_IDS.indexOf(this.previewArtId);
+        const title = dict.v20.artTitles[this.previewArtId] ?? this.previewArtId;
         body.innerHTML = `
           <div class="art-preview">
-            <img src="${this.art.getUrl(this.previewArtId)}" alt="${this.previewArtId}" />
+            <div class="art-preview-stage">
+              <img src="${this.art.getUrl(this.previewArtId)}" alt="${this.previewArtId}" />
+            </div>
             <div class="art-preview-bar">
-              <span>${dict.v20.artTitles[this.previewArtId] ?? this.previewArtId}</span>
-              <button class="arcade-btn dark sm" id="btn-art-back" type="button">←</button>
+              <button class="arcade-btn dark sm art-nav-btn" id="btn-art-prev" type="button" aria-label="${dict.v20.artPrevLabel}">‹</button>
+              <span class="art-preview-title">${title} (${idx + 1}/${ALL_ART_IDS.length})</span>
+              <button class="arcade-btn dark sm art-nav-btn" id="btn-art-next" type="button" aria-label="${dict.v20.artNextLabel}">›</button>
             </div>
           </div>
         `;
-        body.querySelector('#btn-art-back')?.addEventListener('click', () => {
-          this.previewArtId = null;
-          this.lastGallerySig = '';
-          this.renderGalleryModal(h);
-        });
+        body.querySelector('#btn-art-prev')?.addEventListener('click', () => this.stepGalleryArt(-1));
+        body.querySelector('#btn-art-next')?.addEventListener('click', () => this.stepGalleryArt(1));
         return;
       }
       body.innerHTML = `<div class="art-grid">${ALL_ART_IDS.map(
         (id) => `<button class="art-thumb" data-art="${id}" type="button"><img src="${this.art.getUrl(id)}" alt="${id}" /></button>`,
       ).join('')}</div>`;
+      body.scrollTop = this.galleryArtScrollTop;
       body.querySelectorAll<HTMLButtonElement>('[data-art]').forEach((btn) => {
         btn.addEventListener('click', () => {
+          this.galleryArtScrollTop = body.scrollTop;
           this.previewArtId = btn.dataset.art as ArtId;
           this.lastGallerySig = '';
+          this.engine.audio.playSfx('ui');
           this.renderGalleryModal(h);
         });
       });
@@ -3119,7 +3241,12 @@ export class ArcadeApp {
         <button class="arcade-btn secondary compact" id="btn-watch-saved-demo" type="button" ${h.hasSavedDemo ? '' : 'disabled'}>
           ${h.hasSavedDemo ? dict.v15.watchSavedDemoBtn : dict.v15.noSavedDemoMsg}
         </button>
+        <div class="replay-util-row">
+          <button class="arcade-btn dark sm" id="btn-gal-copy-last" type="button" ${h.lastReplayCode ? '' : 'disabled'}>${dict.v20.copyLastReplayBtn}</button>
+          <button class="arcade-btn ghost sm" id="btn-gal-clear-replay" type="button">${dict.v20.clearInputBtn}</button>
+        </div>
         <textarea class="replay-input" id="input-replay-code" rows="4" placeholder="${replayPlaceholder}"></textarea>
+        <div class="replay-msg hidden" id="ui-gal-replay-msg"></div>
         <div class="replay-err hidden" id="ui-replay-err">${dict.v15.invalidReplayMsg}</div>
         <button class="arcade-btn primary compact" id="btn-watch-replay" type="button">${dict.v15.watchReplayBtn}</button>
       </div>
@@ -3131,9 +3258,31 @@ export class ArcadeApp {
         this.engine.startReplay(saved, true);
       }
     });
+    body.querySelector('#btn-gal-copy-last')?.addEventListener('click', () => {
+      if (!h.lastReplayCode) return;
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        void navigator.clipboard.writeText(h.lastReplayCode).catch(() => {});
+      }
+      this.engine.audio.playSfx('ui');
+      const err = body.querySelector<HTMLElement>('#ui-replay-err');
+      err?.classList.add('hidden');
+      const msg = body.querySelector<HTMLElement>('#ui-gal-replay-msg');
+      if (msg) {
+        msg.textContent = dict.v15.copiedReplayMsg;
+        msg.classList.remove('hidden');
+      }
+    });
+    body.querySelector('#btn-gal-clear-replay')?.addEventListener('click', () => {
+      const input = body.querySelector<HTMLTextAreaElement>('#input-replay-code');
+      if (input) input.value = '';
+      body.querySelector<HTMLElement>('#ui-replay-err')?.classList.add('hidden');
+      body.querySelector<HTMLElement>('#ui-gal-replay-msg')?.classList.add('hidden');
+      this.engine.audio.playSfx('ui');
+    });
     body.querySelector('#btn-watch-replay')?.addEventListener('click', () => {
       const input = body.querySelector<HTMLTextAreaElement>('#input-replay-code');
       const err = body.querySelector<HTMLElement>('#ui-replay-err');
+      body.querySelector<HTMLElement>('#ui-gal-replay-msg')?.classList.add('hidden');
       const code = input?.value ?? '';
       if (this.engine.startReplay(code, false)) {
         this.closeAllModals();

@@ -196,7 +196,7 @@ import type {
 } from './types.ts';
 import { getDialogue, getDict } from '../i18n/index.ts';
 
-const MAX_PARTICLES = 240;
+const MAX_PARTICLES = 160;
 const MAX_FOAMS = 32;
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -1886,7 +1886,15 @@ export class UmiusiEngine {
     }
   }
 
-  public toggleFormation(): void {
+  public toggleFormation(idx?: 0 | 1): void {
+    if (idx !== undefined) {
+      this.toggleFormationForPlayer(idx);
+      return;
+    }
+    if (this.coopActive && !this.players[0]?.alive && this.players[1]?.alive) {
+      this.toggleFormationForPlayer(1);
+      return;
+    }
     this.toggleFormationForPlayer(0);
   }
 
@@ -2078,7 +2086,29 @@ export class UmiusiEngine {
     this.emitHud();
   }
 
-  public triggerIpo(): void {
+  public triggerIpo(idx?: 0 | 1): void {
+    if (idx !== undefined) {
+      this.triggerIpoForPlayer(idx);
+      return;
+    }
+    if (this.coopActive && this.players.length >= 2) {
+      const p1 = this.players[0];
+      const p2 = this.players[1];
+      if (canTriggerTagSuper(p1, p2, this.tagSuperGraceTimer)) {
+        this.triggerIpoForPlayer(0);
+        return;
+      }
+      if (p1?.alive && p1.fizz >= FIZZ_MAX) {
+        this.triggerIpoForPlayer(0);
+        return;
+      }
+      if (p2?.alive && p2.fizz >= FIZZ_MAX) {
+        this.triggerIpoForPlayer(1);
+        return;
+      }
+      this.triggerIpoForPlayer(0);
+      return;
+    }
     this.triggerIpoForPlayer(0);
   }
 
@@ -2357,13 +2387,21 @@ export class UmiusiEngine {
 
     const rawDt = (now - this.lastTimestamp) / 1000;
     this.lastTimestamp = now;
-    const dt = Math.min(Math.max(rawDt, 0), MAX_FRAME_DT);
+    let dt = Math.min(Math.max(rawDt, 0), MAX_FRAME_DT);
+    if (Math.abs(dt - FIXED_DT) < 0.0016) dt = FIXED_DT;
+    else if (Math.abs(dt - FIXED_DT * 0.5) < 0.001) dt = FIXED_DT * 0.5;
 
     if (this.state !== 'paused') {
       this.accumulator += dt;
+      let steps = 0;
       while (this.accumulator >= FIXED_DT) {
         this.step(FIXED_DT);
         this.accumulator -= FIXED_DT;
+        steps += 1;
+        if (steps >= 2) {
+          this.accumulator = 0;
+          break;
+        }
       }
     }
 
@@ -2688,7 +2726,7 @@ export class UmiusiEngine {
     if (this.heatwaveActive) {
       for (const p of this.getAlivePlayers()) {
         const heatRate =
-          11.5 *
+          9.5 *
           this.getEffectiveTuning(p.chassis).heatRateMult *
           computeHeronHeatMult(p.crew);
         p.heat = clamp(p.heat + dt * heatRate, 0, 100);
@@ -2699,7 +2737,7 @@ export class UmiusiEngine {
       }
     } else {
       for (const p of this.players) {
-        p.heat = Math.max(0, p.heat - dt * 6);
+        p.heat = Math.max(0, p.heat - dt * 8);
       }
     }
   }
@@ -4534,7 +4572,8 @@ export class UmiusiEngine {
 
   private updatePickups(dt: number, globalMagnet: boolean): void {
     const alivePlayers = this.getAlivePlayers();
-    for (let i = this.pickups.length - 1; i >= 0; i--) {
+    let write = 0;
+    for (let i = 0; i < this.pickups.length; i++) {
       const pk = this.pickups[i];
       pk.age += dt;
       const p = pickNearestTarget(pk.x, pk.y, alivePlayers) ?? this.player;
@@ -4563,16 +4602,17 @@ export class UmiusiEngine {
 
       if (d2 < (pk.r + 24) ** 2) {
         this.collectPickup(pk, p);
-        this.pickups.splice(i, 1);
         continue;
       }
       if (pk.y > GAME_H + 40) {
         if (pk.kind === 'fries') {
           this.medalStep = 0; // Classic medal chain resets when a fry is dropped!
         }
-        this.pickups.splice(i, 1);
+        continue;
       }
+      this.pickups[write++] = pk;
     }
+    this.pickups.length = write;
   }
 
   private collectPickup(pk: Pickup, p: PlayerState = this.player): void {
@@ -4635,9 +4675,10 @@ export class UmiusiEngine {
       }
     } else if (pk.kind === 'crate') {
       if (!this.attractDemo) this.audio.playSfx('powerup');
-      const nextCrew = buildActiveCrewOrder(this.crewLoadout).find(
-        (c) => !this.unlockedCrew.includes(c),
-      );
+      const nextCrew =
+        this.unlockedCrew.length < 4
+          ? buildActiveCrewOrder(this.crewLoadout).find((c) => !this.unlockedCrew.includes(c))
+          : undefined;
       if (nextCrew) {
         this.unlockedCrew.push(nextCrew);
         this.syncCoopCrewSplit();
@@ -4874,52 +4915,56 @@ export class UmiusiEngine {
   }
 
   private updateMuzzleFlashes(dt: number): void {
-    for (let i = this.muzzleFlashes.length - 1; i >= 0; i--) {
-      this.muzzleFlashes[i].life -= dt;
-      if (this.muzzleFlashes[i].life <= 0) this.muzzleFlashes.splice(i, 1);
+    let write = 0;
+    for (let i = 0; i < this.muzzleFlashes.length; i++) {
+      const mf = this.muzzleFlashes[i];
+      mf.life -= dt;
+      if (mf.life <= 0) continue;
+      this.muzzleFlashes[write++] = mf;
     }
+    this.muzzleFlashes.length = write;
   }
 
   private updateParticles(dt: number): void {
-    for (let i = this.particles.length - 1; i >= 0; i--) {
+    let write = 0;
+    for (let i = 0; i < this.particles.length; i++) {
       const pt = this.particles[i];
       pt.life -= dt;
-      if (pt.life <= 0) {
-        this.particles.splice(i, 1);
-        continue;
-      }
+      if (pt.life <= 0) continue;
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
       pt.vx *= 0.96;
       pt.vy *= 0.96;
       pt.rot += pt.vrot * dt;
+      this.particles[write++] = pt;
     }
+    this.particles.length = write;
   }
 
   private updateScoreFloats(dt: number): void {
-    for (let i = this.scoreFloats.length - 1; i >= 0; i--) {
+    let write = 0;
+    for (let i = 0; i < this.scoreFloats.length; i++) {
       const sf = this.scoreFloats[i];
       sf.life -= dt;
-      if (sf.life <= 0) {
-        this.scoreFloats.splice(i, 1);
-        continue;
-      }
+      if (sf.life <= 0) continue;
       sf.y += sf.vy * dt;
       sf.vy *= 0.94;
+      this.scoreFloats[write++] = sf;
     }
+    this.scoreFloats.length = write;
   }
 
   private updatePopups(dt: number): void {
-    for (let i = this.popups.length - 1; i >= 0; i--) {
+    let write = 0;
+    for (let i = 0; i < this.popups.length; i++) {
       const pop = this.popups[i];
       pop.life -= dt;
-      if (pop.life <= 0) {
-        this.popups.splice(i, 1);
-        continue;
-      }
+      if (pop.life <= 0) continue;
       pop.y += pop.vy * dt;
       pop.vy *= 0.9;
+      this.popups[write++] = pop;
     }
+    this.popups.length = write;
   }
 
   private computeRank(): RankGrade {

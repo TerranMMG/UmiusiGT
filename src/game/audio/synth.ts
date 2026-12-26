@@ -509,6 +509,9 @@ export class ArcadeAudio {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private bgmGain: GainNode | null = null;
+  private bgmBassFilter: BiquadFilterNode | null = null;
+  private bgmArpFilter: BiquadFilterNode | null = null;
+  private bgmLeadFilter: BiquadFilterNode | null = null;
   private sfxGain: GainNode | null = null;
   private analyser: AnalyserNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
@@ -562,10 +565,21 @@ export class ArcadeAudio {
         sfxGain.connect(sfxCompressor);
         sfxCompressor.connect(busCompressor);
 
+        const createStaticLowpass = (hz: number): BiquadFilterNode => {
+          const f = ctx.createBiquadFilter();
+          f.type = 'lowpass';
+          f.frequency.setValueAtTime(hz, ctx.currentTime);
+          f.connect(bgmGain);
+          return f;
+        };
+        this.bgmBassFilter = createStaticLowpass(950);
+        this.bgmArpFilter = createStaticLowpass(2400);
+        this.bgmLeadFilter = createStaticLowpass(3200);
+
         if (typeof ctx.createWaveShaper === 'function') {
           const softClipper = ctx.createWaveShaper();
           softClipper.curve = buildSoftClipCurve() as Float32Array<ArrayBuffer>;
-          softClipper.oversample = '2x';
+          softClipper.oversample = 'none';
           busCompressor.connect(softClipper);
           softClipper.connect(masterGain);
         } else {
@@ -896,8 +910,8 @@ export class ArcadeAudio {
         stepDur * 0.9,
         pattern.bassWave,
         0.24,
-        this.bgmGain,
-        pattern.bassWave === 'sawtooth' ? 950 : undefined
+        pattern.bassWave === 'sawtooth' && this.bgmBassFilter ? this.bgmBassFilter : this.bgmGain,
+        undefined
       );
     }
 
@@ -909,8 +923,8 @@ export class ArcadeAudio {
         stepDur * 0.72,
         pattern.arpWave,
         0.1,
-        this.bgmGain,
-        2400
+        this.bgmArpFilter ?? this.bgmGain,
+        undefined
       );
     }
 
@@ -925,8 +939,8 @@ export class ArcadeAudio {
         dur,
         pattern.leadWave,
         0.14,
-        this.bgmGain,
-        3200
+        this.bgmLeadFilter ?? this.bgmGain,
+        undefined
       );
     }
 

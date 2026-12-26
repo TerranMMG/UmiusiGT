@@ -307,6 +307,23 @@ test('ZH and EN localization include non-empty v2.0 crew / dialogue entries and 
     assertAllStringsNonEmpty(`${lang}.dialogues.recruit_heron`, dict.dialogues.recruit_heron);
     assertAllStringsNonEmpty(`${lang}.dialogues.recruit_octopus`, dict.dialogues.recruit_octopus);
 
+    // Explicitly verify the 5 new v20 Gallery/Replay keys
+    for (const key of [
+      'backToArtBtn',
+      'artPrevLabel',
+      'artNextLabel',
+      'copyLastReplayBtn',
+      'clearInputBtn',
+    ] as const) {
+      assert.equal(typeof dict.v20[key], 'string', `${lang}.v20.${key} should be a string`);
+      assert.ok(dict.v20[key].trim().length > 0, `${lang}.v20.${key} should be non-empty`);
+    }
+
+    // Verify all 8 v15.bioCards and all dialogues entries are non-empty strings
+    assert.equal(Object.keys(dict.v15.bioCards).length, 8, `${lang}.v15.bioCards should have 8 entries`);
+    assertAllStringsNonEmpty(`${lang}.v15.bioCards`, dict.v15.bioCards);
+    assertAllStringsNonEmpty(`${lang}.dialogues`, dict.dialogues);
+
     assert.equal(Object.keys(dict.v20.artTitles).length, 19);
     for (const artId of ALL_ART_IDS) {
       assertAllStringsNonEmpty(`${lang}.v20.artTitles.${artId}`, dict.v20.artTitles[artId]);

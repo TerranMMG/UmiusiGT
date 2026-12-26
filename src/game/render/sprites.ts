@@ -172,11 +172,27 @@ function drawPxRing(
     }
   };
 
-  if (!dashed) {
-    let x = ir;
-    let y = 0;
-    let err = 1 - ir;
-    while (x >= y) {
+  if (ir > 64) {
+    pctx.save();
+    pctx.strokeStyle = color;
+    pctx.lineWidth = 1;
+    if (dashed) {
+      pctx.setLineDash([4, 4]);
+      pctx.lineDashOffset = -phase;
+    }
+    pctx.beginPath();
+    pctx.arc(icx + 0.5, icy + 0.5, ir, 0, Math.PI * 2);
+    pctx.stroke();
+    pctx.restore();
+    return;
+  }
+
+  let x = ir;
+  let y = 0;
+  let err = 1 - ir;
+  let step = 0;
+  while (x >= y) {
+    if (!dashed || ((step + phase) & 7) < 4) {
       plot(icx + x, icy + y);
       plot(icx + y, icy + x);
       plot(icx - y, icy + x);
@@ -185,22 +201,15 @@ function drawPxRing(
       plot(icx - y, icy - x);
       plot(icx + y, icy - x);
       plot(icx + x, icy - y);
-      y += 1;
-      if (err < 0) {
-        err += 2 * y + 1;
-      } else {
-        x -= 1;
-        err += 2 * (y - x) + 1;
-      }
     }
-    return;
-  }
-
-  const steps = Math.min(480, Math.max(16, Math.round(ir * 5)));
-  for (let i = 0; i < steps; i++) {
-    if (((i + phase) & 7) >= 4) continue;
-    const a = (i / steps) * Math.PI * 2;
-    plot(icx + Math.round(Math.cos(a) * ir), icy + Math.round(Math.sin(a) * ir));
+    step += 1;
+    y += 1;
+    if (err < 0) {
+      err += 2 * y + 1;
+    } else {
+      x -= 1;
+      err += 2 * (y - x) + 1;
+    }
   }
 }
 
@@ -319,9 +328,14 @@ export class ComicRenderer {
   private nebulaAmberSprite: HTMLCanvasElement;
   private nebulaMagentaSprite: HTMLCanvasElement;
   private highwayRailsCanvas: HTMLCanvasElement;
+  private s1ContinentsLeft: HTMLCanvasElement;
+  private s1ContinentsRight: HTMLCanvasElement;
+  private chevronFrames: HTMLCanvasElement[];
   private foamSprite: HTMLCanvasElement;
   private proximaPulseCache = new Map<number, HTMLCanvasElement>();
   private hcHaloCache = new Map<string, HTMLCanvasElement>();
+  private diskCache = new Map<string, HTMLCanvasElement>();
+  private textWidthCache = new Map<string, number>();
   private bossBarGrad: CanvasGradient | null = null;
   private bossBarGradCtx: CanvasRenderingContext2D | null = null;
 
@@ -381,6 +395,38 @@ export class ComicRenderer {
     drawPxLine(hrCtx, 102, 0, 34, PIX_H, '#25607B', 1);
     drawPxLine(hrCtx, 168, 0, 236, PIX_H, '#25607B', 1);
 
+    this.s1ContinentsLeft = this.makeOffscreen(77, 57);
+    const clCtx = this.s1ContinentsLeft.getContext('2d')!;
+    fillPxDisk(clCtx, 28, 28, 28, '#32A885', false, 77, 57);
+    fillPxDisk(clCtx, 60, 38, 16, '#27886B', false, 77, 57);
+
+    this.s1ContinentsRight = this.makeOffscreen(65, 65);
+    const crCtx = this.s1ContinentsRight.getContext('2d')!;
+    fillPxDisk(crCtx, 32, 32, 32, '#32A885', false, 65, 65);
+
+    const chevStripW = 140;
+    const chevLocalMid = 70;
+    this.chevronFrames = [];
+    for (let f = 0; f < 16; f++) {
+      const chevOff = Math.floor((f / 16) * 46);
+      const fc = this.makeOffscreen(chevStripW, PIX_H);
+      const fg = fc.getContext('2d')!;
+      fg.fillStyle = '#1D4D66';
+      for (let y = -20 + chevOff; y < PIX_H + 20; y += 46) {
+        const half = 16 + Math.round((y / PIX_H) * 44);
+        for (let dy = 0; dy < 9; dy++) {
+          const ry = y + dy;
+          if (ry < 0 || ry >= PIX_H) continue;
+          const x0 = Math.round((dy / 9) * half);
+          const x1 = Math.max(x0, Math.round(((dy + 1) / 9) * half) - 1);
+          const segW = x1 - x0 + 1;
+          fg.fillRect(chevLocalMid - x0 - segW + 1, ry, segW, 1);
+          fg.fillRect(chevLocalMid + x0, ry, segW, 1);
+        }
+      }
+      this.chevronFrames.push(fc);
+    }
+
     this.foamSprite = this.makeOffscreen(31, 31);
     const fCtx = this.foamSprite.getContext('2d')!;
     fillPxDisk(fCtx, 15, 15, 14, '#C9FAFF', true, 31, 31);
@@ -435,6 +481,46 @@ export class ComicRenderer {
     drawPxRing(g, center, center, cr, pulseCol, false, 0, size, size);
     this.hcHaloCache.set(key, c);
     return c;
+  }
+
+  private drawCachedDisk(
+    pctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    r: number,
+    color: string,
+    dither = false,
+  ): void {
+    const ir = Math.round(r);
+    if (ir < 1 || ir > 26) {
+      fillPxDisk(pctx, cx, cy, r, color, dither);
+      return;
+    }
+    const key = `${ir}:${color}:${dither ? 1 : 0}`;
+    let sprite = this.diskCache.get(key);
+    if (!sprite) {
+      if (this.diskCache.size >= 160) {
+        fillPxDisk(pctx, cx, cy, r, color, dither);
+        return;
+      }
+      const size = ir * 2 + 1;
+      sprite = this.makeOffscreen(size, size);
+      const g = sprite.getContext('2d')!;
+      fillPxDisk(g, ir, ir, ir, color, dither, size, size);
+      this.diskCache.set(key, sprite);
+    }
+    pctx.drawImage(sprite, Math.round(cx) - ir, Math.round(cy) - ir);
+  }
+
+  private measureCached(ctx: CanvasRenderingContext2D, text: string): number {
+    const key = `${ctx.font}\0${text}`;
+    const cached = this.textWidthCache.get(key);
+    if (cached !== undefined) return cached;
+    const width = ctx.measureText(text).width;
+    if (this.textWidthCache.size < 256) {
+      this.textWidthCache.set(key, width);
+    }
+    return width;
   }
 
   public getCrewOffsets(
@@ -647,11 +733,18 @@ export class ComicRenderer {
     pctx.drawImage(stageBg, 0, 0);
 
     if (stageIndex === 0) {
-      // Stepped pixel continents
+      // Pre-baked stepped pixel continents
       const cDrift = Math.round((time * 2) % 30);
-      fillPxDisk(pctx, 76 + Math.floor(cDrift * 0.15), PIX_H - 18, 28, '#32A885');
-      fillPxDisk(pctx, 108 + Math.floor(cDrift * 0.15), PIX_H - 8, 16, '#27886B');
-      fillPxDisk(pctx, 196 - Math.floor(cDrift * 0.12), PIX_H - 22, 32, '#32A885');
+      pctx.drawImage(
+        this.s1ContinentsLeft,
+        76 + Math.floor(cDrift * 0.15) - 28,
+        PIX_H - 18 - 28,
+      );
+      pctx.drawImage(
+        this.s1ContinentsRight,
+        196 - Math.floor(cDrift * 0.12) - 32,
+        PIX_H - 22 - 32,
+      );
       // Blocky pixel clouds
       const drift = Math.round((time * 5) % 40);
       pctx.fillStyle = '#F4ECD8';
@@ -741,7 +834,7 @@ export class ComicRenderer {
         }
       }
     } else {
-      // Pre-baked pixel space highway rails & fast scanline scrolling center dashes + chevrons
+      // Pre-baked pixel space highway rails & fast scanline scrolling center dashes + cached chevron frames
       pctx.drawImage(this.highwayRailsCanvas, 0, 0);
 
       const mid = Math.round(PIX_W / 2);
@@ -750,20 +843,9 @@ export class ComicRenderer {
       for (let y = -24 + dashOff; y < PIX_H + 24; y += 24) {
         pctx.fillRect(mid - 1, y, 2, 11);
       }
-      const chevOff = Math.floor((time * 82) % 46);
-      pctx.fillStyle = '#1D4D66';
-      for (let y = -20 + chevOff; y < PIX_H + 20; y += 46) {
-        const half = 16 + Math.round((y / PIX_H) * 44);
-        for (let dy = 0; dy < 9; dy++) {
-          const ry = y + dy;
-          if (ry < 0 || ry >= PIX_H) continue;
-          const x0 = Math.round((dy / 9) * half);
-          const x1 = Math.max(x0, Math.round(((dy + 1) / 9) * half) - 1);
-          const segW = x1 - x0 + 1;
-          pctx.fillRect(mid - x0 - segW + 1, ry, segW, 1);
-          pctx.fillRect(mid + x0, ry, segW, 1);
-        }
-      }
+      const rawPhase = ((time * 82) % 46 + 46) % 46;
+      const chevIdx = Math.min(15, Math.floor((rawPhase / 46) * 16));
+      pctx.drawImage(this.chevronFrames[chevIdx], mid - 70, 0);
     }
 
     // Crisp integer pixel stars
@@ -1135,7 +1217,7 @@ export class ComicRenderer {
 
     ctx.save();
     ctx.font = '900 10px "Arial Black", "PingFang SC", ui-monospace, monospace';
-    const w = Math.max(84, ctx.measureText(label).width + 14);
+    const w = Math.max(84, this.measureCached(ctx, label) + 14);
     const x = Math.max(w / 2 + 6, Math.min(GAME_W - w / 2 - 6, p.x));
     const y = Math.max(52, p.y - 54);
 
@@ -1621,9 +1703,9 @@ export class ComicRenderer {
     } else if (pt.kind === 'fireball') {
       const fr = Math.max(2, Math.round(r * (0.9 + (1 - a) * 0.8)));
       const outer = a > 0.72 ? '#FFFFFF' : a > 0.4 ? '#FFC928' : pt.color;
-      fillPxDisk(pctx, x, y, fr + 1, '#130D24');
-      fillPxDisk(pctx, x, y, fr, outer);
-      if (a > 0.35) fillPxDisk(pctx, x - 1, y - 1, Math.max(1, fr - 2), '#FFF6D6');
+      this.drawCachedDisk(pctx, x, y, fr + 1, '#130D24');
+      this.drawCachedDisk(pctx, x, y, fr, outer);
+      if (a > 0.35) this.drawCachedDisk(pctx, x - 1, y - 1, Math.max(1, fr - 2), '#FFF6D6');
     } else if (pt.kind === 'spark') {
       pctx.fillStyle = pt.color;
       pctx.fillRect(x - 1, y - 1, 3, 2);
@@ -1635,7 +1717,7 @@ export class ComicRenderer {
       pctx.fillStyle = pt.color;
       pctx.fillRect(x - r + 1, y - r + 1, Math.max(1, r * 2 - 1), Math.max(1, r * 2 - 1));
     } else {
-      fillPxDisk(pctx, x, y, r, pt.color, a < 0.4);
+      this.drawCachedDisk(pctx, x, y, r, pt.color, a < 0.4);
     }
   }
 
@@ -1721,7 +1803,7 @@ export class ComicRenderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    const w = Math.max(52, ctx.measureText(pop.text).width + 20);
+    const w = Math.max(52, this.measureCached(ctx, pop.text) + 20);
     ctx.fillStyle = 'rgba(11, 7, 22, 0.88)';
     ctx.beginPath();
     ctx.roundRect(-w / 2 + 3, -11, w, 28, 6);
@@ -1757,9 +1839,9 @@ export class ComicRenderer {
     ctx.translate(GAME_W / 2 + slideX, baseY);
 
     ctx.font = '900 18px "Arial Black", "PingFang SC", system-ui, sans-serif';
-    const textW = ctx.measureText(banner.text).width;
+    const textW = this.measureCached(ctx, banner.text);
     ctx.font = '800 11px "PingFang SC", system-ui, sans-serif';
-    const subW = hasSub ? ctx.measureText(banner.sub).width : 0;
+    const subW = hasSub ? this.measureCached(ctx, banner.sub) : 0;
     const w = Math.max(196, Math.max(textW, subW) + 44);
 
     ctx.transform(1, 0, -0.14, 1, 0, 0);
@@ -1809,7 +1891,7 @@ export class ComicRenderer {
 
     ctx.save();
     ctx.font = '900 11px "Arial Black", "PingFang SC", system-ui, sans-serif';
-    const w = Math.max(132, Math.min(174, ctx.measureText(text).width + 20));
+    const w = Math.max(132, Math.min(174, this.measureCached(ctx, text) + 20));
     const cx = Math.max(w / 2 + 6, Math.min(GAME_W - w / 2 - 6, sig.lane * 180 + 90));
 
     ctx.fillStyle = 'rgba(12, 8, 28, 0.92)';
@@ -1975,7 +2057,7 @@ export class ComicRenderer {
       ctx.font = '900 10px ui-monospace, "SF Mono", "Menlo", monospace';
       const retTxt = isReturnLoop && !data.replayPlaying ? `${data.returnBadge ?? '◀ RETURN'} ` : '';
       const fullSt = `${retTxt}${stTxt}`;
-      const stW = ctx.measureText(fullSt).width + 14;
+      const stW = this.measureCached(ctx, fullSt) + 14;
       const pillX = GAME_W - 10 - stW;
       ctx.fillStyle = 'rgba(12, 8, 28, 0.84)';
       ctx.strokeStyle = isReturnLoop ? PALETTE.archYellow : stColor;
@@ -2008,10 +2090,10 @@ export class ComicRenderer {
 
       if (isReturnLoop && !data.replayPlaying) {
         const badgeTxt = data.returnBadge ?? '◀ RETURN';
-        const stW = ctx.measureText(stTxt).width;
+        const stW = this.measureCached(ctx, stTxt);
         ctx.save();
         ctx.font = '900 10px "Arial Black", "PingFang SC", ui-monospace, monospace';
-        const bw = ctx.measureText(badgeTxt).width + 12;
+        const bw = this.measureCached(ctx, badgeTxt) + 12;
         const bx = GAME_W - 12 - stW - 6 - bw;
         ctx.fillStyle = '#FF4D3D';
         ctx.strokeStyle = PALETTE.archYellow;
@@ -2141,9 +2223,13 @@ export class ComicRenderer {
 
         const iceX = startX + 18;
         for (let i = 0; i < pl.maxIce; i++) {
-          ctx.fillStyle =
-            pl.alive && i < pl.ice ? accent : 'rgba(255,255,255,0.16)';
+          const filled = pl.alive && i < pl.ice;
+          ctx.fillStyle = filled ? accent : 'rgba(255,255,255,0.16)';
           ctx.fillRect(iceX + i * 11, GAME_H - 19, 9, 9);
+          if (filled) {
+            ctx.fillStyle = 'rgba(255,255,255,0.85)';
+            ctx.fillRect(iceX + i * 11 + 1, GAME_H - 19 + 1, 2, 2);
+          }
           ctx.strokeStyle = PALETTE.ink;
           ctx.lineWidth = 1;
           ctx.strokeRect(iceX + i * 11, GAME_H - 19, 9, 9);
@@ -2226,8 +2312,13 @@ export class ComicRenderer {
       ctx.fillRect(0, GAME_H - 28, GAME_W, 28);
 
       for (let i = 0; i < data.player.maxIce; i++) {
-        ctx.fillStyle = i < data.player.ice ? PALETTE.iceCyan : 'rgba(255,255,255,0.16)';
+        const filled = i < data.player.ice;
+        ctx.fillStyle = filled ? PALETTE.iceCyan : 'rgba(255,255,255,0.16)';
         ctx.fillRect(12 + i * 16, GAME_H - 20, 12, 12);
+        if (filled) {
+          ctx.fillStyle = 'rgba(255,255,255,0.85)';
+          ctx.fillRect(12 + i * 16 + 1, GAME_H - 20 + 1, 2, 2);
+        }
         ctx.strokeStyle = PALETTE.ink;
         ctx.lineWidth = 1.5;
         ctx.strokeRect(12 + i * 16, GAME_H - 20, 12, 12);

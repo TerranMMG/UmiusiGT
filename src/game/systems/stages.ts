@@ -816,7 +816,7 @@ export const ENEMY_STATS: Record<EnemyKind, EnemyBaseStats> = {
 export function createBoss(kind: BossKind, stageIndex: number, endlessLoop: number): BossState {
   const scale = 1 + endlessLoop * 0.45;
   if (kind === 'hauler-boss') {
-    const maxHp = Math.round(4200 * scale);
+    const maxHp = Math.round(3600 * scale);
     return {
       kind,
       stageIndex,
@@ -844,8 +844,8 @@ export function createBoss(kind: BossKind, stageIndex: number, endlessLoop: numb
     };
   }
   if (kind === 'burger-boss') {
-    const maxHp = Math.round(8200 * scale);
-    const turretHp = Math.round(1800 * scale);
+    const maxHp = Math.round(7000 * scale);
+    const turretHp = Math.round(1450 * scale);
     const parts: BossPart[] = [
       {
         id: 'turret-l',
@@ -1020,8 +1020,8 @@ export function createBoss(kind: BossKind, stageIndex: number, endlessLoop: numb
       laserX: GAME_W / 2,
     };
   }
-  const maxHp = Math.round(18000 * scale);
-  const towerHp = Math.round(3200 * scale);
+  const maxHp = Math.round(15000 * scale);
+  const towerHp = Math.round(2500 * scale);
   const parts: BossPart[] = [
     {
       id: 'tower-l',

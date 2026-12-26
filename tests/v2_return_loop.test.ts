@@ -8,7 +8,7 @@ import {
   saveScore,
   saveSettings,
 } from '../src/game/storage.ts';
-import { nextBossPhaseFloor, resolveBulletHitBoss } from '../src/game/systems/bosses.ts';
+import { nextBossPhaseFloor, resolveBulletHitBoss, updateBossState } from '../src/game/systems/bosses.ts';
 import { getDailyConfig } from '../src/game/systems/daily.ts';
 import { DEFAULT_DIP_SETTINGS } from '../src/game/systems/dip.ts';
 import {
@@ -68,6 +68,22 @@ function makeNoopBossHitCallbacks() {
     addScore: () => {},
     rumble: () => {},
     triggerBossDefeated: () => {},
+  };
+}
+
+function makeNoopBossStepCallbacks() {
+  return {
+    fxRand: () => 0.5,
+    spawnBullet: () => {},
+    spawnExplosion: () => {},
+    clearEnemyBulletsToFries: () => {},
+    playSfx: () => {},
+    setShakeMag: () => {},
+    setScreenFlash: () => {},
+    addPowPopup: () => {},
+    speak: () => {},
+    onLaserHitTarget: () => {},
+    onStageClear: () => {},
   };
 }
 
@@ -646,4 +662,80 @@ test('computeFinalRank upgrades campaign Loop 2 and TLB 1CC clears', () => {
     }),
     'A',
   );
+});
+
+// ---------------------------------------------------------------------------
+// 6. Boss laser warning fairness & trimmed HP values (Wave 1B / 1C)
+// ---------------------------------------------------------------------------
+
+test('hauler-boss, burger-boss, and emperor-boss have trimmed HP values', () => {
+  const hauler = createBoss('hauler-boss', 0, 0);
+  assert.equal(hauler.maxHp, 3600);
+  assert.equal(hauler.hp, 3600);
+
+  const burger = createBoss('burger-boss', 1, 0);
+  assert.equal(burger.maxHp, 7000);
+  assert.equal(burger.hp, 7000);
+  assert.equal(burger.parts.length, 2);
+  for (const part of burger.parts) {
+    assert.equal(part.maxHp, 1450);
+    assert.equal(part.hp, 1450);
+  }
+
+  const emperor = createBoss('emperor-boss', 2, 0);
+  assert.equal(emperor.maxHp, 15000);
+  assert.equal(emperor.hp, 15000);
+  assert.equal(emperor.parts.length, 2);
+  for (const part of emperor.parts) {
+    assert.equal(part.maxHp, 2500);
+    assert.equal(part.hp, 2500);
+  }
+});
+
+test('boss laser warning durations are fair (>= 0.78s) across burger, emperor, drive-thru, and TLB', () => {
+  const cb = makeNoopBossStepCallbacks();
+  const targets = [{ x: 270, y: 560, iframeTimer: 0 }];
+
+  const cases: Array<{
+    kind: 'burger-boss' | 'emperor-boss' | 'drive-thru-boss' | 'tlb-fortress';
+    stageIndex: number;
+    phase: number;
+    hpRatio: number;
+  }> = [
+    { kind: 'burger-boss', stageIndex: 1, phase: 2, hpRatio: 0.45 },
+    { kind: 'emperor-boss', stageIndex: 2, phase: 2, hpRatio: 0.6 },
+    { kind: 'emperor-boss', stageIndex: 2, phase: 3, hpRatio: 0.25 },
+    { kind: 'drive-thru-boss', stageIndex: 3, phase: 1, hpRatio: 1.0 },
+    { kind: 'tlb-fortress', stageIndex: 3, phase: 2, hpRatio: 0.7 },
+    { kind: 'tlb-fortress', stageIndex: 3, phase: 3, hpRatio: 0.45 },
+  ];
+
+  for (const c of cases) {
+    const boss = centerBossForTest(createBoss(c.kind, c.stageIndex, 0));
+    boss.phase = c.phase;
+    boss.hp = Math.ceil(boss.maxHp * c.hpRatio);
+    boss.burstIndex = 0;
+    boss.patternTimer = 0;
+    boss.laserState = 'idle';
+    boss.laserTimer = 0;
+
+    let enteredWarn = false;
+    for (let step = 0; step < 600; step++) {
+      updateBossState(boss, 0.016, targets, cb);
+      if (boss.laserState === 'warn') {
+        enteredWarn = true;
+        assert.ok(
+          boss.laserTimer >= 0.78,
+          `${c.kind} phase ${c.phase} laser warn timer ${boss.laserTimer} should be >= 0.78s`,
+        );
+        break;
+      }
+    }
+
+    assert.equal(
+      enteredWarn,
+      true,
+      `${c.kind} phase ${c.phase} should enter laserState === 'warn'`,
+    );
+  }
 });

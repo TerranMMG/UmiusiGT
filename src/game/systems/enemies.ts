@@ -127,21 +127,21 @@ export function fireEnemyPattern(
   const aim = Math.atan2(target.y - e.y, target.x - e.x);
 
   if (e.isMidBoss) {
-    e.fireTimer = 0.95 * fireIntervalMult;
-    const count = 12;
+    e.fireTimer = 1.12 * fireIntervalMult;
+    const count = 10;
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2 + e.age * 1.4;
-      spawnBullet('orb-orange', e.x, e.y + 8, Math.cos(a) * 205, Math.sin(a) * 205, 6);
+      spawnBullet('orb-orange', e.x, e.y + 8, Math.cos(a) * 180, Math.sin(a) * 180, 6);
     }
     for (const d of [-0.26, 0, 0.26]) {
-      spawnBullet('ketchup', e.x, e.y + 18, Math.cos(aim + d) * 265, Math.sin(aim + d) * 265, 6);
+      spawnBullet('ketchup', e.x, e.y + 18, Math.cos(aim + d) * 228, Math.sin(aim + d) * 228, 6);
     }
     if (stageIndex === 2) {
-      spawnBullet('arch-boom', e.x - 36, e.y + 10, -56, 205, 11);
-      spawnBullet('arch-boom', e.x + 36, e.y + 10, 56, 205, 11);
+      spawnBullet('arch-boom', e.x - 36, e.y + 10, -56, 185, 11);
+      spawnBullet('arch-boom', e.x + 36, e.y + 10, 56, 185, 11);
     } else if (stageIndex === 3) {
-      spawnBullet('arch-boom', e.x - 42, e.y + 10, -68, 215, 11);
-      spawnBullet('arch-boom', e.x + 42, e.y + 10, 68, 215, 11);
+      spawnBullet('arch-boom', e.x - 42, e.y + 10, -68, 195, 11);
+      spawnBullet('arch-boom', e.x + 42, e.y + 10, 68, 195, 11);
       const ringCount = 8;
       for (let i = 0; i < ringCount; i++) {
         const a = (i / ringCount) * Math.PI * 2 - e.age * 1.1;
