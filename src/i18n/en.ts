@@ -117,7 +117,7 @@ export const EN_DICT: I18nDict = {
       code: 'STAGE 01',
       name: 'Earth Departure',
       lyRange: '0.00 → 1.20 LY',
-      blurb: 'After a payroll meltdown, Land Slugs unbolted every Golden Arch as collateral—intercept their tugs!',
+      blurb: 'Goofy Land Slugs swiped Earth’s Golden Arches to open a VIP space diner—ride your Cola Ice and catch their tugs!',
       bossName: 'Cap’n Hauler · Orbital Tug',
       bossTitle: 'Orbital Arch Freighter',
     },
@@ -125,7 +125,7 @@ export const EN_DICT: I18nDict = {
       code: 'STAGE 02',
       name: 'Fryer Nebula',
       lyRange: '1.20 → 3.00 LY',
-      blurb: '18 months behind on fryer invoices and running shell branches in space? Crack those cheese shields and audit!',
+      blurb: 'Hoarding a whole nebula of crispy fries in a VIP pop-up? Crack those cheese shields and win the snacks back!',
       bossName: 'Burger Dreadnought · Flagship',
       bossTitle: 'Twin-Turret Fryer Fortress',
     },
@@ -133,7 +133,7 @@ export const EN_DICT: I18nDict = {
       code: 'STAGE 03',
       name: 'Proxima Centauri',
       lyRange: '3.00 → 4.24 LY',
-      blurb: '4.24 light-years straight to Proxima! Repossess every Golden Arch before your Cola Ice melts!',
+      blurb: '4.24 light-years straight to Proxima! Grab every Golden Arch back before your Cola Ice melts!',
       bossName: 'Emperor Land Slug · PROXIMA',
       bossTitle: 'Proxima Fortress Sovereign',
     },
@@ -160,13 +160,13 @@ export const EN_DICT: I18nDict = {
     skipHint: 'Space / Enter to Skip',
     stageClearStamp: 'STAGE CLEAR!',
     continueTitle: 'OUT OF ICE!',
-    continuePrompt: 'Drop a free credit to refreeze and chase those deadbeats?',
+    continuePrompt: 'Drop a free credit to refreeze your Cola Ice and keep the adventure rolling?',
     continueBtn: 'CONTINUE',
     giveUpBtn: 'END GRAND TOUR',
     victoryTitle: 'PROXIMA VICTORY!',
-    victorySub: 'Golden Arch bolted home, payroll cleared—ice-cold cola on the beach!',
+    victorySub: 'Golden Arches back on Earth—ice-cold cola & fries on the beach!',
     gameOverTitle: 'GRAND TOUR OVER',
-    gameOverSub: 'Cola Ice melted before payday—refreeze a cube and audit again!',
+    gameOverSub: 'Cola Ice melted—refreeze a cube and chase those fries again!',
     rankLabel: 'RANK',
     oneCCBadge: '1CC CLEAR',
     finalScore: 'FINAL SCORE',
@@ -427,7 +427,7 @@ export const EN_DICT: I18nDict = {
         code: 'STAGE 2-1',
         name: 'Proxima Breakout',
         lyRange: '4.24 → 3.10 LY',
-        blurb: 'Flip course past the red-dwarf flares! Point-blank kills seal those deadbeat revenge bullets!',
+        blurb: 'Flip course past the red-dwarf flares! Point-blank kills seal those pesky slug revenge bullets!',
         bossName: 'Interceptor Slug · Tug Mk.II',
         bossTitle: 'Flare Breakout Cruiser',
       },
@@ -435,7 +435,7 @@ export const EN_DICT: I18nDict = {
         code: 'STAGE 2-2',
         name: 'Fryer Return',
         lyRange: '3.10 → 1.85 LY',
-        blurb: 'Blaze back through rolling fries and double-shift dreadnoughts—keep that Fizz Dash roaring!',
+        blurb: 'Blaze back through rolling fries and turbo fryer dreadnoughts—keep that Fizz Dash roaring!',
         bossName: 'Burger Dreadnought · Return',
         bossTitle: 'Twin-Turret Return Fortress',
       },
@@ -451,7 +451,7 @@ export const EN_DICT: I18nDict = {
         code: 'STAGE 2-4',
         name: 'Orbital Toll Ω',
         lyRange: '0.50 → 0.00 LY',
-        blurb: 'Earth’s sunrise is past this gate! Crack the final Fortress Ω and bring every arch home paid in full!',
+        blurb: 'Earth’s sunrise is past this gate! Crack Fortress Ω and cruise every Golden Arch home!',
         bossName: 'ORBITAL DRIVE-THRU FORTRESS Ω',
         bossTitle: 'Grand Chairman Flagship',
       },
@@ -462,7 +462,7 @@ export const EN_DICT: I18nDict = {
     revengeSealed: 'SEALED!',
     trueWarningTitle: 'TRUE FINAL WARNING!!',
     trueVictoryTitle: '2-ALL★ GRAND RETURN CLEAR!',
-    trueVictorySub: 'Chairman liquidated, back-pay settled, every arch home by dawn!',
+    trueVictorySub: 'Fortress Ω busted—every Golden Arch gleaming home by dawn!',
     allClear1: '1-ALL',
     allClear2: '2-ALL',
     allClearTrue: '2-ALL★',
@@ -500,7 +500,7 @@ export const EN_DICT: I18nDict = {
     coinDeckBtn: 'COIN +1 [5]',
     coopTipRescue: 'Rescue: Dash / Hold Bubble',
     coopTipTagSuper: 'Tag Super: Both 100% Fizz',
-    continuePromptCoop: 'Drop a free credit to restock BOTH captains for payback?',
+    continuePromptCoop: 'Drop a free credit to refreeze BOTH captains and keep cruising?',
     nameEntryCoopTitle: '2P CO-OP NAME ENTRY',
     dashRescuePopup: 'DASH RESCUE!',
     towRescuePopup: 'CRYO RESCUE!',
@@ -551,7 +551,7 @@ export const EN_DICT: I18nDict = {
   dialogues: {
     s1_start: {
       speaker: 'umiusi',
-      text: 'Land Slug payroll bounced—Earth’s Golden Arches vanished overnight! Grip the Cola Ice, we’re auditing Proxima!',
+      text: 'Land Slugs unbolted Earth’s Golden Arches for a VIP space diner! Hop on the Cola Ice—let’s race to Proxima!',
     },
     s1_enemy: {
       speaker: 'pigeon',
@@ -559,23 +559,23 @@ export const EN_DICT: I18nDict = {
     },
     s1_boss: {
       speaker: 'slug-boss',
-      text: 'Eighteen bounced paychecks? That’s “strategic asset relocation!” Want your Golden Arch, board my tug!',
+      text: 'Call it a “VIP galaxy upgrade!” Want Earth’s Golden Arch back? Board my tug and earn it!',
     },
     s1_clear: {
       speaker: 'pigeon',
-      text: 'First Golden Arch repossessed! Wait—why does deep space smell like day-old fry oil, coo?',
+      text: 'First Golden Arch rescued! Wait—why does deep space smell like fresh hot fries, coo?',
     },
     midboss_1: {
       speaker: 'pigeon',
-      text: 'Escort lead inbound—with a “collateral clearance” neon sign strapped to its back, coo!',
+      text: 'Escort lead inbound—with a shiny “VIP ONLY” neon sign strapped to its back, coo!',
     },
     recruit_pigeon: {
       speaker: 'pigeon',
-      text: 'Finest Pigeon reporting in! Self-awarded badge polished, feather needles free, snark unlimited—coo!',
+      text: 'Finest Pigeon checking in! Self-awarded badge polished, feather needles free, snark unlimited—coo!',
     },
     recruit_jellyfish: {
       speaker: 'jellyfish',
-      text: 'Hum—brain offline, overtime stress at zero. Homing bio-arcs auto-locked!',
+      text: 'Hum—brain offline, worries at zero. Homing bio-arcs auto-locked!',
     },
     recruit_pufferfish: {
       speaker: 'pufferfish',
@@ -583,7 +583,7 @@ export const EN_DICT: I18nDict = {
     },
     recruit_mantis: {
       speaker: 'mantis',
-      text: 'Clack! Unpaid kitchen invoices? One cavitation punch settles both cheese shields and wage disputes!',
+      text: 'Clack! Somebody hoarding the galaxy’s fries? One cavitation punch pops cheese shields like bubble wrap!',
     },
     recruit_heron: {
       speaker: 'heron',
@@ -591,43 +591,43 @@ export const EN_DICT: I18nDict = {
     },
     recruit_octopus: {
       speaker: 'octopus',
-      text: 'Proxima Night Desk. Please forget past troubles—deadbeat Land Slugs, press 1 for forced listing.',
+      text: 'Proxima Night Desk. Please forget past troubles—Land Slugs, press 1 for forced listing.',
     },
     s2_start: {
       speaker: 'pufferfish',
-      text: 'A whole nebula of fries? Great—I’ll dock it against eighteen months of meal stipends!',
+      text: 'A whole nebula of fries? Awesome—scoop ’em up before they cool off!',
     },
     s2_fryer: {
       speaker: 'jellyfish',
-      text: 'Those cheese shields are thicker than their cooked books—focus fire and crack ’em open!',
+      text: 'Those cheese shields are thicker than a triple melt—focus fire and crack ’em open!',
     },
     s2_boss: {
       speaker: 'slug-boss',
-      text: 'Our balance sheet’s down to half a vat of recycled fry oil! Crack both sesame turrets before filing expenses!',
+      text: 'Our vat’s down to half a scoop of crispy oil! Pop both sesame turrets before touching the fries!',
     },
     s2_clear: {
       speaker: 'mantis',
-      text: 'Clack! Burger Dreadnought’s in pieces—invoices everywhere! Proxima dead ahead!',
+      text: 'Clack! Burger Dreadnought’s in pieces—fry cartons everywhere! Proxima dead ahead!',
     },
     midboss_2: {
       speaker: 'mantis',
-      text: 'Fryer patrol stashing petty cash? One cavitation bonk turns it to mash!',
+      text: 'Fryer patrol stashing secret snacks? One cavitation bonk turns it to mash!',
     },
     s3_start: {
       speaker: 'umiusi',
-      text: 'Made it to Proxima HQ! Time to collect every Golden Arch with interest!',
+      text: 'Made it to the Proxima VIP Diner! Cough up our Golden Arches and ice-cold cola!',
     },
     s3_heatwave: {
       speaker: 'umiusi',
-      text: 'Red dwarf’s hotter than a payroll audit! Catch ice or Fizz Dash to chill!',
+      text: 'Red dwarf’s sizzling hotter than a fryer basket! Catch ice or Fizz Dash to chill!',
     },
     s3_boss: {
       speaker: 'slug-boss',
-      text: 'Chased us 4.24 light-years? Proxima HQ already filed bankruptcy—no refunds, no back-pay, no Golden Arches!',
+      text: 'Chased us 4.24 light-years? Proxima Diner is VIP members only—no refunds, no fries, no Golden Arches!',
     },
     s3_boss_p3: {
       speaker: 'slug-boss',
-      text: 'Gah! Convert the R&D budget into bullets! Nobody touches our offshore collateral!',
+      text: 'Gah! Load every spare ketchup packet into the cannons! Nobody takes our shiny sign!',
     },
     midboss_3: {
       speaker: 'pufferfish',
@@ -639,11 +639,11 @@ export const EN_DICT: I18nDict = {
     },
     s4_boss: {
       speaker: 'slug-boss',
-      text: 'Pull forward to Window One—hand over your Cola Ice as an “orbital liquidity deposit!”',
+      text: 'Pull forward to Window One—hand over your Cola Ice for the “VIP express combo!”',
     },
     midboss_4: {
       speaker: 'pigeon',
-      text: 'Convoy supervisor blocking the toll gate? Fizz Dash straight through—toll waived, coo!',
+      text: 'Convoy supervisor blocking the toll gate? Fizz Dash straight through—zoom zoom, coo!',
     },
     loop2_enter: {
       speaker: 'umiusi',
@@ -651,27 +651,27 @@ export const EN_DICT: I18nDict = {
     },
     tlb_warn: {
       speaker: 'tlb-chairman',
-      text: 'Need to patch Q4 payroll, so hand over the exit toll! I command the final Single-Arch Fortress Ω!',
+      text: 'Leaving my overpriced VIP Orbital Drive-Thru? Pay the toll first! I command Fortress Ω!',
     },
     tlb_p4: {
       speaker: 'tlb-chairman',
-      text: 'Impossible—every window open! Mandatory Unpaid Overtime Barrage engaged!',
+      text: 'Impossible—every window open! Peak Dinner-Rush Barrage engaged!',
     },
     victory_true: {
       speaker: 'umiusi',
-      text: 'Sunrise over Earth! Chairman liquidated, payroll cleared, every single Golden Arch home!',
+      text: 'Sunrise over Earth! Every single Golden Arch gleaming back home where it belongs!',
     },
     coop_join: {
       speaker: 'p2-slug',
-      text: 'Coral Co-Captain online! Double the Cola Ice, double the repo speed!',
+      text: 'Coral Co-Captain online! Double the Cola Ice, double the snack-saving fun!',
     },
     coop_tag_ipo: {
       speaker: 'p2-slug',
-      text: 'Double bells ringing! Bundle the deadbeats and force-list ’em together!',
+      text: 'Double bells ringing! Ring ’em up and send these snack-thieves packing!',
     },
     coop_rescue: {
       speaker: 'p2-slug',
-      text: 'Fished you out of the cryo bubble! Ice topped off—no unpaid sick days!',
+      text: 'Fished you out of the cryo bubble! Ice topped off—back to the beach run!',
     },
     ipo_cast: {
       speaker: 'umiusi',
@@ -679,27 +679,27 @@ export const EN_DICT: I18nDict = {
     },
     graze_high: {
       speaker: 'pigeon',
-      text: 'Slicker than an auditor before deadline—fizz tank’s overflowing, coo!',
+      text: 'Slicker than an ice cube in tall glass—fizz tank’s overflowing, coo!',
     },
     pickup_arch: {
       speaker: 'umiusi',
-      text: 'Golden Arch repossessed! One step closer to beachside cola!',
+      text: 'Golden Arch rescued! One step closer to beachside cola!',
     },
     hurt_ice: {
       speaker: 'pufferfish',
-      text: 'Yikes, chipped an ice cube! Hold steady—don’t give the bosses free laughs!',
+      text: 'Yikes, chipped an ice cube! Hold steady—don’t let the cola go warm!',
     },
     victory_normal: {
       speaker: 'umiusi',
-      text: 'Every Golden Arch back on Earth! Payroll cleared—free cold cola on the beach!',
+      text: 'Every Golden Arch back on Earth! Free cold cola and hot fries on the beach!',
     },
     victory_s: {
       speaker: 'pigeon',
-      text: 'Not a single arch or penny missed—truly the finest repo crew, coo!',
+      text: 'Not a single arch or fry missed—truly the finest sea-slug crew, coo!',
     },
     endless_start: {
       speaker: 'pigeon',
-      text: 'All hands on deck! Endless audit tour begins—nowhere left to hide, coo!',
+      text: 'All hands on deck! Endless arcade tour begins—fries and glory ahead, coo!',
     },
   },
 };

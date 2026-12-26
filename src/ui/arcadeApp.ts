@@ -641,29 +641,25 @@ export class ArcadeApp {
                       <span class="stamp-badge allclear hidden" id="ui-allclear-badge">1-ALL</span>
                       <h2 class="modal-title" id="ui-end-title"></h2>
                     </div>
-                    <div class="end-hero-row" id="ui-end-hero-row">
-                      <img class="postcard-img end-ending-img hidden" id="img-ending" alt="Victory Celebration" />
-                      <div class="end-summary-strip">
-                        <div class="rank-stamp sm grade-a" id="val-end-rank-letter" aria-label="Final Rank">A</div>
-                        <div class="end-summary-right">
-                          <div class="end-rank-meta">
-                            <span class="end-rank-kicker" id="lbl-end-rank">RANK</span>
-                            <span class="end-rank-epithet" id="val-end-rank-title"></span>
-                          </div>
+                    <img class="postcard-img end-ending-img hidden" id="img-ending" alt="Victory Celebration" />
+                    <p class="modal-blurb end-sub" id="ui-end-sub"></p>
+                    <div class="end-summary-strip">
+                      <div class="rank-stamp xs grade-a" id="val-end-rank-letter" aria-label="Final Rank">A</div>
+                      <div class="end-rank-meta">
+                        <span class="end-rank-kicker" id="lbl-end-rank">RANK</span>
+                        <span class="end-rank-epithet" id="val-end-rank-title"></span>
+                      </div>
+                      <div class="end-mini-stats">
+                        <div class="end-stat-box">
+                          <span class="end-stat-lbl" id="lbl-end-score">SCORE</span>
+                          <span class="end-stat-val" id="val-end-score">0</span>
+                        </div>
+                        <div class="end-stat-box">
+                          <span class="end-stat-lbl" id="lbl-end-arches">ARCHES</span>
+                          <span class="end-stat-val" id="val-end-arches">0</span>
                         </div>
                       </div>
                     </div>
-                    <div class="end-mini-stats">
-                      <div class="end-stat-box">
-                        <span class="end-stat-lbl" id="lbl-end-score">SCORE</span>
-                        <span class="end-stat-val" id="val-end-score">0</span>
-                      </div>
-                      <div class="end-stat-box">
-                        <span class="end-stat-lbl" id="lbl-end-arches">ARCHES</span>
-                        <span class="end-stat-val" id="val-end-arches">0</span>
-                      </div>
-                    </div>
-                    <p class="modal-blurb end-sub" id="ui-end-sub"></p>
                     <div class="end-coop-split hidden" id="ui-end-coop-split">
                       <div class="end-coop-box p1">
                         <span class="end-coop-tag" id="lbl-end-p1">1P</span>
@@ -2279,7 +2275,6 @@ export class ArcadeApp {
           ? dict.overlays.victorySub
           : dict.overlays.gameOverSub;
       const endImg = this.q<HTMLImageElement>('#img-ending');
-      this.q('#ui-end-hero-row').classList.toggle('has-art', win);
       endImg.classList.toggle('hidden', !win);
       if (win) {
         const endArtUrl = this.art.getUrl(trueWin ? 'ending-true-return' : 'ending-victory');
@@ -2305,7 +2300,7 @@ export class ArcadeApp {
       this.q('#val-end-arches').textContent = String(h.arches);
       this.q('#lbl-end-rank').textContent = dict.overlays.rankLabel;
       const rankStamp = this.q('#val-end-rank-letter');
-      rankStamp.className = `rank-stamp sm grade-${h.rank.toLowerCase()}${h.rank === 'SSS' ? ' is-sss' : ''}`;
+      rankStamp.className = `rank-stamp xs grade-${h.rank.toLowerCase()}${h.rank === 'SSS' ? ' is-sss' : ''}`;
       rankStamp.textContent = h.rank;
       this.q('#val-end-rank-title').textContent = dict.ranks[h.rank];
       const coopSplitEl = this.q('#ui-end-coop-split');
@@ -2321,6 +2316,7 @@ export class ArcadeApp {
         h.mode !== 'practice' &&
         !this.scoreSavedForRun &&
         qualifiesForBoard(resolveBoardMode(h), h.score, clearTimeMs);
+      this.q('#ov-end .end-card').classList.toggle('has-wheel', canSave);
       this.q('#ui-wheel-box').classList.toggle('hidden', !canSave);
       if (canSave) {
         this.q('#ui-wheel-title').textContent = h.coopActive
