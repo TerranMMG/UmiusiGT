@@ -380,7 +380,7 @@ export const EN_DICT: I18nDict = {
       solar_flare: 'Solar Flare · 1.5x graze fizz',
       double_fries: '2x Fries · Faster foes',
       turbo_fizz: '1.5x Fizz · Denser bullets',
-      armor_convoy: 'Armored Wave · Free Mantis',
+      armor_convoy: 'Armored Wave · 2 Crew + Shield×1.6',
       glass_cannon: 'Glass Ice (2) · ×1.4 Score',
       point_blank: 'Point-Blank · ×1.6 Crit',
     },

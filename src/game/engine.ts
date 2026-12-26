@@ -80,7 +80,9 @@ import {
 import {
   type DailyConfig,
   buildDailyWaves,
+  computeShieldDamageMult,
   getDailyConfig,
+  getDailyStarterCrew,
 } from './systems/daily.ts';
 import {
   COOP_CROSSFIRE_SCORE_MULT,
@@ -1245,6 +1247,11 @@ export class UmiusiEngine {
       this.state = 'playing';
       if (!isDemo) this.audio.playBgm('caravan');
     } else if (this.mode === 'daily') {
+      this.unlockedCrew = getDailyStarterCrew(this.crewLoadout, this.dailyConfig.modifiers);
+      if (this.hasDailyMod('glass_cannon')) {
+        for (const p of this.players) p.ice = Math.min(2, p.maxIce);
+      }
+      for (const p of this.players) p.weaponLv = 2;
       this.syncCoopCrewSplit();
       this.stageIndex = this.dailyConfig.stageIndex;
       this.waves = buildDailyWaves(this.dailyConfig);
@@ -1631,10 +1638,7 @@ export class UmiusiEngine {
       this.emitHud();
       return;
     } else if (mode === 'daily') {
-      if (this.hasDailyMod('armor_convoy')) {
-        this.unlockedCrew =
-          this.crewLoadout[0] === 'mantis' ? ['mantis'] : [this.crewLoadout[0], 'mantis'];
-      }
+      this.unlockedCrew = getDailyStarterCrew(this.crewLoadout, this.dailyConfig.modifiers);
       if (this.hasDailyMod('glass_cannon')) {
         for (const p of this.players) p.ice = Math.min(2, p.maxIce);
       }
@@ -3925,7 +3929,7 @@ export class UmiusiEngine {
     }
 
     if (e.shieldHp > 0) {
-      const mult = b.armorBreak ? 2.6 : 1;
+      const mult = computeShieldDamageMult(b.armorBreak, this.hasDailyMod('armor_convoy'));
       e.shieldHp -= dmg * mult;
       if (b.armorBreak) {
         if (!this.attractDemo) this.audio.playSfx('bonk');

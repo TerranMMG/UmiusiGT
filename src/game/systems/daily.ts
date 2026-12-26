@@ -1,6 +1,31 @@
 import { GAME_W } from '../constants.ts';
-import type { BossKind, EnemyKind, EnemySpec, FormationMotion, WaveEvent } from '../types.ts';
+import type { BossKind, CrewId, EnemyKind, EnemySpec, FormationMotion, WaveEvent } from '../types.ts';
+import { buildActiveCrewOrder } from './crew.ts';
 import { createRng, dateToSeed, getUtcDateKey } from './prng.ts';
+
+export const ARMOR_CONVOY_SHIELD_MULT = 1.6;
+
+/**
+ * Returns starting crew for a Daily run from the player's own 6-pick-4 loadout.
+ * `armor_convoy` deploys slots ★1 and 2 instead of injecting a hardcoded Mantis.
+ */
+export function getDailyStarterCrew(
+  crewLoadout: readonly CrewId[],
+  modifiers: readonly DailyModifierId[],
+): CrewId[] {
+  const order = buildActiveCrewOrder(crewLoadout);
+  return modifiers.includes('armor_convoy') ? [order[0], order[1]] : [order[0]];
+}
+
+/**
+ * Returns the cheese-shield damage multiplier for a player bullet.
+ */
+export function computeShieldDamageMult(
+  armorBreak: boolean,
+  hasArmorConvoy: boolean,
+): number {
+  return (armorBreak ? 2.6 : 1) * (hasArmorConvoy ? ARMOR_CONVOY_SHIELD_MULT : 1);
+}
 
 export type DailyModifierId =
   | 'solar_flare'
@@ -159,6 +184,7 @@ export function buildDailyWaves(config: DailyConfig): WaveEvent[] {
         x: side === 'left' ? GAME_W - 120 : 120,
         y: -52,
         dropsArch: true,
+        dropsCrate: idx === 2,
         dropsSoda: idx % 2 === 0,
         dropsPower: powerWave,
         dropsIce: iceWave,
@@ -186,6 +212,7 @@ export function buildDailyWaves(config: DailyConfig): WaveEvent[] {
         x: GAME_W / 2,
         y: -60,
         dropsArch: true,
+        dropsCrate: idx === 2,
         dropsIce: iceWave,
         motion: 'straight',
         hpMult: hpScale,

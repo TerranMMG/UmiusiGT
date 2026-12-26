@@ -32,6 +32,13 @@ import {
   type CrewPresetId,
 } from '../src/game/systems/crew.ts';
 import {
+  ARMOR_CONVOY_SHIELD_MULT,
+  buildDailyWaves,
+  computeShieldDamageMult,
+  getDailyConfig,
+  getDailyStarterCrew,
+} from '../src/game/systems/daily.ts';
+import {
   ALL_CREW,
   BOSS_RUSH_ENCOUNTERS,
   sanitizePracticeConfig,
@@ -427,5 +434,35 @@ test('Gallery Field Guide orders, headless sprite helper, ZH/EN completeness, an
         `${lang}.v20.fieldGuide must not contain forbidden term "${term}"`,
       );
     }
+  }
+});
+
+test('daily armor_convoy deploys 2 chosen crewmates, boosts shield damage, and guarantees 2 crates', () => {
+  assert.deepEqual(
+    getDailyStarterCrew(['heron', 'octopus', 'jellyfish', 'pufferfish'], ['armor_convoy', 'solar_flare']),
+    ['heron', 'octopus'],
+  );
+  assert.deepEqual(
+    getDailyStarterCrew(['mantis', 'heron', 'octopus', 'pufferfish'], ['armor_convoy', 'double_fries']),
+    ['mantis', 'heron'],
+  );
+  assert.deepEqual(
+    getDailyStarterCrew(['heron', 'octopus', 'jellyfish', 'pufferfish'], ['solar_flare', 'turbo_fizz']),
+    ['heron'],
+  );
+
+  assert.equal(computeShieldDamageMult(false, false), 1);
+  assert.equal(computeShieldDamageMult(false, true), ARMOR_CONVOY_SHIELD_MULT);
+  assert.equal(computeShieldDamageMult(true, false), 2.6);
+  assert.equal(computeShieldDamageMult(true, true), 2.6 * ARMOR_CONVOY_SHIELD_MULT);
+
+  for (let day = 1; day <= 30; day++) {
+    const dateKey = `2026-12-${String(day).padStart(2, '0')}`;
+    const cfg = getDailyConfig(dateKey);
+    const waves = buildDailyWaves(cfg);
+    const crateDrops = waves
+      .flatMap((w) => w.spawn({ endlessLoop: 0 }))
+      .filter((spec) => spec.dropsCrate).length;
+    assert.ok(crateDrops >= 2, `Expected >= 2 crate drops on ${dateKey}, got ${crateDrops}`);
   }
 });

@@ -380,7 +380,7 @@ export const ZH_DICT: I18nDict = {
       solar_flare: '红矮星热浪 · 擦弹1.5倍充气',
       double_fries: '双倍薯条掉落 · 敌机略加速',
       turbo_fizz: '极速充气1.5倍 · 火力更密集',
-      armor_convoy: '重甲芝士编队 · 开局附赠皮皮虾',
+      armor_convoy: '重甲芝士编队 · 开局双伙伴+破盾',
       glass_cannon: '脆冰挑战(2冰) · 得分×1.4',
       point_blank: '贴脸狂欢 · 近身暴击×1.6',
     },
