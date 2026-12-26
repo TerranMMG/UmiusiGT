@@ -73,8 +73,8 @@ export const CABINET_THEMES: readonly CabinetThemeMeta[] = [
   { id: 'miami84', unlockAt: 4, swatch: '#FF66A6' },
   { id: 'proxima_gold', unlockAt: 8, swatch: '#FF7D2E' },
   { id: 'deep_abyss', unlockAt: 12, swatch: '#63F2FF' },
-  { id: 'drive_thru_neon', unlockAt: 16, swatch: '#FF3E9D' },
-  { id: 'solar_return_gold', unlockAt: 20, swatch: '#FFE359' },
+  { id: 'drive_thru_neon', unlockAt: 16, swatch: '#2CF28A' },
+  { id: 'solar_return_gold', unlockAt: 20, swatch: 'linear-gradient(135deg, #fff7e0 0 44%, #e5b32a 44% 58%, #b52030 58% 100%)' },
 ];
 
 export function isThemeUnlocked(theme: CabinetThemeId, unlockedCount: number): boolean {

@@ -471,6 +471,10 @@ test('CABINET_THEMES has 6 themes with exact unlock thresholds and sanitization'
     CABINET_THEMES.map((t) => t.unlockAt),
     [0, 4, 8, 12, 16, 20],
   );
+  assert.equal(new Set(CABINET_THEMES.map((t) => t.swatch)).size, 6);
+  for (const theme of CABINET_THEMES) {
+    assert.ok(theme.swatch.trim().length > 0, `expected non-empty swatch for ${theme.id}`);
+  }
 
   assert.equal(isThemeUnlocked('drive_thru_neon', 15), false);
   assert.equal(isThemeUnlocked('drive_thru_neon', 16), true);
