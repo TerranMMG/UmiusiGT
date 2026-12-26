@@ -20,6 +20,13 @@ export interface ReceiptData {
   difficulty?: string;
   clearTimeMs?: number;
   chassis?: string;
+  allClearBadge?: '1-ALL' | '2-ALL' | '2-ALL★' | '';
+  coopActive?: boolean;
+  p1Score?: number;
+  p2Score?: number;
+  p2Chassis?: string;
+  bossRushEx?: boolean;
+  activeCrew?: readonly string[];
 }
 
 export interface ReceiptRow {
@@ -63,25 +70,52 @@ function formatMs(ms: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${String(centis).padStart(2, '0')}`;
 }
 
-function modeLabel(mode: string, lang: Lang): string {
+function modeLabel(mode: string, lang: Lang, bossRushEx?: boolean, coopActive?: boolean): string {
   const isZh = lang === 'zh';
+  let base: string;
   switch (mode) {
     case 'campaign':
-      return isZh ? '比邻星远航战役' : 'GRAND TOUR CAMPAIGN';
+      base = isZh ? '比邻星远航战役' : 'GRAND TOUR CAMPAIGN';
+      break;
     case 'endless':
-      return isZh ? '无限大冒险' : 'ENDLESS GRAND TOUR';
+      base = isZh ? '无限大冒险' : 'ENDLESS GRAND TOUR';
+      break;
     case 'boss_rush':
-      return isZh ? '首领六连战' : 'BOSS RUSH';
+      base = bossRushEx
+        ? isZh
+          ? '首领连战 EX (8战)'
+          : 'BOSS RUSH EX (8)'
+        : isZh
+          ? '首领六连战'
+          : 'BOSS RUSH';
+      break;
     case 'caravan':
-      return isZh ? '2 分钟疾速赛' : '2-MIN CARAVAN';
+      base = isZh ? '2 分钟疾速赛' : '2-MIN CARAVAN';
+      break;
     case 'daily':
-      return isZh ? '每日特快' : 'DAILY GRAND TOUR';
+      base = isZh ? '每日特快' : 'DAILY GRAND TOUR';
+      break;
     case 'practice':
-      return isZh ? '专项练习' : 'PRACTICE RUN';
+      base = isZh ? '专项练习' : 'PRACTICE RUN';
+      break;
     default:
-      return mode.toUpperCase();
+      base = mode.toUpperCase();
+      break;
   }
+  if (coopActive) {
+    return `${base}${isZh ? ' (2P 双打)' : ' (2P CO-OP)'}`;
+  }
+  return base;
 }
+
+const CREW_SHORT_LABELS: Record<string, { zh: string; en: string }> = {
+  pigeon: { zh: '鸽子', en: 'PIG' },
+  jellyfish: { zh: '水母', en: 'JLY' },
+  pufferfish: { zh: '河豚', en: 'PUF' },
+  mantis: { zh: '皮皮虾', en: 'MTS' },
+  heron: { zh: '夜鹭', en: 'HRN' },
+  octopus: { zh: '蓝环', en: 'OCT' },
+};
 
 function difficultyLabel(diff: string, lang: Lang): string {
   if (lang === 'en') return diff.toUpperCase();
@@ -107,7 +141,10 @@ export function buildReceiptLines(data: ReceiptData): ReceiptTextModel {
   const stageNum = Math.max(1, data.stageReached);
 
   const rows: ReceiptRow[] = [
-    { label: isZh ? '机台模式' : 'MODE', value: modeLabel(data.mode, data.lang) },
+    {
+      label: isZh ? '机台模式' : 'MODE',
+      value: modeLabel(data.mode, data.lang, data.bossRushEx, data.coopActive),
+    },
     { label: isZh ? '驾驶编号' : 'PILOT ID', value: id },
     {
       label: isZh ? '抵达航段' : 'SECTOR',
@@ -174,20 +211,69 @@ export function buildReceiptLines(data: ReceiptData): ReceiptTextModel {
     });
   }
 
+  if (data.allClearBadge) {
+    rows.push({
+      label: isZh ? '周目达成' : 'CLEAR TIER',
+      value: data.allClearBadge,
+      highlight: true,
+    });
+  }
+
+  if (data.coopActive && typeof data.p1Score === 'number' && typeof data.p2Score === 'number') {
+    const p1 = Math.max(0, Math.floor(data.p1Score)).toLocaleString('en-US');
+    const p2 = Math.max(0, Math.floor(data.p2Score)).toLocaleString('en-US');
+    rows.push({
+      label: isZh ? '双打贡献' : '2P SPLIT',
+      value: `1P ${p1} / 2P ${p2}`,
+    });
+  }
+
+  if (Array.isArray(data.activeCrew) && data.activeCrew.length > 0) {
+    const crewText = data.activeCrew
+      .map((crewId) => {
+        const mapped = CREW_SHORT_LABELS[crewId];
+        return mapped ? (isZh ? mapped.zh : mapped.en) : crewId.toUpperCase();
+      })
+      .join(' · ');
+    rows.push({
+      label: isZh ? '出战伙伴' : 'SQUAD',
+      value: crewText,
+    });
+  }
+
   const statusKnown = typeof data.victory === 'boolean';
   const statusClear = data.victory === true || (data.victory === undefined && data.oneCC);
   const statusBanner =
-    data.victory === true
+    data.victory && data.allClearBadge === '2-ALL★'
       ? isZh
-        ? '★ 航程达成 · 凯旋结账 ★'
-        : '★ PROXIMA CLEAR · MISSION COMPLETE ★'
-      : data.victory === false
+        ? '★ 2-ALL★ 真结局 · 黎明凯旋 ★'
+        : '★ 2-ALL★ GRAND RETURN CLEAR ★'
+      : data.victory && data.allClearBadge === '2-ALL'
         ? isZh
-          ? '— 远航中断 · 中途结账 —'
-          : '— GRAND TOUR ENDED · SETTLEMENT —'
+          ? '★ 2-ALL 返航达成 · 凯旋结账 ★'
+          : '★ 2-ALL RETURN CLEAR ★'
+        : data.victory === true
+          ? isZh
+            ? '★ 航程达成 · 凯旋结账 ★'
+            : '★ PROXIMA CLEAR · MISSION COMPLETE ★'
+          : data.victory === false
+            ? isZh
+              ? '— 远航中断 · 中途结账 —'
+              : '— GRAND TOUR ENDED · SETTLEMENT —'
+            : isZh
+              ? '· 远航战绩明细 ·'
+              : '· GRAND TOUR ORDER SUMMARY ·';
+
+  const oneCCSeal =
+    data.allClearBadge === '2-ALL★'
+      ? data.oneCC
+        ? '★ 1CC · 2-ALL★ ★'
+        : '★ 2-ALL★ CLEAR ★'
+      : data.allClearBadge === '2-ALL' && !data.oneCC
+        ? '★ 2-ALL CLEAR ★'
         : isZh
-          ? '· 远航战绩明细 ·'
-          : '· GRAND TOUR ORDER SUMMARY ·';
+          ? '★ 一币通关 ★'
+          : '★ 1CC CLEAR ★';
 
   return {
     storeTitle: 'UMIUSI GT',
@@ -201,7 +287,7 @@ export function buildReceiptLines(data: ReceiptData): ReceiptTextModel {
     totalValue: score.toLocaleString('en-US'),
     rankLabel: isZh ? '综合评级' : 'FINAL RANK',
     rankEpithet: data.rankTitle ?? (isZh ? `评级 ${data.rank}` : `GRADE ${data.rank}`),
-    oneCCSeal: isZh ? '★ 一币通关 ★' : '★ 1CC CLEAR ★',
+    oneCCSeal,
     footerLine1: isZh ? '感谢搭乘冰镇可乐冰，欢迎再来！' : 'THANKS FOR RIDING COLA ICE—SEE YA!',
     footerLine2: 'terranmmg.github.io/UmiusiGT',
     filename: `umiusi-gt-receipt-${id}-${score}.png`,
@@ -373,7 +459,7 @@ function drawSerratedReceiptPaper(
 export function renderReceiptCanvas(data: ReceiptData): HTMLCanvasElement {
   const model = buildReceiptLines(data);
   const w = 540;
-  const h = 840;
+  const h = Math.max(840, 560 + model.rows.length * 26);
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -450,7 +536,7 @@ export function renderReceiptCanvas(data: ReceiptData): HTMLCanvasElement {
   const labelFont = '800 13.5px ui-monospace, "SF Mono", "PingFang SC", monospace';
   const valueFont = '900 14px ui-monospace, "SF Mono", "PingFang SC", monospace';
   let ry = top + 224;
-  const lineStep = model.rows.length >= 10 ? 26 : 29;
+  const lineStep = model.rows.length >= 11 ? 25 : 28;
   const rowLeft = left + 28;
   const rowRight = left + width - 28;
 
@@ -507,7 +593,9 @@ export function renderReceiptCanvas(data: ReceiptData): HTMLCanvasElement {
 
   // Dedicated zero-overlap Stamp & Seal zone between double-rule and barcode
   const stampY = Math.round((totalY + 29 + (bcY - 12)) / 2);
-  if (data.oneCC) {
+  const showGoldenSeal =
+    data.oneCC || data.allClearBadge === '2-ALL★' || data.allClearBadge === '2-ALL';
+  if (showGoldenSeal) {
     ctx.save();
     ctx.translate(cx - 72, stampY);
     ctx.rotate(-0.07);
@@ -522,7 +610,7 @@ export function renderReceiptCanvas(data: ReceiptData): HTMLCanvasElement {
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#130D24';
     ctx.font = '900 14px ui-monospace, "SF Mono", "PingFang SC", monospace';
-    ctx.fillText(model.oneCCSeal, 0, 1);
+    ctx.fillText(model.oneCCSeal, 0, 1, 134);
     ctx.restore();
 
     drawHollowRankStamp(ctx, cx + 96, stampY, data.rank);

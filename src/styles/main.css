@@ -2587,12 +2587,13 @@ input {
 
 .theme-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 5px;
 }
 
 .theme-chip {
   cursor: pointer;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -2878,6 +2879,65 @@ input {
     inset -2px -2px 0 #1ea3b5,
     0 0 14px rgba(99, 242, 255, 0.4),
     0 2px 0 #040b0e;
+}
+
+/* Drive-Thru Neon: Midnight Diner Deep Teal Metal + Hot Neon Magenta Marquee */
+.app-shell.theme-drive_thru_neon .marquee-box,
+.app-shell.theme-drive_thru_neon .side-col,
+.app-shell.theme-drive_thru_neon .crt-housing {
+  background: linear-gradient(180deg, #132b3d 0%, #0d1f2d 100%);
+  box-shadow:
+    inset 2px 2px 0 #264f6c,
+    inset -2px -2px 0 #07121b,
+    0 5px 0 #050c12;
+}
+
+.app-shell.theme-drive_thru_neon .marquee-box {
+  border-bottom-color: #ff3e9d;
+  box-shadow:
+    inset 2px 2px 0 #264f6c,
+    inset 0 -2px 0 #07121b,
+    0 5px 0 #050c12,
+    0 0 24px rgba(255, 62, 157, 0.32),
+    0 0 12px rgba(99, 242, 255, 0.18);
+}
+
+.app-shell.theme-drive_thru_neon .marquee-sign {
+  background: linear-gradient(180deg, #e2fcff 0%, #63f2ff 52%, #ff99cb 100%);
+  box-shadow:
+    inset 2px 2px 0 #ffffff,
+    inset -2px -2px 0 #c92578,
+    0 0 14px rgba(255, 62, 157, 0.42),
+    0 2px 0 #050c12;
+}
+
+/* Solar Return Gold: Championship Deep Navy Metal + Solar Gold Marquee */
+.app-shell.theme-solar_return_gold .marquee-box,
+.app-shell.theme-solar_return_gold .side-col,
+.app-shell.theme-solar_return_gold .crt-housing {
+  background: linear-gradient(180deg, #2a2352 0%, #191632 100%);
+  box-shadow:
+    inset 2px 2px 0 #473c85,
+    inset -2px -2px 0 #0f0d1f,
+    0 5px 0 #090612;
+}
+
+.app-shell.theme-solar_return_gold .marquee-box {
+  border-bottom-color: #ffe359;
+  box-shadow:
+    inset 2px 2px 0 #473c85,
+    inset 0 -2px 0 #0f0d1f,
+    0 5px 0 #090612,
+    0 0 24px rgba(255, 227, 89, 0.34);
+}
+
+.app-shell.theme-solar_return_gold .marquee-sign {
+  background: linear-gradient(180deg, #fff8e6 0%, #ffe359 100%);
+  box-shadow:
+    inset 2px 2px 0 #ffffff,
+    inset -2px -2px 0 #c79f14,
+    0 0 14px rgba(255, 227, 89, 0.45),
+    0 2px 0 #090612;
 }
 
 .title-footnote {
@@ -3792,6 +3852,10 @@ input {
 
   .board-tabs.six {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .theme-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .chassis-perk.hangar {

@@ -320,7 +320,10 @@ export interface I18nDict {
     tabEncyclopedia: string;
     tabReplays: string;
     themeLabel: string;
-    themeNames: Record<'candy' | 'miami84' | 'proxima_gold' | 'deep_abyss', string>;
+    themeNames: Record<
+      'candy' | 'miami84' | 'proxima_gold' | 'deep_abyss' | 'drive_thru_neon' | 'solar_return_gold',
+      string
+    >;
     themeLockPrefix: string;
     stampUnlockedPrefix: string;
     trophies: Record<
@@ -339,7 +342,15 @@ export interface I18nDict {
       | 'caravan_100k'
       | 'daily_runner'
       | 'maniac_survivor'
-      | 'full_crew',
+      | 'full_crew'
+      | 'return_tour_entry'
+      | 'two_all_clear'
+      | 'tlb_slayer'
+      | 'drive_thru_dash'
+      | 'heron_parry_20'
+      | 'octopus_mark_15'
+      | 'coop_tag_ipo'
+      | 'coop_ice_rescue',
       { name: string; desc: string }
     >;
     dailyModifiers: Record<

@@ -2162,6 +2162,10 @@ export class ArcadeApp {
     const initials = this.wheelIndices.map((i) => WHEEL_CHARS[i]).join('');
     const clearTimeMs =
       h.mode === 'boss_rush' && h.state === 'victory' ? h.runElapsedMs : undefined;
+    const activeCrew =
+      h.mode === 'practice' && h.crew.length > 0
+        ? h.crew
+        : buildActiveCrewOrder(h.crewLoadout);
     return {
       lang: h.lang,
       mode: h.mode,
@@ -2182,6 +2186,13 @@ export class ArcadeApp {
       difficulty: h.dip.difficulty,
       chassis: h.chassis,
       clearTimeMs,
+      allClearBadge: h.allClearBadge,
+      coopActive: h.coopActive,
+      p1Score: h.p1Score,
+      p2Score: h.p2Score,
+      p2Chassis: h.p2Chassis,
+      bossRushEx: h.bossRushEx,
+      activeCrew,
     };
   }
 
@@ -2664,12 +2675,15 @@ export class ArcadeApp {
     }
 
     // Replays tab
+    const replayPlaceholder = dict.v15.replayPlaceholder.includes('UGT3-')
+      ? dict.v15.replayPlaceholder
+      : dict.v15.replayPlaceholder.replace('UGT2-...', 'UGT3-... / UGT2-...');
     body.innerHTML = `
       <div class="replay-panel">
         <button class="arcade-btn secondary compact" id="btn-watch-saved-demo" type="button" ${h.hasSavedDemo ? '' : 'disabled'}>
           ${h.hasSavedDemo ? dict.v15.watchSavedDemoBtn : dict.v15.noSavedDemoMsg}
         </button>
-        <textarea class="replay-input" id="input-replay-code" rows="4" placeholder="${dict.v15.replayPlaceholder}"></textarea>
+        <textarea class="replay-input" id="input-replay-code" rows="4" placeholder="${replayPlaceholder}"></textarea>
         <div class="replay-err hidden" id="ui-replay-err">${dict.v15.invalidReplayMsg}</div>
         <button class="arcade-btn primary compact" id="btn-watch-replay" type="button">${dict.v15.watchReplayBtn}</button>
       </div>

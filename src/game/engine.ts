@@ -242,6 +242,13 @@ export class UmiusiEngine {
   private crewLoadout: [CompanionCrewId, CompanionCrewId, CompanionCrewId] = [...DEFAULT_CREW_LOADOUT];
   private heronParryCount = 0;
   private octopusMarkedKills = 0;
+  private gateDashCount = 0;
+  private tagSuperUsed = 0;
+  private iceRescueCount = 0;
+  private pendingFormEdge: [boolean, boolean] = [false, false];
+  private pendingDashEdge: [boolean, boolean] = [false, false];
+  private pendingSuperEdge: [boolean, boolean] = [false, false];
+  private activeReplayTick: ReplayTickInput | null = null;
   private simRng = createRng(19940819);
   private fxRng = createRng(19940820);
   private runSeed = 19940819;
@@ -255,7 +262,14 @@ export class UmiusiEngine {
   private replayTicks: ReplayTickInput[] = [];
   private replayCursor = 0;
   private replayHeader: ReplayHeader | null = null;
-  private preReplaySettings: { chassis: ChassisId; dip: DipSettings; crt: boolean } | null = null;
+  private preReplaySettings: {
+    chassis: ChassisId;
+    p2Chassis: ChassisId;
+    dip: DipSettings;
+    crt: boolean;
+    crewLoadout: [CompanionCrewId, CompanionCrewId, CompanionCrewId];
+    loop2Policy: Loop2Policy;
+  } | null = null;
   private lastReplayCode: string | null = null;
   private hasSavedDemo = false;
   private touchedThisTick = false;
@@ -421,8 +435,6 @@ export class UmiusiEngine {
     this.cabinetTheme = sanitizeCabinetTheme(settings.cabinetTheme);
     this.crewLoadout = sanitizeCrewLoadout(settings.crewLoadout);
     this.loop2Policy = sanitizeLoop2Policy(settings.loop2Policy);
-    void this.heronParryCount;
-    void this.octopusMarkedKills;
     this.unlockedTrophies = loadUnlockedTrophies();
     if (!isThemeUnlocked(this.cabinetTheme, this.unlockedTrophies.length)) {
       this.cabinetTheme = 'candy';
@@ -1046,8 +1058,11 @@ export class UmiusiEngine {
   private restorePreReplaySettings(): void {
     if (!this.preReplaySettings) return;
     this.chassis = this.preReplaySettings.chassis;
+    this.p2Chassis = this.preReplaySettings.p2Chassis;
     this.dip = { ...this.preReplaySettings.dip };
     this.crt = this.preReplaySettings.crt;
+    this.crewLoadout = [...this.preReplaySettings.crewLoadout];
+    this.loop2Policy = this.preReplaySettings.loop2Policy;
     this.preReplaySettings = null;
   }
 
@@ -1062,8 +1077,11 @@ export class UmiusiEngine {
     if (!this.preReplaySettings) {
       this.preReplaySettings = {
         chassis: this.chassis,
+        p2Chassis: this.p2Chassis,
         dip: { ...this.dip },
         crt: this.crt,
+        crewLoadout: [...this.crewLoadout],
+        loop2Policy: this.loop2Policy,
       };
     }
     this.replayPlaying = true;
@@ -1071,10 +1089,23 @@ export class UmiusiEngine {
     this.replayTicks = decoded.ticks;
     this.replayCursor = 0;
     this.replayHeader = decoded.header;
+    this.activeReplayTick = null;
+    this.pendingFormEdge = [false, false];
+    this.pendingDashEdge = [false, false];
+    this.pendingSuperEdge = [false, false];
     this.runSeed = decoded.header.seed;
     this.simRng = createRng(this.runSeed);
     this.mode = decoded.header.mode;
     this.chassis = decoded.header.chassis;
+    if (decoded.header.p2Chassis) {
+      this.p2Chassis = sanitizeChassisId(decoded.header.p2Chassis);
+    }
+    if (decoded.header.crewLoadout) {
+      this.crewLoadout = sanitizeCrewLoadout(decoded.header.crewLoadout);
+    }
+    if (decoded.header.loop2Policy) {
+      this.loop2Policy = sanitizeLoop2Policy(decoded.header.loop2Policy);
+    }
     this.dip = { ...decoded.header.dip };
     this.crt = this.dip.visualFilter === 'crt';
     if (decoded.header.mode === 'daily') {
@@ -1097,17 +1128,21 @@ export class UmiusiEngine {
     this.continuesUsed = 0;
     this.heronParryCount = 0;
     this.octopusMarkedKills = 0;
+    this.gateDashCount = 0;
+    this.tagSuperUsed = 0;
+    this.iceRescueCount = 0;
     this.currentLoop = 1;
     this.loopReached = 1;
     this.returnStageIndex = 0;
     this.loop2ContinuesUsed = 0;
     this.tlbActive = false;
     this.tlbDefeated = false;
-    this.bossRushEx = false;
+    this.bossRushEx = this.mode === 'boss_rush' && Boolean(decoded.header.bossRushEx);
     this.laneSignal = createIdleLaneSignal();
     this.loop2IntroBanner = false;
     this.dashedTollGroups.clear();
-    this.coopActive = false;
+    const isTwoPlayer = decoded.header.playerCount === 2;
+    this.coopActive = isTwoPlayer;
     this.tetherActive = false;
     this.tagSuperActive = false;
     this.tagSuperGraceTimer = 0;
@@ -1115,23 +1150,30 @@ export class UmiusiEngine {
     this.bossCoopScaled = false;
     this.overfizzIdleTimers = [0, 0];
     this.unlockedCrew = ['pigeon'];
-    this.players = [this.makeInitialPlayer(0)];
+    this.players = isTwoPlayer
+      ? [
+          this.makeInitialPlayer(0, this.chassis, GAME_W * 0.36),
+          this.makeInitialPlayer(1, this.p2Chassis, GAME_W * 0.64),
+        ]
+      : [this.makeInitialPlayer(0)];
     this.clearArenaEntities();
     if (this.mode === 'endless') {
       this.unlockedCrew = buildActiveCrewOrder(this.crewLoadout);
       this.syncCoopCrewSplit();
-      this.player.weaponLv = 2;
+      for (const p of this.players) p.weaponLv = 2;
       this.beginStage(0);
     } else if (this.mode === 'boss_rush') {
       this.unlockedCrew = buildActiveCrewOrder(this.crewLoadout);
       this.syncCoopCrewSplit();
-      this.player.weaponLv = 3;
-      this.player.fizz = 50;
+      for (const p of this.players) {
+        p.weaponLv = 3;
+        p.fizz = 50;
+      }
       this.startBossRushEncounter(0);
     } else if (this.mode === 'caravan') {
       this.unlockedCrew = buildActiveCrewOrder(this.crewLoadout);
       this.syncCoopCrewSplit();
-      this.player.weaponLv = 3;
+      for (const p of this.players) p.weaponLv = 3;
       this.stageIndex = 1;
       this.waves = buildCaravanWaves();
       this.state = 'playing';
@@ -1251,6 +1293,13 @@ export class UmiusiEngine {
       this.stageContinuesUsed = 0;
       this.heronParryCount = 0;
       this.octopusMarkedKills = 0;
+      this.gateDashCount = 0;
+      this.tagSuperUsed = 0;
+      this.iceRescueCount = 0;
+      this.pendingFormEdge = [false, false];
+      this.pendingDashEdge = [false, false];
+      this.pendingSuperEdge = [false, false];
+      this.activeReplayTick = null;
       this.tally = null;
       this.coopActive = false;
       this.tetherActive = false;
@@ -1291,6 +1340,13 @@ export class UmiusiEngine {
         score: this.score,
         rank: this.computeRank(),
         oneCC: this.state === 'victory' && isAuthenticOneCC(this.continuesUsed, this.dip),
+        loopReached: this.loopReached,
+        tlbDefeated: this.tlbDefeated,
+        gateDashCount: this.gateDashCount,
+        heronParryCount: this.heronParryCount,
+        octopusMarkedKills: this.octopusMarkedKills,
+        tagSuperUsed: this.tagSuperUsed,
+        iceRescueCount: this.iceRescueCount,
         ...extra,
       },
       new Set(this.unlockedTrophies),
@@ -1310,7 +1366,7 @@ export class UmiusiEngine {
     if (this.attractDemo || this.replayPlaying || this.mode === 'practice') return;
     if (this.replayRecording.length === 0) return;
     const header: ReplayHeader = {
-      v: 1,
+      v: 3,
       mode: this.mode,
       seed: this.runSeed,
       chassis: this.chassis,
@@ -1320,6 +1376,11 @@ export class UmiusiEngine {
       rank: this.computeRank(),
       initials: 'UMI',
       totalTicks: this.replayRecording.length,
+      playerCount: this.coopActive ? 2 : 1,
+      p2Chassis: this.p2Chassis,
+      crewLoadout: [...this.crewLoadout],
+      loop2Policy: this.loop2Policy,
+      bossRushEx: this.bossRushEx,
     };
     this.lastReplayCode = encodeReplay(header, this.replayRecording);
   }
@@ -1399,6 +1460,13 @@ export class UmiusiEngine {
     this.secretPropsDestroyed = 0;
     this.heronParryCount = 0;
     this.octopusMarkedKills = 0;
+    this.gateDashCount = 0;
+    this.tagSuperUsed = 0;
+    this.iceRescueCount = 0;
+    this.pendingFormEdge = [false, false];
+    this.pendingDashEdge = [false, false];
+    this.pendingSuperEdge = [false, false];
+    this.activeReplayTick = null;
 
     this.hiScore =
       mode === 'practice'
@@ -1762,6 +1830,9 @@ export class UmiusiEngine {
     if (this.state !== 'playing' && this.state !== 'warning') return;
     const p = this.players[idx];
     if (!p || !p.alive) return;
+    if (!this.attractDemo && !this.replayPlaying) {
+      this.pendingFormEdge[idx] = true;
+    }
     p.formation = p.formation === 'wide' ? 'focus' : 'wide';
     this.audio.playSfx('ui');
     const dict = getDict(this.lang);
@@ -1853,6 +1924,13 @@ export class UmiusiEngine {
     this.stageContinuesUsed = 0;
     this.heronParryCount = 0;
     this.octopusMarkedKills = 0;
+    this.gateDashCount = 0;
+    this.tagSuperUsed = 0;
+    this.iceRescueCount = 0;
+    this.pendingFormEdge = [false, false];
+    this.pendingDashEdge = [false, false];
+    this.pendingSuperEdge = [false, false];
+    this.activeReplayTick = null;
     this.tally = null;
     this.coopActive = false;
     this.tetherActive = false;
@@ -1973,10 +2051,15 @@ export class UmiusiEngine {
         this.tagSuperActive = true;
         this.tagSuperGraceTimer = 0;
         this.tagSuperFirstIdx = null;
+        this.tagSuperUsed += 1;
+        if (!this.attractDemo && !this.replayPlaying) {
+          this.pendingSuperEdge[idx] = true;
+        }
         this.multiplier = this.calcMultiplier(this.combo);
         this.screenFlash = 0.65;
         this.audio.playSfx('tag_ipo');
         this.speak('coop_tag_ipo', 4.5);
+        this.checkTrophies();
         this.emitHud();
       }
       return;
@@ -1995,6 +2078,10 @@ export class UmiusiEngine {
       this.tagSuperActive = true;
       this.tagSuperGraceTimer = 0;
       this.tagSuperFirstIdx = null;
+      this.tagSuperUsed += 1;
+      if (!this.attractDemo && !this.replayPlaying) {
+        this.pendingSuperEdge[idx] = true;
+      }
       for (const pl of [p1, p2]) {
         const overBonus = pl.overfizz > 0.1 ? Math.round(pl.overfizz * 12000) : 0;
         if (overBonus > 0) {
@@ -2016,10 +2103,14 @@ export class UmiusiEngine {
       this.screenFlash = 0.65;
       this.audio.playSfx('tag_ipo');
       this.speak('coop_tag_ipo', 4.5);
+      this.checkTrophies();
       this.emitHud();
       return;
     }
 
+    if (!this.attractDemo && !this.replayPlaying) {
+      this.pendingSuperEdge[idx] = true;
+    }
     const overBonus = p.overfizz > 0.1 ? Math.round(p.overfizz * 12000) : 0;
     if (overBonus > 0) {
       this.score += overBonus;
@@ -2556,13 +2647,49 @@ export class UmiusiEngine {
         1.5,
       );
       this.speak('coop_rescue', 3.8);
+      this.iceRescueCount += 1;
+      this.checkTrophies();
       this.syncCoopCrewSplit();
       this.emitHud();
     }
   }
 
+  private computeDigitalInputMask(idx: 0 | 1): number {
+    const bindings = idx === 0 ? this.keyBindings : this.p2KeyBindings;
+    const allowAliases = idx === 0 && !this.coopActive;
+    const pad = this.lastPadSamples[idx];
+    let ix = 0;
+    let iy = 0;
+    if (isActionHeldHelper(this.keys, bindings, 'left', allowAliases)) ix -= 1;
+    if (isActionHeldHelper(this.keys, bindings, 'right', allowAliases)) ix += 1;
+    if (isActionHeldHelper(this.keys, bindings, 'up', allowAliases)) iy -= 1;
+    if (isActionHeldHelper(this.keys, bindings, 'down', allowAliases)) iy += 1;
+    if (ix === 0 && iy === 0 && pad.connected) {
+      ix = pad.moveX;
+      iy = pad.moveY;
+    }
+    const focusing =
+      isActionHeldHelper(this.keys, bindings, 'focus', allowAliases) ||
+      (idx === 0 && this.touchFocusHeld) ||
+      pad.focus;
+    let mask = 0;
+    if (iy < -0.2) mask |= INP_UP;
+    if (iy > 0.2) mask |= INP_DOWN;
+    if (ix < -0.2) mask |= INP_LEFT;
+    if (ix > 0.2) mask |= INP_RIGHT;
+    if (focusing) mask |= INP_FOCUS;
+    if (this.pendingFormEdge[idx]) mask |= INP_FORM;
+    if (this.pendingDashEdge[idx]) mask |= INP_DASH;
+    if (this.pendingSuperEdge[idx]) mask |= INP_SUPER;
+    return mask;
+  }
+
   private updatePlayer(dt: number): void {
     this.tagSuperGraceTimer = Math.max(0, this.tagSuperGraceTimer - dt);
+    const replayTick = this.replayPlaying
+      ? (this.replayTicks[this.replayCursor++] ?? null)
+      : null;
+    this.activeReplayTick = replayTick;
 
     for (const p of this.players) {
       const idx = p.playerIndex;
@@ -2588,13 +2715,14 @@ export class UmiusiEngine {
         }
       }
 
-      if (this.replayPlaying && idx === 0) {
-        const tick = this.replayTicks[this.replayCursor++];
-        if (tick) {
-          p.focusing = Boolean(tick.mask & INP_FOCUS);
-          if (tick.mask & INP_FORM) this.toggleFormation();
-          if (tick.mask & INP_DASH) this.tryFizzDash();
-          if (tick.mask & INP_SUPER) this.triggerIpo();
+      if (this.replayPlaying) {
+        if (replayTick) {
+          const tickMask = idx === 0 ? replayTick.mask : (replayTick.p2Mask ?? 0);
+          const tickPtr = idx === 0 ? replayTick.pointer : undefined;
+          p.focusing = Boolean(tickMask & INP_FOCUS);
+          if (tickMask & INP_FORM) this.toggleFormationForPlayer(idx);
+          if (tickMask & INP_DASH) this.tryFizzDashForPlayer(idx);
+          if (tickMask & INP_SUPER) this.triggerIpoForPlayer(idx);
           if (p.dashTimer > 0) {
             p.dashTimer -= dt;
             p.x += p.dashDirX * FIZZ_DASH_SPEED * dt;
@@ -2610,18 +2738,18 @@ export class UmiusiEngine {
               });
             }
             this.spawnBubble(p.x, p.y, 2, PALETTE.iceCyan);
-          } else if (tick.pointer) {
-            const dx = tick.pointer.x - p.x;
-            p.x = clamp(tick.pointer.x, 26, GAME_W - 26);
-            p.y = clamp(tick.pointer.y, 44, GAME_H - 42);
+          } else if (tickPtr) {
+            const dx = tickPtr.x - p.x;
+            p.x = clamp(tickPtr.x, 26, GAME_W - 26);
+            p.y = clamp(tickPtr.y, 44, GAME_H - 42);
             p.bank += (clamp(dx / 12, -1, 1) - p.bank) * Math.min(1, dt * 12);
           } else {
             let rix = 0;
             let riy = 0;
-            if (tick.mask & INP_LEFT) rix -= 1;
-            if (tick.mask & INP_RIGHT) rix += 1;
-            if (tick.mask & INP_UP) riy -= 1;
-            if (tick.mask & INP_DOWN) riy += 1;
+            if (tickMask & INP_LEFT) rix -= 1;
+            if (tickMask & INP_RIGHT) rix += 1;
+            if (tickMask & INP_UP) riy -= 1;
+            if (tickMask & INP_DOWN) riy += 1;
             if (rix !== 0 || riy !== 0) {
               const len = Math.max(1, Math.hypot(rix, riy));
               const ch = getChassisSpec(p.chassis);
@@ -2729,23 +2857,36 @@ export class UmiusiEngine {
       p.x = clamp(p.x, 26, GAME_W - 26);
       p.y = clamp(p.y, 44, GAME_H - 42);
 
-      // Record compact input tick for replay code export (1P non-practice runs only)
-      if (idx === 0 && !this.coopActive && this.mode !== 'practice' && this.replayRecording.length < 21600) {
-        let mask = 0;
-        if (iy < -0.2) mask |= INP_UP;
-        if (iy > 0.2) mask |= INP_DOWN;
-        if (ix < -0.2) mask |= INP_LEFT;
-        if (ix > 0.2) mask |= INP_RIGHT;
-        if (focusing) mask |= INP_FOCUS;
-        if ((this.controlMode === 'mouse' && this.pointerActive) || this.touchedThisTick) {
-          this.replayRecording.push({ mask, pointer: { x: p.x, y: p.y } });
-        } else {
-          this.replayRecording.push({ mask });
-        }
-        this.touchedThisTick = false;
-      }
-
       this.firePlayerWeapons(dt, p);
+    }
+
+    this.activeReplayTick = null;
+
+    // Record compact input tick for replay code export (1P & 2P non-practice runs)
+    if (
+      !this.attractDemo &&
+      !this.replayPlaying &&
+      this.mode !== 'practice' &&
+      this.replayRecording.length < 21600
+    ) {
+      const p1Mask = this.computeDigitalInputMask(0);
+      const p1 = this.players[0];
+      const usePtr = Boolean(
+        p1 &&
+          p1.alive &&
+          ((this.controlMode === 'mouse' && this.pointerActive) || this.touchedThisTick),
+      );
+      const tick: ReplayTickInput = usePtr
+        ? { mask: p1Mask, pointer: { x: p1.x, y: p1.y } }
+        : { mask: p1Mask };
+      if (this.coopActive) {
+        tick.p2Mask = this.computeDigitalInputMask(1);
+      }
+      this.replayRecording.push(tick);
+      this.touchedThisTick = false;
+      this.pendingFormEdge = [false, false];
+      this.pendingDashEdge = [false, false];
+      this.pendingSuperEdge = [false, false];
     }
 
     if (this.coopActive && this.players.length >= 2) {
@@ -2769,6 +2910,9 @@ export class UmiusiEngine {
     const dashCost = getChassisSpec(p.chassis).dashCost;
     if (p.dashCooldown > 0 || p.dashTimer > 0 || p.fizz < dashCost) return;
 
+    if (!isAuto && !this.attractDemo && !this.replayPlaying) {
+      this.pendingDashEdge[idx] = true;
+    }
     p.fizz -= dashCost;
     if (p.fizz < FIZZ_MAX) {
       p.overfizzActive = false;
@@ -2781,18 +2925,26 @@ export class UmiusiEngine {
     p.wobble = 1;
     p.heat = Math.max(0, p.heat - 32);
 
-    const bindings = idx === 0 ? this.keyBindings : this.p2KeyBindings;
-    const allowAliases = idx === 0 && !this.coopActive;
-    const pad = this.lastPadSamples[idx];
     let dx = 0;
     let dy = 0;
-    if (isActionHeldHelper(this.keys, bindings, 'left', allowAliases)) dx -= 1;
-    if (isActionHeldHelper(this.keys, bindings, 'right', allowAliases)) dx += 1;
-    if (isActionHeldHelper(this.keys, bindings, 'up', allowAliases)) dy -= 1;
-    if (isActionHeldHelper(this.keys, bindings, 'down', allowAliases)) dy += 1;
-    if (dx === 0 && dy === 0 && pad.connected) {
-      dx = pad.moveX;
-      dy = pad.moveY;
+    if (this.replayPlaying && this.activeReplayTick) {
+      const rMask = idx === 0 ? this.activeReplayTick.mask : (this.activeReplayTick.p2Mask ?? 0);
+      if (rMask & INP_LEFT) dx -= 1;
+      if (rMask & INP_RIGHT) dx += 1;
+      if (rMask & INP_UP) dy -= 1;
+      if (rMask & INP_DOWN) dy += 1;
+    } else {
+      const bindings = idx === 0 ? this.keyBindings : this.p2KeyBindings;
+      const allowAliases = idx === 0 && !this.coopActive;
+      const pad = this.lastPadSamples[idx];
+      if (isActionHeldHelper(this.keys, bindings, 'left', allowAliases)) dx -= 1;
+      if (isActionHeldHelper(this.keys, bindings, 'right', allowAliases)) dx += 1;
+      if (isActionHeldHelper(this.keys, bindings, 'up', allowAliases)) dy -= 1;
+      if (isActionHeldHelper(this.keys, bindings, 'down', allowAliases)) dy += 1;
+      if (dx === 0 && dy === 0 && pad.connected) {
+        dx = pad.moveX;
+        dy = pad.moveY;
+      }
     }
     if (dx === 0 && dy === 0) dy = -1;
     const len = Math.hypot(dx, dy);
@@ -3167,6 +3319,8 @@ export class UmiusiEngine {
               a.tollDashed = true;
               b.tollDashed = true;
               this.dashedTollGroups.add(groupId);
+              this.gateDashCount += 1;
+              if (this.gateDashCount >= 3) this.checkTrophies();
               const pts = this.addScore(GATE_DASH_SCORE, p.playerIndex);
               this.audio.playSfx('wipe');
               this.addPopup(
@@ -3391,6 +3545,7 @@ export class UmiusiEngine {
                   }
                 }
                 this.heronParryCount += 1;
+                if (this.heronParryCount >= 20) this.checkTrophies();
                 this.addPopup(
                   eb.x,
                   eb.y - 12,
@@ -3678,6 +3833,7 @@ export class UmiusiEngine {
     const markedBonus = e.venomTimer > 0 ? 1 : 0;
     if (markedBonus > 0) {
       this.octopusMarkedKills += 1;
+      if (this.octopusMarkedKills >= 15) this.checkTrophies();
     }
     const fryCount =
       (e.isMidBoss ? 8 : e.dropsArch ? 4 : 2) * (this.hasDailyMod('double_fries') ? 2 : 1) +
@@ -3774,6 +3930,7 @@ export class UmiusiEngine {
     const isTlb = b.kind === 'tlb-fortress';
     if (isTlb) {
       this.tlbDefeated = true;
+      this.checkTrophies();
       b.defeatedTimer = 3.2;
       this.bossSlowmoTimer = 3.2;
     } else {
@@ -3897,6 +4054,7 @@ export class UmiusiEngine {
           ) {
             this.currentLoop = 2;
             this.loopReached = 2;
+            this.checkTrophies();
             this.loop2ContinuesUsed = 0;
             this.loop2IntroBanner = true;
             this.beginReturnStage(0);

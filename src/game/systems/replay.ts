@@ -1,5 +1,7 @@
 import { type ChassisId, sanitizeChassisId } from './chassis.ts';
 import { type DipSettings, type Difficulty, type VisualFilter, sanitizeDipSettings } from './dip.ts';
+import { COMPANION_POOL, type CompanionCrewId, sanitizeCrewLoadout } from './crew.ts';
+import { LOOP2_POLICY_LIST, type Loop2Policy, sanitizeLoop2Policy } from './returnLoop.ts';
 import type { RankGrade } from '../../i18n/types.ts';
 
 export const INP_UP = 1;
@@ -14,7 +16,7 @@ export const INP_SUPER = 128;
 export type ReplayGameMode = 'campaign' | 'endless' | 'boss_rush' | 'caravan' | 'daily';
 
 export interface ReplayHeader {
-  v: 1;
+  v: 1 | 3;
   mode: ReplayGameMode;
   seed: number;
   chassis: ChassisId;
@@ -24,11 +26,17 @@ export interface ReplayHeader {
   rank: RankGrade;
   initials: string;
   totalTicks: number;
+  playerCount?: 1 | 2;
+  p2Chassis?: ChassisId;
+  crewLoadout?: [CompanionCrewId, CompanionCrewId, CompanionCrewId];
+  loop2Policy?: Loop2Policy;
+  bossRushEx?: boolean;
 }
 
 export interface ReplayTickInput {
   mask: number;
   pointer?: { x: number; y: number };
+  p2Mask?: number;
 }
 
 export interface DecodedReplay {
@@ -38,7 +46,9 @@ export interface DecodedReplay {
 
 const PREFIX_V1 = 'UGT1-';
 const PREFIX_V2 = 'UGT2-';
+export const PREFIX_V3 = 'UGT3-';
 const MAX_STREAM_BYTES = 12000;
+export const MAX_STREAM_BYTES_V3 = 18000;
 const MAX_TICKS = 24000;
 
 const MODES: readonly ReplayGameMode[] = ['campaign', 'endless', 'boss_rush', 'caravan', 'daily'];
@@ -418,6 +428,8 @@ function makeCodecModels() {
   return { dirModels, runModels, ptrOpModel, ptrZeroModel };
 }
 
+type CodecModels = ReturnType<typeof makeCodecModels>;
+
 function quantizePtr(t: ReplayTickInput): { qx: number; qy: number } | null {
   if (!t.pointer) return null;
   return {
@@ -426,27 +438,37 @@ function quantizePtr(t: ReplayTickInput): { qx: number; qy: number } | null {
   };
 }
 
-/**
- * Lossless `UGT2-` encoder: packed 12–15 byte binary header + 28-bit adaptive
- * arithmetic coder with Order-1 Markov keyboard priors and 2nd-order pointer deltas.
- */
-export function encodeReplay(header: ReplayHeader, ticks: readonly ReplayTickInput[]): string {
-  const safeDip = sanitizeDipSettings(header.dip);
-  const safeMode: ReplayGameMode = VALID_MODES.has(header.mode) ? header.mode : 'campaign';
-  const safeChassis = sanitizeChassisId(header.chassis);
-  const safeRank: RankGrade = VALID_RANKS.has(header.rank) ? header.rank : 'C';
-  const safeInitials = sanitizeInitials(header.initials);
-  const dailyDays = packDailyDate(sanitizeDailyDate(header.dailyDate));
-  const safeSeed = (header.seed >>> 0) || 19940819;
-  const safeScore = Math.max(0, Math.floor(header.score));
+function encodeDigitalRun(
+  enc: ArithEncoder,
+  models: CodecModels,
+  mask: number,
+  run: number,
+  prevDir: number,
+): number {
+  const act = (mask >> 4) & 0x0f;
+  const d = DIR_IDX.get(mask & 15);
+  if (act === 0 && d !== undefined && d !== prevDir) {
+    models.dirModels[prevDir].encode(enc, d, 4);
+    const [b, rem, eb] = findRunBucket(run - 1);
+    models.runModels[DIR_CLASS[d]].encode(enc, b, 4);
+    if (eb > 0) enc.encodeBits(rem, eb);
+    return d;
+  }
+  models.dirModels[prevDir].encode(enc, 9, 4);
+  enc.encodeBits(mask, 8);
+  const [b, rem, eb] = findRunBucket(run - 1);
+  models.runModels[1].encode(enc, b, 4);
+  if (eb > 0) enc.encodeBits(rem, eb);
+  return d !== undefined ? d : 9;
+}
 
-  const limit = Math.min(ticks.length, MAX_TICKS);
-  const enc = new ArithEncoder();
-  const models = makeCodecModels();
-
-  // Store `alwaysHitbox` as the very first bit of the arithmetic stream
-  enc.encodeBits(safeDip.alwaysHitbox ? 1 : 0, 1);
-
+function encodeChannel1(
+  enc: ArithEncoder,
+  models: CodecModels,
+  ticks: readonly ReplayTickInput[],
+  limit: number,
+  maxBytes: number,
+): number {
   let i = 0;
   let prevDir = 9;
   let inPtr = false;
@@ -455,7 +477,7 @@ export function encodeReplay(header: ReplayHeader, ticks: readonly ReplayTickInp
   let vx = 0;
   let vy = 0;
 
-  while (i < limit && enc.bytes.length < MAX_STREAM_BYTES - 8) {
+  while (i < limit && enc.bytes.length < maxBytes) {
     const cur = ticks[i];
     const ptr = quantizePtr(cur);
     if (ptr) {
@@ -549,104 +571,63 @@ export function encodeReplay(header: ReplayHeader, ticks: readonly ReplayTickInp
     while (i + run < limit && !ticks[i + run].pointer && (ticks[i + run].mask & 0xff) === mask) {
       run++;
     }
-    const act = (mask >> 4) & 0x0f;
-    const d = DIR_IDX.get(mask & 15);
-    if (act === 0 && d !== undefined && d !== prevDir) {
-      models.dirModels[prevDir].encode(enc, d, 4);
-      const [b, rem, eb] = findRunBucket(run - 1);
-      models.runModels[DIR_CLASS[d]].encode(enc, b, 4);
-      if (eb > 0) enc.encodeBits(rem, eb);
-      prevDir = d;
-    } else {
-      models.dirModels[prevDir].encode(enc, 9, 4);
-      enc.encodeBits(mask, 8);
-      const [b, rem, eb] = findRunBucket(run - 1);
-      models.runModels[1].encode(enc, b, 4);
-      if (eb > 0) enc.encodeBits(rem, eb);
-      prevDir = d !== undefined ? d : 9;
-    }
+    prevDir = encodeDigitalRun(enc, models, mask, run, prevDir);
     i += run;
   }
 
-  const streamBytes = enc.finish();
-  const modeIdx = MODES.indexOf(safeMode);
-  const chassisIdx = CHASSIS.indexOf(safeChassis);
-  const rankIdx = RANKS.indexOf(safeRank);
-  const diffIdx = DIFFS.indexOf(safeDip.difficulty);
-  const startIceIdx = START_ICES.indexOf(safeDip.startIce);
-  const filterIdx = FILTERS.indexOf(safeDip.visualFilter);
-  const initPacked = packInitials(safeInitials);
-
-  const hdr: number[] = [];
-  hdr.push(((modeIdx * 3 + chassisIdx) * 6 + rankIdx) | (dailyDays !== null ? 0x80 : 0));
-  hdr.push(
-    ((diffIdx * 3 + startIceIdx) * 4 + filterIdx) |
-      (safeDip.autoDash ? 0x40 : 0) |
-      (safeDip.dynamicRank ? 0x80 : 0),
-  );
-  hdr.push((safeSeed >>> 24) & 0xff, (safeSeed >>> 16) & 0xff, (safeSeed >>> 8) & 0xff, safeSeed & 0xff);
-  hdr.push((initPacked >> 8) & 0xff, initPacked & 0xff);
-  writeVarint(hdr, safeScore);
-  writeVarint(hdr, i);
-  if (dailyDays !== null) {
-    hdr.push((dailyDays >> 8) & 0xff, dailyDays & 0xff);
-  }
-
-  const payload = new Uint8Array(hdr.length + streamBytes.length);
-  payload.set(hdr, 0);
-  payload.set(streamBytes, hdr.length);
-  return PREFIX_V2 + bytesToBase64Url(payload);
+  return i;
 }
 
-function decodeReplayV2(encoded: string): DecodedReplay | null {
-  const payload = base64UrlToBytes(encoded);
-  if (!payload || payload.length < 11 || payload.length > MAX_STREAM_BYTES + 256) return null;
-
-  const b0 = payload[0];
-  const hasDailyDate = (b0 & 0x80) !== 0;
-  const packed0 = b0 & 0x7f;
-  if (packed0 >= 90) return null;
-  const rankIdx = packed0 % 6;
-  const rem0 = (packed0 - rankIdx) / 6;
-  const chassisIdx = rem0 % 3;
-  const modeIdx = (rem0 - chassisIdx) / 3;
-
-  const b1 = payload[1];
-  const dynamicRank = (b1 & 0x80) !== 0;
-  const autoDash = (b1 & 0x40) !== 0;
-  const packed1 = b1 & 0x3f;
-  if (packed1 >= 36) return null;
-  const filterIdx = packed1 % 4;
-  const rem1 = (packed1 - filterIdx) / 4;
-  const startIceIdx = rem1 % 3;
-  const diffIdx = (rem1 - startIceIdx) / 3;
-
-  const seed =
-    (((payload[2] << 24) | (payload[3] << 16) | (payload[4] << 8) | payload[5]) >>> 0) ||
-    19940819;
-  const initials = unpackInitials((payload[6] << 8) | payload[7]);
-  if (!initials) return null;
-
-  const scoreRes = readVarint(payload, 8);
-  if (!scoreRes) return null;
-  const ticksRes = readVarint(payload, scoreRes.next);
-  if (!ticksRes) return null;
-  const totalTicks = ticksRes.value;
-  if (totalTicks < 1 || totalTicks > MAX_TICKS) return null;
-
-  let pos = ticksRes.next;
-  let dailyDate: string | undefined;
-  if (hasDailyDate) {
-    if (pos + 2 > payload.length) return null;
-    dailyDate = unpackDailyDate((payload[pos] << 8) | payload[pos + 1]);
-    pos += 2;
+function encodeChannel2(
+  enc: ArithEncoder,
+  models: CodecModels,
+  ticks: readonly ReplayTickInput[],
+  limit: number,
+  maxBytes: number,
+): number {
+  let i = 0;
+  let prevDir = 9;
+  while (i < limit && enc.bytes.length < maxBytes) {
+    const mask = (ticks[i].p2Mask ?? 0) & 0xff;
+    let run = 1;
+    while (i + run < limit && ((ticks[i + run].p2Mask ?? 0) & 0xff) === mask) {
+      run++;
+    }
+    prevDir = encodeDigitalRun(enc, models, mask, run, prevDir);
+    i += run;
   }
-  if (pos >= payload.length) return null;
+  return i;
+}
 
-  const dec = new ArithDecoder(payload.subarray(pos));
-  const alwaysHitbox = dec.decodeBits(1) === 1;
-  const models = makeCodecModels();
+function decodeDigitalRun(
+  dec: ArithDecoder,
+  models: CodecModels,
+  sym: number,
+): { mask: number; run: number; nextDir: number } {
+  let mask: number;
+  let runCls: number;
+  let nextDir: number;
+  if (sym === 9) {
+    mask = dec.decodeBits(8);
+    runCls = 1;
+    const d = DIR_IDX.get(mask & 15);
+    nextDir = d !== undefined ? d : 9;
+  } else {
+    mask = DIR_MASKS[sym];
+    runCls = DIR_CLASS[sym];
+    nextDir = sym;
+  }
+  const b = models.runModels[runCls].decode(dec, 4);
+  const [base, eb] = RUN_BUCKETS[b];
+  const run = base + (eb > 0 ? dec.decodeBits(eb) : 0) + 1;
+  return { mask, run, nextDir };
+}
 
+function decodeChannel1(
+  dec: ArithDecoder,
+  models: CodecModels,
+  totalTicks: number,
+): ReplayTickInput[] | null {
   const ticks: ReplayTickInput[] = [];
   let prevDir = 9;
   let inPtr = false;
@@ -724,27 +705,362 @@ function decodeReplayV2(encoded: string): DecodedReplay | null {
       continue;
     }
 
-    let mask: number;
-    let runCls: number;
-    if (sym === 9) {
-      mask = dec.decodeBits(8);
-      runCls = 1;
-      const d = DIR_IDX.get(mask & 15);
-      prevDir = d !== undefined ? d : 9;
-    } else {
-      mask = DIR_MASKS[sym];
-      runCls = DIR_CLASS[sym];
-      prevDir = sym;
-    }
-    const b = models.runModels[runCls].decode(dec, 4);
-    const [base, eb] = RUN_BUCKETS[b];
-    const run = base + (eb > 0 ? dec.decodeBits(eb) : 0) + 1;
+    const { mask, run, nextDir } = decodeDigitalRun(dec, models, sym);
+    prevDir = nextDir;
     for (let r = 0; r < run && ticks.length < totalTicks; r++) {
       ticks.push({ mask });
     }
   }
 
-  if (ticks.length === 0) return null;
+  return ticks.length === 0 ? null : ticks;
+}
+
+function decodeChannel2(
+  dec: ArithDecoder,
+  models: CodecModels,
+  ticks: ReplayTickInput[],
+  totalTicks: number,
+): boolean {
+  let k = 0;
+  let prevDir = 9;
+  let ops = 0;
+  const maxOps = totalTicks * 4 + 64;
+
+  while (k < totalTicks) {
+    if (++ops > maxOps) return false;
+    const sym = models.dirModels[prevDir].decode(dec, 4);
+    if (sym === 10) return false;
+    const { mask, run, nextDir } = decodeDigitalRun(dec, models, sym);
+    prevDir = nextDir;
+    for (let r = 0; r < run && k < totalTicks; r++) {
+      ticks[k].p2Mask = mask;
+      k++;
+    }
+  }
+
+  return true;
+}
+
+/**
+ * Lossless `UGT3-` v2.0 dual-channel encoder: compact packed binary header
+ * (1P/2P, P2 chassis, 3-slot companion crew loadout, Loop 2 policy, Boss Rush EX)
+ * plus arithmetic-coded P1 and optional P2 input streams.
+ */
+export function encodeReplayV3(header: ReplayHeader, ticks: readonly ReplayTickInput[]): string {
+  const safeDip = sanitizeDipSettings(header.dip);
+  const safeMode: ReplayGameMode = VALID_MODES.has(header.mode) ? header.mode : 'campaign';
+  const safeP1Chassis = sanitizeChassisId(header.chassis);
+  const safeP2Chassis = sanitizeChassisId(header.p2Chassis);
+  const safeRank: RankGrade = VALID_RANKS.has(header.rank) ? header.rank : 'C';
+  const safeInitials = sanitizeInitials(header.initials);
+  const dailyDays = packDailyDate(sanitizeDailyDate(header.dailyDate));
+  const safeSeed = (header.seed >>> 0) || 19940819;
+  const safeScore = Math.max(0, Math.floor(header.score));
+  const safeCrew = sanitizeCrewLoadout(header.crewLoadout);
+  const safeLoop2Policy = sanitizeLoop2Policy(header.loop2Policy);
+  const isTwoPlayer =
+    header.playerCount === 2 ||
+    (header.playerCount === undefined && ticks.some((t) => t.p2Mask !== undefined));
+  const bossRushEx = header.bossRushEx === true;
+
+  const limit = Math.min(ticks.length, MAX_TICKS);
+  const maxBytes = MAX_STREAM_BYTES_V3 - 8;
+
+  let enc = new ArithEncoder();
+  let encodedTickCount = encodeChannel1(enc, makeCodecModels(), ticks, limit, maxBytes);
+
+  if (isTwoPlayer && encodedTickCount > 0) {
+    const p2Done = encodeChannel2(enc, makeCodecModels(), ticks, encodedTickCount, maxBytes);
+    if (p2Done < encodedTickCount) {
+      let lo = 1;
+      let hi = encodedTickCount - 1;
+      let bestCount = 0;
+      let bestEnc = enc;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        const candidate = new ArithEncoder();
+        const c1 = encodeChannel1(candidate, makeCodecModels(), ticks, mid, maxBytes);
+        const c2 =
+          c1 === mid
+            ? encodeChannel2(candidate, makeCodecModels(), ticks, mid, maxBytes)
+            : 0;
+        if (c1 === mid && c2 === mid) {
+          bestCount = mid;
+          bestEnc = candidate;
+          lo = mid + 1;
+        } else {
+          hi = mid - 1;
+        }
+      }
+      if (bestCount === 0) {
+        enc = new ArithEncoder();
+        encodedTickCount = 0;
+      } else {
+        enc = bestEnc;
+        encodedTickCount = bestCount;
+      }
+    }
+  }
+
+  const streamBytes = enc.finish();
+  const modeIdx = MODES.indexOf(safeMode);
+  const p1ChassisIdx = CHASSIS.indexOf(safeP1Chassis);
+  const p2ChassisIdx = CHASSIS.indexOf(safeP2Chassis);
+  const rankIdx = RANKS.indexOf(safeRank);
+  const diffIdx = DIFFS.indexOf(safeDip.difficulty);
+  const startIceIdx = START_ICES.indexOf(safeDip.startIce);
+  const filterIdx = FILTERS.indexOf(safeDip.visualFilter);
+  const loop2PolicyIdx = LOOP2_POLICY_LIST.indexOf(safeLoop2Policy);
+  const c0 = COMPANION_POOL.indexOf(safeCrew[0]);
+  const c1 = COMPANION_POOL.indexOf(safeCrew[1]);
+  const c2 = COMPANION_POOL.indexOf(safeCrew[2]);
+  const initPacked = packInitials(safeInitials);
+
+  const hdr: number[] = [];
+  hdr.push(((modeIdx * 3 + p1ChassisIdx) * 6 + rankIdx) | (dailyDays !== null ? 0x80 : 0));
+  hdr.push(
+    ((diffIdx * 3 + startIceIdx) * 4 + filterIdx) |
+      (safeDip.autoDash ? 0x40 : 0) |
+      (safeDip.dynamicRank ? 0x80 : 0),
+  );
+  hdr.push(
+    (p2ChassisIdx & 0x03) |
+      ((loop2PolicyIdx & 0x03) << 2) |
+      (isTwoPlayer ? 0x10 : 0) |
+      (bossRushEx ? 0x20 : 0) |
+      (safeDip.alwaysHitbox ? 0x40 : 0),
+  );
+  hdr.push(c0 * 25 + c1 * 5 + c2);
+  hdr.push((safeSeed >>> 24) & 0xff, (safeSeed >>> 16) & 0xff, (safeSeed >>> 8) & 0xff, safeSeed & 0xff);
+  hdr.push((initPacked >> 8) & 0xff, initPacked & 0xff);
+  writeVarint(hdr, safeScore);
+  writeVarint(hdr, encodedTickCount);
+  if (dailyDays !== null) {
+    hdr.push((dailyDays >> 8) & 0xff, dailyDays & 0xff);
+  }
+
+  const payload = new Uint8Array(hdr.length + streamBytes.length);
+  payload.set(hdr, 0);
+  payload.set(streamBytes, hdr.length);
+  return PREFIX_V3 + bytesToBase64Url(payload);
+}
+
+/**
+ * Lossless `UGT2-` encoder (delegating to `UGT3-` when v2.0 fields are present):
+ * packed 12–15 byte binary header + 28-bit adaptive arithmetic coder with
+ * Order-1 Markov keyboard priors and 2nd-order pointer deltas.
+ */
+export function encodeReplay(header: ReplayHeader, ticks: readonly ReplayTickInput[]): string {
+  const isV3 =
+    header.v === 3 ||
+    header.playerCount === 2 ||
+    header.p2Chassis !== undefined ||
+    header.crewLoadout !== undefined ||
+    header.loop2Policy !== undefined ||
+    header.bossRushEx === true ||
+    ticks.some((t) => t.p2Mask !== undefined);
+  if (isV3) {
+    return encodeReplayV3(header, ticks);
+  }
+
+  const safeDip = sanitizeDipSettings(header.dip);
+  const safeMode: ReplayGameMode = VALID_MODES.has(header.mode) ? header.mode : 'campaign';
+  const safeChassis = sanitizeChassisId(header.chassis);
+  const safeRank: RankGrade = VALID_RANKS.has(header.rank) ? header.rank : 'C';
+  const safeInitials = sanitizeInitials(header.initials);
+  const dailyDays = packDailyDate(sanitizeDailyDate(header.dailyDate));
+  const safeSeed = (header.seed >>> 0) || 19940819;
+  const safeScore = Math.max(0, Math.floor(header.score));
+
+  const limit = Math.min(ticks.length, MAX_TICKS);
+  const enc = new ArithEncoder();
+  const models = makeCodecModels();
+
+  // Store `alwaysHitbox` as the very first bit of the arithmetic stream
+  enc.encodeBits(safeDip.alwaysHitbox ? 1 : 0, 1);
+
+  const encodedTickCount = encodeChannel1(enc, models, ticks, limit, MAX_STREAM_BYTES - 8);
+
+  const streamBytes = enc.finish();
+  const modeIdx = MODES.indexOf(safeMode);
+  const chassisIdx = CHASSIS.indexOf(safeChassis);
+  const rankIdx = RANKS.indexOf(safeRank);
+  const diffIdx = DIFFS.indexOf(safeDip.difficulty);
+  const startIceIdx = START_ICES.indexOf(safeDip.startIce);
+  const filterIdx = FILTERS.indexOf(safeDip.visualFilter);
+  const initPacked = packInitials(safeInitials);
+
+  const hdr: number[] = [];
+  hdr.push(((modeIdx * 3 + chassisIdx) * 6 + rankIdx) | (dailyDays !== null ? 0x80 : 0));
+  hdr.push(
+    ((diffIdx * 3 + startIceIdx) * 4 + filterIdx) |
+      (safeDip.autoDash ? 0x40 : 0) |
+      (safeDip.dynamicRank ? 0x80 : 0),
+  );
+  hdr.push((safeSeed >>> 24) & 0xff, (safeSeed >>> 16) & 0xff, (safeSeed >>> 8) & 0xff, safeSeed & 0xff);
+  hdr.push((initPacked >> 8) & 0xff, initPacked & 0xff);
+  writeVarint(hdr, safeScore);
+  writeVarint(hdr, encodedTickCount);
+  if (dailyDays !== null) {
+    hdr.push((dailyDays >> 8) & 0xff, dailyDays & 0xff);
+  }
+
+  const payload = new Uint8Array(hdr.length + streamBytes.length);
+  payload.set(hdr, 0);
+  payload.set(streamBytes, hdr.length);
+  return PREFIX_V2 + bytesToBase64Url(payload);
+}
+
+function decodeReplayV3(encoded: string): DecodedReplay | null {
+  const payload = base64UrlToBytes(encoded);
+  if (!payload || payload.length < 13 || payload.length > MAX_STREAM_BYTES_V3 + 256) return null;
+
+  const b0 = payload[0];
+  const hasDailyDate = (b0 & 0x80) !== 0;
+  const packed0 = b0 & 0x7f;
+  if (packed0 >= 90) return null;
+  const rankIdx = packed0 % 6;
+  const rem0 = (packed0 - rankIdx) / 6;
+  const p1ChassisIdx = rem0 % 3;
+  const modeIdx = (rem0 - p1ChassisIdx) / 3;
+
+  const b1 = payload[1];
+  const dynamicRank = (b1 & 0x80) !== 0;
+  const autoDash = (b1 & 0x40) !== 0;
+  const packed1 = b1 & 0x3f;
+  if (packed1 >= 36) return null;
+  const filterIdx = packed1 % 4;
+  const rem1 = (packed1 - filterIdx) / 4;
+  const startIceIdx = rem1 % 3;
+  const diffIdx = (rem1 - startIceIdx) / 3;
+
+  const b2 = payload[2];
+  const p2ChassisIdx = b2 & 0x03;
+  if (p2ChassisIdx >= 3) return null;
+  const loop2PolicyIdx = (b2 >> 2) & 0x03;
+  if (loop2PolicyIdx >= 3) return null;
+  const playerCount: 1 | 2 = (b2 & 0x10) !== 0 ? 2 : 1;
+  const bossRushEx = (b2 & 0x20) !== 0;
+  const alwaysHitbox = (b2 & 0x40) !== 0;
+
+  const b3 = payload[3];
+  if (b3 >= 125) return null;
+  const c2 = b3 % 5;
+  const rem3 = (b3 - c2) / 5;
+  const c1 = rem3 % 5;
+  const c0 = (rem3 - c1) / 5;
+  const crewLoadout: [CompanionCrewId, CompanionCrewId, CompanionCrewId] = [
+    COMPANION_POOL[c0],
+    COMPANION_POOL[c1],
+    COMPANION_POOL[c2],
+  ];
+
+  const seed =
+    (((payload[4] << 24) | (payload[5] << 16) | (payload[6] << 8) | payload[7]) >>> 0) ||
+    19940819;
+  const initials = unpackInitials((payload[8] << 8) | payload[9]);
+  if (!initials) return null;
+
+  const scoreRes = readVarint(payload, 10);
+  if (!scoreRes) return null;
+  const ticksRes = readVarint(payload, scoreRes.next);
+  if (!ticksRes) return null;
+  const totalTicks = ticksRes.value;
+  if (totalTicks < 1 || totalTicks > MAX_TICKS) return null;
+
+  let pos = ticksRes.next;
+  let dailyDate: string | undefined;
+  if (hasDailyDate) {
+    if (pos + 2 > payload.length) return null;
+    dailyDate = unpackDailyDate((payload[pos] << 8) | payload[pos + 1]);
+    pos += 2;
+  }
+  if (pos >= payload.length) return null;
+
+  const dec = new ArithDecoder(payload.subarray(pos));
+  const ticks = decodeChannel1(dec, makeCodecModels(), totalTicks);
+  if (!ticks) return null;
+
+  if (playerCount === 2) {
+    if (!decodeChannel2(dec, makeCodecModels(), ticks, totalTicks)) return null;
+  }
+
+  const header: ReplayHeader = {
+    v: 3,
+    mode: MODES[modeIdx],
+    seed,
+    chassis: CHASSIS[p1ChassisIdx],
+    dip: {
+      difficulty: DIFFS[diffIdx],
+      startIce: START_ICES[startIceIdx],
+      autoDash,
+      alwaysHitbox,
+      dynamicRank,
+      visualFilter: FILTERS[filterIdx],
+    },
+    ...(dailyDate ? { dailyDate } : {}),
+    score: scoreRes.value,
+    rank: RANKS[rankIdx],
+    initials,
+    totalTicks,
+    playerCount,
+    p2Chassis: CHASSIS[p2ChassisIdx],
+    crewLoadout,
+    loop2Policy: LOOP2_POLICY_LIST[loop2PolicyIdx],
+    bossRushEx,
+  };
+  return { header, ticks };
+}
+
+function decodeReplayV2(encoded: string): DecodedReplay | null {
+  const payload = base64UrlToBytes(encoded);
+  if (!payload || payload.length < 11 || payload.length > MAX_STREAM_BYTES + 256) return null;
+
+  const b0 = payload[0];
+  const hasDailyDate = (b0 & 0x80) !== 0;
+  const packed0 = b0 & 0x7f;
+  if (packed0 >= 90) return null;
+  const rankIdx = packed0 % 6;
+  const rem0 = (packed0 - rankIdx) / 6;
+  const chassisIdx = rem0 % 3;
+  const modeIdx = (rem0 - chassisIdx) / 3;
+
+  const b1 = payload[1];
+  const dynamicRank = (b1 & 0x80) !== 0;
+  const autoDash = (b1 & 0x40) !== 0;
+  const packed1 = b1 & 0x3f;
+  if (packed1 >= 36) return null;
+  const filterIdx = packed1 % 4;
+  const rem1 = (packed1 - filterIdx) / 4;
+  const startIceIdx = rem1 % 3;
+  const diffIdx = (rem1 - startIceIdx) / 3;
+
+  const seed =
+    (((payload[2] << 24) | (payload[3] << 16) | (payload[4] << 8) | payload[5]) >>> 0) ||
+    19940819;
+  const initials = unpackInitials((payload[6] << 8) | payload[7]);
+  if (!initials) return null;
+
+  const scoreRes = readVarint(payload, 8);
+  if (!scoreRes) return null;
+  const ticksRes = readVarint(payload, scoreRes.next);
+  if (!ticksRes) return null;
+  const totalTicks = ticksRes.value;
+  if (totalTicks < 1 || totalTicks > MAX_TICKS) return null;
+
+  let pos = ticksRes.next;
+  let dailyDate: string | undefined;
+  if (hasDailyDate) {
+    if (pos + 2 > payload.length) return null;
+    dailyDate = unpackDailyDate((payload[pos] << 8) | payload[pos + 1]);
+    pos += 2;
+  }
+  if (pos >= payload.length) return null;
+
+  const dec = new ArithDecoder(payload.subarray(pos));
+  const alwaysHitbox = dec.decodeBits(1) === 1;
+  const ticks = decodeChannel1(dec, makeCodecModels(), totalTicks);
+  if (!ticks) return null;
   const header: ReplayHeader = {
     v: 1,
     mode: MODES[modeIdx],
@@ -824,13 +1140,16 @@ function decodeReplayV1(encoded: string): DecodedReplay | null {
 }
 
 /**
- * Safely decodes and validates either a `UGT2-...` or legacy `UGT1-...` replay share code.
+ * Safely decodes and validates a `UGT3-...`, `UGT2-...`, or legacy `UGT1-...` replay share code.
  * Never throws.
  */
 export function decodeReplay(code: string): DecodedReplay | null {
   try {
     if (typeof code !== 'string') return null;
     const trimmed = code.trim();
+    if (trimmed.startsWith(PREFIX_V3)) {
+      return decodeReplayV3(trimmed.slice(PREFIX_V3.length));
+    }
     if (trimmed.startsWith(PREFIX_V2)) {
       return decodeReplayV2(trimmed.slice(PREFIX_V2.length));
     }
