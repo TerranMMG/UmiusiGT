@@ -90,6 +90,15 @@ export interface RenderContextData {
   popups: ComicPopup[];
   stars: StarSpec[];
   bgProps: BgProp[];
+  players?: PlayerState[];
+  coopActive?: boolean;
+  p1Score?: number;
+  p2Score?: number;
+  tetherActive?: boolean;
+  tagSuperActive?: boolean;
+  tagSuperReady?: boolean;
+  rescueHintText?: string;
+  tetherLabelText?: string;
 }
 
 function px(v: number): number {
@@ -445,6 +454,8 @@ export class ComicRenderer {
       return;
     }
 
+    const players = data.players && data.players.length > 0 ? data.players : [data.player];
+
     // 1. Render entire game world onto integer 270×380 pixel-art framebuffer
     this.drawBackground(pctx, data);
 
@@ -454,7 +465,14 @@ export class ComicRenderer {
     }
 
     if (data.ipoActiveTimer > 0) {
-      this.drawIpoUltimateFX(pctx, data.player, data.ipoActiveTimer, data.ipoBeamAlpha, data.time);
+      this.drawIpoUltimateFX(
+        pctx,
+        players,
+        data.ipoActiveTimer,
+        data.ipoBeamAlpha,
+        data.time,
+        Boolean(data.tagSuperActive),
+      );
     }
 
     for (const f of data.foams) {
@@ -477,7 +495,17 @@ export class ComicRenderer {
       this.drawBoss(pctx, data.boss, data.time);
     }
 
-    this.drawPlayer(pctx, data.player, data.time, data.alwaysShowHitbox);
+    if (data.tetherActive && players.length >= 2 && players[0].alive && players[1].alive) {
+      this.drawFizzTether(pctx, players[0], players[1], data.time);
+    }
+
+    for (const p of players) {
+      if (!p.alive && data.coopActive) {
+        this.drawRescueBeacon(pctx, p, data.time);
+      } else {
+        this.drawPlayer(pctx, p, data.time, data.alwaysShowHitbox);
+      }
+    }
 
     for (const mf of data.muzzleFlashes) {
       this.drawMuzzleFlash(pctx, mf);
@@ -494,8 +522,9 @@ export class ComicRenderer {
       }
     }
 
-    if (data.player.dashTimer > 0) {
-      this.drawSpeedLines(pctx, data.time, '#63F2FF');
+    if (players.some((p) => p.alive && p.dashTimer > 0)) {
+      const p1Dashing = players.some((p) => p.playerIndex === 0 && p.alive && p.dashTimer > 0);
+      this.drawSpeedLines(pctx, data.time, p1Dashing ? '#63F2FF' : '#FF66A6');
     }
 
     // 2. Upscale 270×380 framebuffer 2× nearest-neighbor onto main 540×760 canvas
@@ -510,6 +539,15 @@ export class ComicRenderer {
     ctx.restore();
 
     // 3. Sharp native-resolution overlays & HUD typography
+    if (data.coopActive) {
+      for (const p of players) {
+        if (p.alive) {
+          this.drawCoopPlayerTag(ctx, p);
+        } else {
+          this.drawRescueBeaconLabel(ctx, p, data.rescueHintText ?? 'RESCUE', data.time);
+        }
+      }
+    }
     for (const sf of data.scoreFloats) {
       this.drawScoreFloat(ctx, sf);
     }
@@ -799,16 +837,19 @@ export class ComicRenderer {
       this.drawBlit(pctx, flameSpr, x + 9, y + 14);
     }
 
-    // Faceted 16-bit Cola Ice Raft + damage cracks (multi-flavor v1.5 chassis!)
+    // Faceted 16-bit Cola Ice Raft + damage cracks (multi-flavor v1.5 chassis + berry P2!)
     const dmgState = p.maxIce - p.ice >= 2 ? 2 : p.maxIce - p.ice === 1 ? 1 : 0;
+    const isP2 = p.playerIndex === 1;
     const raftSet =
       p.chassis === 'zero'
         ? this.sprites.colaIceZero
         : p.chassis === 'lemon'
           ? this.sprites.colaIceLemon
-          : this.sprites.colaIce;
+          : isP2
+            ? this.sprites.colaIceBerry
+            : this.sprites.colaIce;
     if (p.overfizzActive) {
-      const auraCol = (Math.floor(time * 16) & 1) === 0 ? '#FFC928' : '#63F2FF';
+      const auraCol = (Math.floor(time * 16) & 1) === 0 ? '#FFC928' : isP2 ? '#FF66A6' : '#63F2FF';
       drawPxRing(pctx, x, y, 19 + Math.round(p.overfizz * 3), auraCol, true, Math.floor(time * 18));
       if (p.overfizz > 0.5) {
         drawPxRing(pctx, x, y, 23, '#FFF8E8', true, -Math.floor(time * 22));
@@ -817,7 +858,8 @@ export class ComicRenderer {
     this.drawBlit(pctx, raftSet[dmgState], x, y + 1);
 
     // Great Sea Slug pixel hero sitting atop raft
-    this.drawBlit(pctx, this.sprites.umiusi[frame], x + Math.round(p.bank * 1.5), y - 2);
+    const slugSprite = isP2 ? this.sprites.p2Slug[frame] : this.sprites.umiusi[frame];
+    this.drawBlit(pctx, slugSprite, x + Math.round(p.bank * 1.5), y - 2);
 
     // Pixel steam puffs when heating up on Stage 3
     if (p.heat > 45) {
@@ -854,12 +896,145 @@ export class ComicRenderer {
     // Exact 10px core hitbox pixel indicator in Focus mode or DIP Always-Hitbox
     if (p.focusing || alwaysShowHitbox) {
       const hr = px(PLAYER_HITBOX_R);
-      drawPxRing(pctx, x, y, hr + 4 + (frame === 1 ? 1 : 0), '#63F2FF', true, Math.floor(time * 12));
+      const ringCol = isP2 ? '#FFC928' : '#63F2FF';
+      const coreCol = isP2 ? '#FF66A6' : '#E8353E';
+      drawPxRing(pctx, x, y, hr + 4 + (frame === 1 ? 1 : 0), ringCol, true, Math.floor(time * 12));
       fillPxDisk(pctx, x, y, hr, '#130D24');
-      fillPxDisk(pctx, x, y, Math.max(2, hr - 1), '#E8353E');
+      fillPxDisk(pctx, x, y, Math.max(2, hr - 1), coreCol);
       pctx.fillStyle = '#FFFFFF';
       pctx.fillRect(x - 1, y - 1, 3, 3);
     }
+  }
+
+  private drawFizzTether(
+    pctx: CanvasRenderingContext2D,
+    p1: PlayerState,
+    p2: PlayerState,
+    time: number,
+  ): void {
+    const x0 = px(p1.x);
+    const y0 = px(p1.y);
+    const x1 = px(p2.x);
+    const y1 = px(p2.y);
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 2) return;
+    const nx = -dy / dist;
+    const ny = dx / dist;
+    const segs = 10;
+    const tick = Math.floor(time * 22);
+
+    pctx.save();
+    let prevX = x0;
+    let prevY = y0;
+    for (let i = 1; i <= segs; i++) {
+      const t = i / segs;
+      const jitter =
+        i === segs ? 0 : Math.sin(time * 26 + i * 2.3) * 2.6 + ((i + tick) & 1 ? 1.2 : -1.2);
+      const curX = Math.round(x0 + dx * t + nx * jitter);
+      const curY = Math.round(y0 + dy * t + ny * jitter);
+      // Soft wide glow pass + crisp mint/gold dashed arc
+      pctx.globalAlpha = 0.35;
+      drawPxLine(pctx, prevX, prevY, curX, curY, '#32E6B7', 3);
+      pctx.globalAlpha = 0.95;
+      const col = ((i + tick) & 1) === 0 ? '#32E6B7' : '#FFC928';
+      drawPxLine(pctx, prevX, prevY, curX, curY, col, 1);
+      prevX = curX;
+      prevY = curY;
+    }
+
+    // Pulsing tether node at midpoint
+    const mx = Math.round((x0 + x1) / 2);
+    const my = Math.round((y0 + y1) / 2);
+    pctx.globalAlpha = 0.95;
+    drawPxStar(pctx, mx, my, (tick & 1) === 0 ? 3 : 2, '#FFC928');
+    pctx.fillStyle = '#FFFFFF';
+    pctx.fillRect(mx, my, 1, 1);
+    pctx.restore();
+  }
+
+  private drawRescueBeacon(pctx: CanvasRenderingContext2D, p: PlayerState, time: number): void {
+    const x = px(p.x);
+    const y = px(p.y);
+    const tick = Math.floor(time * 14);
+    const isP2 = p.playerIndex === 1;
+    const progress = Math.max(0, Math.min(1, p.rescueProgress / 0.6));
+
+    // Pulsing dashed cyan ring (46px logical / 23px pixel)
+    drawPxRing(pctx, x, y, 23, (tick & 1) === 0 ? '#63F2FF' : '#C9FAFF', true, tick);
+
+    // Ghost center marker
+    fillPxDisk(pctx, x, y, 6, '#130D24', true);
+    drawPxStar(pctx, x, y, 4, isP2 ? '#FF66A6' : '#63F2FF');
+
+    // Filling rescue progress arc in bright mint-gold
+    if (progress > 0.01) {
+      const steps = Math.max(6, Math.round(progress * 96));
+      for (let i = 0; i <= steps; i++) {
+        const a = -Math.PI / 2 + (i / 96) * Math.PI * 2;
+        const col = (i & 3) < 2 ? '#32E6B7' : '#FFC928';
+        pctx.fillStyle = col;
+        for (const rr of [19, 20]) {
+          const rx = Math.round(x + Math.cos(a) * rr);
+          const ry = Math.round(y + Math.sin(a) * rr);
+          if (rx >= 0 && rx < PIX_W && ry >= 0 && ry < PIX_H) {
+            pctx.fillRect(rx, ry, 1, 1);
+          }
+        }
+      }
+    }
+  }
+
+  private drawCoopPlayerTag(ctx: CanvasRenderingContext2D, p: PlayerState): void {
+    const isP2 = p.playerIndex === 1;
+    const tag = isP2 ? '2P' : '1P';
+    const x = Math.max(20, Math.min(GAME_W - 20, p.x));
+    const y = Math.min(GAME_H - 42, p.y + 44);
+    ctx.save();
+    ctx.font = '900 10px ui-monospace, "SF Mono", "Menlo", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(13, 9, 26, 0.86)';
+    ctx.strokeStyle = isP2 ? PALETTE.slugCoral : PALETTE.iceCyan;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(x - 13, y - 7, 26, 14, 3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = isP2 ? PALETTE.slugCoral : PALETTE.iceCyan;
+    ctx.fillText(tag, x, y + 0.5);
+    ctx.restore();
+  }
+
+  private drawRescueBeaconLabel(
+    ctx: CanvasRenderingContext2D,
+    p: PlayerState,
+    hintText: string,
+    time: number,
+  ): void {
+    const isP2 = p.playerIndex === 1;
+    const sec = Math.max(0, Math.ceil(p.downTimer));
+    const flash = (Math.floor(time * 8) & 1) === 0;
+    const x = Math.max(54, Math.min(GAME_W - 54, p.x));
+    const y = Math.max(52, p.y - 54);
+    const label = `${isP2 ? '2P' : '1P'} ${hintText} ${sec}s`;
+
+    ctx.save();
+    ctx.font = '900 11px "Arial Black", "PingFang SC", ui-monospace, monospace';
+    const w = Math.max(84, ctx.measureText(label).width + 14);
+    ctx.fillStyle = 'rgba(19, 13, 36, 0.92)';
+    ctx.strokeStyle = flash ? PALETTE.iceCyan : PALETTE.archYellow;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x - w / 2, y - 10, w, 20, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = flash ? PALETTE.archYellow : PALETTE.iceCyan;
+    ctx.fillText(label, x, y + 0.5);
+    ctx.restore();
   }
 
   private drawTollGateBeams(pctx: CanvasRenderingContext2D, enemies: readonly Enemy[], time: number): void {
@@ -1350,25 +1525,40 @@ export class ComicRenderer {
 
   private drawIpoUltimateFX(
     pctx: CanvasRenderingContext2D,
-    player: PlayerState,
+    players: readonly PlayerState[],
     timer: number,
     beamAlpha: number,
     time: number,
+    tagSuperActive = false,
   ): void {
-    const pxX = px(player.x);
-    const pxY = px(player.y);
+    const alivePlayers = players.filter((p) => p.alive);
+    const targets = alivePlayers.length > 0 ? alivePlayers : [players[0]];
     const bw = 64 + ((Math.floor(time * 20) & 1) ? 8 : 0);
+    const duration = tagSuperActive ? 2.4 : 1.85;
+    const progress = Math.max(0, Math.min(1, 1 - timer / duration));
+
     pctx.save();
     pctx.globalAlpha = beamAlpha * 0.78;
-    pctx.fillStyle = '#F5A642';
-    pctx.fillRect(pxX - bw / 2, 0, bw, pxY + 6);
-    pctx.fillStyle = '#63F2FF';
-    pctx.fillRect(pxX - bw / 4, 0, bw / 2, pxY + 6);
-    pctx.fillStyle = '#FFFFFF';
-    pctx.fillRect(pxX - 6, 0, 12, pxY + 6);
-    const progress = 1 - timer / 1.85;
-    drawPxRing(pctx, pxX, pxY, Math.max(8, progress * 340), '#FFC928', false);
-    drawPxRing(pctx, pxX, pxY, Math.max(6, progress * 315), '#FFFFFF', true);
+    for (const pl of targets) {
+      if (!pl) continue;
+      const pxX = px(pl.x);
+      const pxY = px(pl.y);
+      pctx.fillStyle = tagSuperActive ? '#FF66A6' : '#F5A642';
+      pctx.fillRect(pxX - bw / 2, 0, bw, pxY + 6);
+      pctx.fillStyle = tagSuperActive ? '#FFC928' : '#63F2FF';
+      pctx.fillRect(pxX - bw / 4, 0, bw / 2, pxY + 6);
+      pctx.fillStyle = '#FFFFFF';
+      pctx.fillRect(pxX - 6, 0, 12, pxY + 6);
+
+      if (tagSuperActive) {
+        drawPxRing(pctx, pxX, pxY, Math.max(8, progress * 340), '#FFC928', false);
+        drawPxRing(pctx, pxX, pxY, Math.max(6, progress * 315), '#FF66A6', false);
+        drawPxRing(pctx, pxX, pxY, Math.max(5, progress * 285), '#FFFFFF', true);
+      } else {
+        drawPxRing(pctx, pxX, pxY, Math.max(8, progress * 340), '#FFC928', false);
+        drawPxRing(pctx, pxX, pxY, Math.max(6, progress * 315), '#FFFFFF', true);
+      }
+    }
     pctx.restore();
   }
 
@@ -1612,19 +1802,6 @@ export class ComicRenderer {
     ctx.strokeStyle = PALETTE.ink;
     ctx.lineWidth = 3;
 
-    ctx.textAlign = 'left';
-    const scoreTxt = `1UP ${String(data.score).padStart(7, '0')}`;
-    ctx.strokeText(scoreTxt, 12, 16);
-    ctx.fillStyle = PALETTE.cream;
-    ctx.fillText(scoreTxt, 12, 16);
-
-    ctx.textAlign = 'center';
-    const hiTxt = `HI ${String(data.hiScore).padStart(7, '0')}`;
-    ctx.strokeText(hiTxt, GAME_W / 2, 16);
-    ctx.fillStyle = PALETTE.archYellow;
-    ctx.fillText(hiTxt, GAME_W / 2, 16);
-
-    ctx.textAlign = 'right';
     const isReturnLoop = data.loop === 2;
     let stTxt = isReturnLoop
       ? `2-${(data.returnStageIndex ?? 0) + 1} ${data.ly.toFixed(2)}LY`
@@ -1655,28 +1832,83 @@ export class ComicRenderer {
       stTxt = `▶ ${data.replayLabel}`;
       stColor = PALETTE.archYellow;
     }
-    ctx.strokeText(stTxt, GAME_W - 12, 16);
-    ctx.fillStyle = stColor;
-    ctx.fillText(stTxt, GAME_W - 12, 16);
 
-    if (isReturnLoop && !data.replayPlaying) {
-      const badgeTxt = data.returnBadge ?? '◀ RETURN';
-      const stW = ctx.measureText(stTxt).width;
+    if (data.coopActive) {
+      ctx.textAlign = 'left';
+      const p1Txt = `1P ${String(data.p1Score ?? data.score).padStart(7, '0')}`;
+      ctx.strokeText(p1Txt, 12, 16);
+      ctx.fillStyle = PALETTE.iceCyan;
+      ctx.fillText(p1Txt, 12, 16);
+
+      ctx.textAlign = 'center';
+      const hiTxt = `HI ${String(data.hiScore).padStart(7, '0')}`;
+      ctx.strokeText(hiTxt, GAME_W / 2, 16);
+      ctx.fillStyle = PALETTE.archYellow;
+      ctx.fillText(hiTxt, GAME_W / 2, 16);
+
+      ctx.textAlign = 'right';
+      const p2Txt = `2P ${String(data.p2Score ?? 0).padStart(7, '0')}`;
+      ctx.strokeText(p2Txt, GAME_W - 12, 16);
+      ctx.fillStyle = PALETTE.slugCoral;
+      ctx.fillText(p2Txt, GAME_W - 12, 16);
+
+      // Shift ST/LY slightly below as compact pill so nothing overlaps boss bar or top bar
+      const bossVisible = Boolean(data.boss && !data.boss.defeatedTimer);
+      const pillY = bossVisible ? 64 : 40;
       ctx.save();
-      ctx.font = '900 10px "Arial Black", "PingFang SC", ui-monospace, monospace';
-      const bw = ctx.measureText(badgeTxt).width + 12;
-      const bx = GAME_W - 12 - stW - 6 - bw;
-      ctx.fillStyle = '#FF4D3D';
-      ctx.strokeStyle = PALETTE.archYellow;
+      ctx.font = '900 10px ui-monospace, "SF Mono", "Menlo", monospace';
+      const retTxt = isReturnLoop && !data.replayPlaying ? `${data.returnBadge ?? '◀ RETURN'} ` : '';
+      const fullSt = `${retTxt}${stTxt}`;
+      const stW = ctx.measureText(fullSt).width + 14;
+      const pillX = GAME_W - 10 - stW;
+      ctx.fillStyle = 'rgba(12, 8, 28, 0.84)';
+      ctx.strokeStyle = isReturnLoop ? PALETTE.archYellow : stColor;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.roundRect(bx, 6, bw, 18, 4);
+      ctx.roundRect(pillX, pillY - 9, stW, 18, 4);
       ctx.fill();
       ctx.stroke();
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#FFF6D6';
-      ctx.fillText(badgeTxt, bx + bw / 2, 15.5);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = stColor;
+      ctx.fillText(fullSt, GAME_W - 17, pillY + 0.5);
       ctx.restore();
+    } else {
+      ctx.textAlign = 'left';
+      const scoreTxt = `1UP ${String(data.score).padStart(7, '0')}`;
+      ctx.strokeText(scoreTxt, 12, 16);
+      ctx.fillStyle = PALETTE.cream;
+      ctx.fillText(scoreTxt, 12, 16);
+
+      ctx.textAlign = 'center';
+      const hiTxt = `HI ${String(data.hiScore).padStart(7, '0')}`;
+      ctx.strokeText(hiTxt, GAME_W / 2, 16);
+      ctx.fillStyle = PALETTE.archYellow;
+      ctx.fillText(hiTxt, GAME_W / 2, 16);
+
+      ctx.textAlign = 'right';
+      ctx.strokeText(stTxt, GAME_W - 12, 16);
+      ctx.fillStyle = stColor;
+      ctx.fillText(stTxt, GAME_W - 12, 16);
+
+      if (isReturnLoop && !data.replayPlaying) {
+        const badgeTxt = data.returnBadge ?? '◀ RETURN';
+        const stW = ctx.measureText(stTxt).width;
+        ctx.save();
+        ctx.font = '900 10px "Arial Black", "PingFang SC", ui-monospace, monospace';
+        const bw = ctx.measureText(badgeTxt).width + 12;
+        const bx = GAME_W - 12 - stW - 6 - bw;
+        ctx.fillStyle = '#FF4D3D';
+        ctx.strokeStyle = PALETTE.archYellow;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(bx, 6, bw, 18, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#FFF6D6';
+        ctx.fillText(badgeTxt, bx + bw / 2, 15.5);
+        ctx.restore();
+      }
     }
 
     if (data.recentTrophyText) {
@@ -1774,56 +2006,145 @@ export class ComicRenderer {
       );
     }
 
-    ctx.fillStyle = 'rgba(12, 8, 28, 0.78)';
-    ctx.fillRect(0, GAME_H - 28, GAME_W, 28);
+    if (data.coopActive && data.players && data.players.length >= 2) {
+      const p1 = data.players[0];
+      const p2 = data.players[1];
+      ctx.fillStyle = 'rgba(12, 8, 28, 0.82)';
+      ctx.fillRect(0, GAME_H - 30, GAME_W, 30);
 
-    for (let i = 0; i < data.player.maxIce; i++) {
-      ctx.fillStyle = i < data.player.ice ? PALETTE.iceCyan : 'rgba(255,255,255,0.16)';
-      ctx.fillRect(12 + i * 16, GAME_H - 20, 12, 12);
-      ctx.strokeStyle = PALETTE.ink;
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(12 + i * 16, GAME_H - 20, 12, 12);
-    }
+      const drawCoopMiniBar = (
+        pl: PlayerState,
+        startX: number,
+        tag: string,
+        accent: string,
+      ): void => {
+        ctx.textAlign = 'left';
+        ctx.font = '900 10px ui-monospace, "SF Mono", "Menlo", monospace';
+        ctx.fillStyle = accent;
+        ctx.fillText(tag, startX, GAME_H - 14);
 
-    const fx = 12 + data.player.maxIce * 16 + 14;
-    const fw = 122;
-    ctx.fillStyle = '#1C1830';
-    ctx.fillRect(fx, GAME_H - 19, fw, 10);
-    const fizzFull = data.player.fizz >= 100;
-    const isOverfizz = data.player.overfizzActive;
-    ctx.fillStyle = isOverfizz
-      ? Math.floor(data.time * 14) % 2 === 0
-        ? PALETTE.archYellow
-        : PALETTE.iceCyan
-      : fizzFull
-        ? Math.floor(data.time * 10) % 2 === 0
+        const iceX = startX + 18;
+        for (let i = 0; i < pl.maxIce; i++) {
+          ctx.fillStyle =
+            pl.alive && i < pl.ice ? accent : 'rgba(255,255,255,0.16)';
+          ctx.fillRect(iceX + i * 11, GAME_H - 19, 9, 9);
+          ctx.strokeStyle = PALETTE.ink;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(iceX + i * 11, GAME_H - 19, 9, 9);
+        }
+
+        const fx = iceX + pl.maxIce * 11 + 6;
+        const fw = 68;
+        ctx.fillStyle = '#1C1830';
+        ctx.fillRect(fx, GAME_H - 19, fw, 9);
+        const tagBlink = (Math.floor(data.time * 12) & 1) === 0;
+        const fizzFull = pl.fizz >= 100;
+        ctx.fillStyle = !pl.alive
+          ? 'rgba(255, 77, 61, 0.35)'
+          : data.tagSuperReady
+            ? tagBlink
+              ? PALETTE.archYellow
+              : PALETTE.slugCoral
+            : pl.overfizzActive
+              ? tagBlink
+                ? PALETTE.archYellow
+                : accent
+              : fizzFull
+                ? tagBlink
+                  ? PALETTE.archYellow
+                  : PALETTE.white
+                : accent;
+        if (pl.alive) {
+          ctx.fillRect(fx, GAME_H - 19, fw * Math.min(1, pl.fizz / 100), 9);
+        }
+        ctx.strokeStyle = data.tagSuperReady
           ? PALETTE.archYellow
-          : PALETTE.white
-        : PALETTE.colaLight;
-    ctx.fillRect(fx, GAME_H - 19, fw * Math.min(1, data.player.fizz / 100), 10);
-    if (isOverfizz && data.player.overfizz > 0.02) {
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(fx, GAME_H - 21, fw * Math.min(1, data.player.overfizz), 2);
-    }
-    ctx.strokeStyle = isOverfizz ? PALETTE.archYellow : PALETTE.cream;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(fx, GAME_H - 19, fw, 10);
-    ctx.textAlign = 'left';
-    ctx.font = '900 10px ui-monospace, "SF Mono", "Menlo", monospace';
-    ctx.fillStyle = isOverfizz || fizzFull ? PALETTE.archYellow : PALETTE.cream;
-    ctx.fillText(
-      isOverfizz ? data.overfizzLabel : fizzFull ? 'MAX [X]' : `${Math.round(data.player.fizz)}%`,
-      fx + fw + 6,
-      GAME_H - 14,
-    );
+          : pl.alive
+            ? PALETTE.cream
+            : PALETTE.dinerRed;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(fx, GAME_H - 19, fw, 9);
 
-    ctx.textAlign = 'right';
-    ctx.fillStyle = PALETTE.archYellow;
-    ctx.fillText(
-      `★×${data.arches}  M${data.medalStep + 1}  ${data.creditLabel} ${String(data.credits).padStart(2, '0')}`,
-      GAME_W - 12,
-      GAME_H - 14,
-    );
+        ctx.textAlign = 'left';
+        ctx.font = '900 9.5px ui-monospace, "SF Mono", "Menlo", monospace';
+        if (!pl.alive) {
+          ctx.fillStyle = tagBlink ? PALETTE.dinerRed : '#FFA6A9';
+          ctx.fillText('DOWN', fx + fw + 4, GAME_H - 14);
+        } else {
+          ctx.fillStyle =
+            data.tagSuperReady || fizzFull || pl.overfizzActive ? PALETTE.archYellow : PALETTE.cream;
+          const pctTxt = pl.overfizzActive
+            ? 'OVER'
+            : fizzFull
+              ? 'MAX'
+              : `${Math.round(pl.fizz)}%`;
+          ctx.fillText(pctTxt, fx + fw + 4, GAME_H - 14);
+        }
+      };
+
+      drawCoopMiniBar(p1, 10, '1P', PALETTE.iceCyan);
+      drawCoopMiniBar(p2, 346, '2P', PALETTE.slugCoral);
+
+      ctx.textAlign = 'center';
+      ctx.font = '900 10px ui-monospace, "SF Mono", "Menlo", monospace';
+      ctx.fillStyle = PALETTE.archYellow;
+      ctx.fillText(
+        `★×${data.arches} C${String(data.credits).padStart(2, '0')}`,
+        GAME_W / 2,
+        GAME_H - 14,
+      );
+    } else {
+      ctx.fillStyle = 'rgba(12, 8, 28, 0.78)';
+      ctx.fillRect(0, GAME_H - 28, GAME_W, 28);
+
+      for (let i = 0; i < data.player.maxIce; i++) {
+        ctx.fillStyle = i < data.player.ice ? PALETTE.iceCyan : 'rgba(255,255,255,0.16)';
+        ctx.fillRect(12 + i * 16, GAME_H - 20, 12, 12);
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(12 + i * 16, GAME_H - 20, 12, 12);
+      }
+
+      const fx = 12 + data.player.maxIce * 16 + 14;
+      const fw = 122;
+      ctx.fillStyle = '#1C1830';
+      ctx.fillRect(fx, GAME_H - 19, fw, 10);
+      const fizzFull = data.player.fizz >= 100;
+      const isOverfizz = data.player.overfizzActive;
+      ctx.fillStyle = isOverfizz
+        ? Math.floor(data.time * 14) % 2 === 0
+          ? PALETTE.archYellow
+          : PALETTE.iceCyan
+        : fizzFull
+          ? Math.floor(data.time * 10) % 2 === 0
+            ? PALETTE.archYellow
+            : PALETTE.white
+          : PALETTE.colaLight;
+      ctx.fillRect(fx, GAME_H - 19, fw * Math.min(1, data.player.fizz / 100), 10);
+      if (isOverfizz && data.player.overfizz > 0.02) {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(fx, GAME_H - 21, fw * Math.min(1, data.player.overfizz), 2);
+      }
+      ctx.strokeStyle = isOverfizz ? PALETTE.archYellow : PALETTE.cream;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(fx, GAME_H - 19, fw, 10);
+      ctx.textAlign = 'left';
+      ctx.font = '900 10px ui-monospace, "SF Mono", "Menlo", monospace';
+      ctx.fillStyle = isOverfizz || fizzFull ? PALETTE.archYellow : PALETTE.cream;
+      ctx.fillText(
+        isOverfizz ? data.overfizzLabel : fizzFull ? 'MAX [X]' : `${Math.round(data.player.fizz)}%`,
+        fx + fw + 6,
+        GAME_H - 14,
+      );
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = PALETTE.archYellow;
+      ctx.fillText(
+        `★×${data.arches}  M${data.medalStep + 1}  ${data.creditLabel} ${String(data.credits).padStart(2, '0')}`,
+        GAME_W - 12,
+        GAME_H - 14,
+      );
+    }
 
     ctx.restore();
   }

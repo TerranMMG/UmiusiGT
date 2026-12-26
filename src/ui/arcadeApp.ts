@@ -9,6 +9,7 @@ import {
 import {
   ARCADE_KEY_BINDINGS,
   DEFAULT_KEY_BINDINGS,
+  DEFAULT_P2_KEY_BINDINGS,
   KEY_ACTION_ORDER,
   type KeyAction,
   formatKeyCode,
@@ -86,6 +87,7 @@ const CREW_PRESET_ORDER: readonly CrewPresetId[] = ['classic', 'night_watch', 's
 const WHEEL_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 
 function resolveBoardMode(h: HudSnapshot): StorageGameMode {
+  if (h.coopActive && h.mode !== 'practice') return 'coop';
   if (h.mode === 'boss_rush' && h.bossRushEx) return 'boss_rush_ex';
   if (h.mode === 'practice') return 'campaign';
   return h.mode;
@@ -160,6 +162,7 @@ export class ArcadeApp {
     crew: [...DEFAULT_PRACTICE_CONFIG.crew],
   };
   private bindingAction: KeyAction | null = null;
+  private optionsKeyTab: 'p1' | 'p2' = 'p1';
   private receiptToastTimer = 0;
   private lastBindLang = '';
   private lastJukeboxLang = '';
@@ -184,6 +187,7 @@ export class ArcadeApp {
   private audioOscRafId = 0;
   private elCache = new Map<string, HTMLElement>();
   private iceCubes: HTMLElement[] = [];
+  private p2IceCubes: HTMLElement[] = [];
   private crewCardEls = new Map<
     CrewId,
     {
@@ -191,6 +195,7 @@ export class ArcadeApp {
       imgEl: HTMLImageElement | null;
       nameEl: HTMLElement | null;
       weaponEl: HTMLElement | null;
+      ownerEl: HTMLElement | null;
     }
   >();
   private lastMutedIcon: boolean | null = null;
@@ -401,7 +406,15 @@ export class ArcadeApp {
                 <span id="ui-ice-heading">ICE</span>
                 <span id="ui-ice-num">4 / 6</span>
               </div>
-              <div class="ice-row" id="ui-ice-row"></div>
+              <div class="coop-hud-row">
+                <span class="coop-tag p1 hidden" id="ui-p1-ice-tag">1P</span>
+                <div class="ice-row" id="ui-ice-row"></div>
+              </div>
+              <div class="coop-hud-row hidden" id="ui-p2-ice-wrap">
+                <span class="coop-tag p2">2P</span>
+                <div class="ice-row p2" id="ui-p2-ice-row"></div>
+                <span class="coop-mini-val" id="ui-p2-ice-num">4/4</span>
+              </div>
               <div class="thermal-row" id="ui-thermal-row">
                 <span id="ui-heat-label">HEAT</span>
                 <span id="ui-heat-state">OK</span>
@@ -416,8 +429,18 @@ export class ArcadeApp {
                 <span id="ui-fizz-heading">CO2</span>
                 <span id="ui-fizz-pct">45%</span>
               </div>
-              <div class="bar-track">
-                <div class="bar-fill fizz" id="ui-fizz-bar" style="width: 45%"></div>
+              <div class="coop-hud-row">
+                <span class="coop-tag p1 hidden" id="ui-p1-fizz-tag">1P</span>
+                <div class="bar-track">
+                  <div class="bar-fill fizz" id="ui-fizz-bar" style="width: 45%"></div>
+                </div>
+              </div>
+              <div class="coop-hud-row hidden" id="ui-p2-fizz-wrap">
+                <span class="coop-tag p2">2P</span>
+                <div class="bar-track">
+                  <div class="bar-fill fizz p2" id="ui-p2-fizz-bar" style="width: 0%"></div>
+                </div>
+                <span class="coop-mini-val" id="ui-p2-fizz-pct">0%</span>
               </div>
               <div class="fizz-meta">
                 <span id="ui-dash-hint">Space</span>
@@ -626,6 +649,10 @@ export class ArcadeApp {
                     </button>
                   </div>
                   <div class="opt-section-label" id="ui-opt-key-heading">KEYBINDS</div>
+                  <div class="board-tabs opt-key-tabs">
+                    <button class="arcade-tab-btn active" id="opt-tab-p1" type="button">1P KEYS</button>
+                    <button class="arcade-tab-btn" id="opt-tab-p2" type="button">2P KEYS</button>
+                  </div>
                   <div class="keybind-hint hidden" id="ui-keybind-prompt"></div>
                   <div class="keybind-grid" id="ui-keybind-grid"></div>
                   <div class="modal-footer-row equal">
@@ -703,6 +730,8 @@ export class ArcadeApp {
                   <div class="opt-section-label" id="lbl-modes-chassis">CHASSIS</div>
                   <div class="chassis-bar hangar" id="grp-chassis"></div>
                   <div class="chassis-perk hangar" id="ui-chassis-perk"></div>
+                  <div class="opt-section-label p2-chassis-label" id="lbl-modes-p2chassis">2P CHASSIS</div>
+                  <div class="chassis-bar hangar compact" id="grp-p2-chassis"></div>
                   <div class="opt-section-label squad-label-row">
                     <span id="lbl-modes-squad">SQUAD LOADOUT</span>
                     <span class="squad-meta-badges">
@@ -731,8 +760,9 @@ export class ArcadeApp {
                     <button class="arcade-btn danger compact" id="btn-start-bossrush-ex" type="button"></button>
                     <button class="arcade-btn ghost compact span-2" id="btn-open-practice" type="button"></button>
                   </div>
-                  <div class="modal-footer-row modes-footer">
+                  <div class="modal-footer-row modes-footer triple">
                     <button class="arcade-btn primary compact" id="btn-modes-campaign" type="button"></button>
+                    <button class="arcade-btn daily compact" id="btn-modes-coop" type="button"></button>
                     <button class="arcade-btn ghost compact" id="btn-modes-close" type="button"></button>
                   </div>
                 </div>
@@ -783,12 +813,13 @@ export class ArcadeApp {
               <div class="overlay-layer hidden" id="ov-board">
                 <div class="modal-card board-card">
                   <h2 class="modal-title" id="ui-board-title"></h2>
-                  <div class="board-tabs five">
+                  <div class="board-tabs six">
                     <button class="arcade-tab-btn active" id="tab-campaign" type="button"></button>
                     <button class="arcade-tab-btn" id="tab-endless" type="button"></button>
                     <button class="arcade-tab-btn" id="tab-boss_rush" type="button"></button>
                     <button class="arcade-tab-btn" id="tab-caravan" type="button"></button>
                     <button class="arcade-tab-btn" id="tab-daily" type="button"></button>
+                    <button class="arcade-tab-btn" id="tab-coop" type="button"></button>
                   </div>
                   <div class="board-subtabs hidden" id="ui-board-br-sub">
                     <button class="arcade-seg-btn active" id="tab-br-std" type="button">STD 6</button>
@@ -831,6 +862,7 @@ export class ArcadeApp {
               </div>
               <button class="dip-screw-btn" id="btn-dip-screw" type="button" title="SERVICE / DIP [F2]">DIP</button>
               <button class="start-1p-btn" id="btn-deck-start" type="button">1P START</button>
+              <button class="start-2p-btn" id="btn-deck-start-2p" type="button">2P START</button>
             </div>
           </section>
 
@@ -908,6 +940,16 @@ export class ArcadeApp {
       this.iceCubes.push(div);
     }
 
+    const p2IceRow = this.q('#ui-p2-ice-row');
+    p2IceRow.innerHTML = '';
+    this.p2IceCubes = [];
+    for (let i = 0; i < PLAYER_MAX_ICE; i++) {
+      const div = document.createElement('div');
+      div.className = 'ice-cube sm p2';
+      p2IceRow.appendChild(div);
+      this.p2IceCubes.push(div);
+    }
+
     this.buildCrewDeck(buildActiveCrewOrder(DEFAULT_CREW_LOADOUT));
 
     this.buildWheelSlots();
@@ -926,6 +968,7 @@ export class ArcadeApp {
       card.className = 'crew-card locked';
       card.dataset.crew = cid;
       card.innerHTML = `
+        <span class="crew-owner-pill hidden" data-owner="${cid}"></span>
         <img class="crew-avatar" data-avatar="${cid}" src="${this.art.getUrl(speakerToArtId(cid))}" alt="${cid}" />
         <div class="crew-name" data-name="${cid}"></div>
         <div class="crew-weapon" data-weapon="${cid}"></div>
@@ -936,6 +979,7 @@ export class ArcadeApp {
         imgEl: card.querySelector<HTMLImageElement>(`[data-avatar="${cid}"]`),
         nameEl: card.querySelector<HTMLElement>(`[data-name="${cid}"]`),
         weaponEl: card.querySelector<HTMLElement>(`[data-weapon="${cid}"]`),
+        ownerEl: card.querySelector<HTMLElement>(`[data-owner="${cid}"]`),
       });
     }
   }
@@ -1066,14 +1110,37 @@ export class ArcadeApp {
       this.engine.audio.playSfx('ui');
       this.engine.setGamepadVibration(!this.latestHud.gamepadVibration);
     });
+    this.q('#opt-tab-p1').addEventListener('click', () => {
+      if (this.optionsKeyTab === 'p1') return;
+      this.optionsKeyTab = 'p1';
+      this.bindingAction = null;
+      this.engine.setCapturingKey(false);
+      this.lastBindLang = '';
+      this.engine.audio.playSfx('ui');
+      if (this.latestHud) this.renderOptionsModal(this.latestHud);
+    });
+    this.q('#opt-tab-p2').addEventListener('click', () => {
+      if (this.optionsKeyTab === 'p2') return;
+      this.optionsKeyTab = 'p2';
+      this.bindingAction = null;
+      this.engine.setCapturingKey(false);
+      this.lastBindLang = '';
+      this.engine.audio.playSfx('ui');
+      if (this.latestHud) this.renderOptionsModal(this.latestHud);
+    });
     this.q('#btn-preset-wasd').addEventListener('click', () => {
       this.bindingAction = null;
       this.engine.setCapturingKey(false);
       this.engine.audio.playSfx('ui');
-      this.engine.setKeyBindings({ ...DEFAULT_KEY_BINDINGS });
+      if (this.optionsKeyTab === 'p2') {
+        this.engine.setP2KeyBindings({ ...DEFAULT_P2_KEY_BINDINGS });
+      } else {
+        this.engine.setKeyBindings({ ...DEFAULT_KEY_BINDINGS });
+      }
       if (this.latestHud) this.renderKeybindGrid(this.latestHud);
     });
     this.q('#btn-preset-arcade').addEventListener('click', () => {
+      if (this.optionsKeyTab === 'p2') return;
       this.bindingAction = null;
       this.engine.setCapturingKey(false);
       this.engine.audio.playSfx('ui');
@@ -1187,10 +1254,16 @@ export class ArcadeApp {
     this.q('#btn-coin').addEventListener('click', () => this.engine.insertCoin());
     this.q('#btn-dip-screw').addEventListener('click', () => this.openServiceModal());
     this.q('#btn-deck-start').addEventListener('click', () => this.handleDeckStart());
+    this.q('#btn-deck-start-2p').addEventListener('click', () => this.handleDeckStart2P());
 
     this.q('#btn-start-campaign').addEventListener('click', () => this.launchMode('campaign'));
     this.q('#btn-open-modes').addEventListener('click', () => this.openModesModal());
     this.q('#btn-modes-campaign').addEventListener('click', () => this.launchMode('campaign'));
+    this.q('#btn-modes-coop').addEventListener('click', () => {
+      this.scoreSavedForRun = false;
+      this.closeAllModals();
+      this.engine.startCoopGame('campaign');
+    });
     this.q('#btn-modes-close').addEventListener('click', () => this.closeModesModal());
     this.q('#btn-start-daily').addEventListener('click', () => this.launchMode('daily'));
     this.q('#btn-start-endless').addEventListener('click', () => this.launchMode('endless'));
@@ -1296,7 +1369,7 @@ export class ArcadeApp {
       this.syncModalState();
       if (this.latestHud) this.renderHud(this.latestHud);
     });
-    for (const tab of ['campaign', 'endless', 'boss_rush', 'caravan', 'daily'] as const) {
+    for (const tab of ['campaign', 'endless', 'boss_rush', 'caravan', 'daily', 'coop'] as const) {
       this.q(`#tab-${tab}`).addEventListener('click', () => {
         if (tab === 'boss_rush') {
           if (this.leaderboardTab !== 'boss_rush' && this.leaderboardTab !== 'boss_rush_ex') {
@@ -1324,7 +1397,15 @@ export class ArcadeApp {
     this.q('#btn-restart').addEventListener('click', () => {
       if (!this.latestHud) return;
       this.scoreSavedForRun = false;
-      this.engine.startGame(this.latestHud.mode, this.latestHud.practiceConfig);
+      const h = this.latestHud;
+      if (
+        h.coopActive &&
+        (h.mode === 'campaign' || h.mode === 'endless' || h.mode === 'boss_rush' || h.mode === 'practice')
+      ) {
+        this.engine.startCoopGame(h.mode, h.practiceConfig, { bossRushEx: h.bossRushEx });
+      } else {
+        this.engine.startGame(h.mode, h.practiceConfig, { bossRushEx: h.bossRushEx });
+      }
     });
     this.q('#btn-pause-title').addEventListener('click', () => {
       this.closeAllModals();
@@ -1338,7 +1419,15 @@ export class ArcadeApp {
       this.scoreSavedForRun = false;
       this.q('#ui-receipt-msg').classList.add('hidden');
       this.closeAllModals();
-      this.engine.startGame(this.latestHud.mode, this.latestHud.practiceConfig);
+      const h = this.latestHud;
+      if (
+        h.coopActive &&
+        (h.mode === 'campaign' || h.mode === 'endless' || h.mode === 'boss_rush' || h.mode === 'practice')
+      ) {
+        this.engine.startCoopGame(h.mode, h.practiceConfig, { bossRushEx: h.bossRushEx });
+      } else {
+        this.engine.startGame(h.mode, h.practiceConfig, { bossRushEx: h.bossRushEx });
+      }
     });
     this.q('#btn-end-title').addEventListener('click', () => {
       this.q('#ui-receipt-msg').classList.add('hidden');
@@ -1365,11 +1454,17 @@ export class ArcadeApp {
           this.renderKeybindGrid(this.latestHud);
           return;
         }
-        const nextBindings = rebindKeyAction(this.latestHud.keyBindings, this.bindingAction, e.code);
+        const currentBindings =
+          this.optionsKeyTab === 'p2' ? this.latestHud.p2KeyBindings : this.latestHud.keyBindings;
+        const nextBindings = rebindKeyAction(currentBindings, this.bindingAction, e.code);
         this.bindingAction = null;
         this.engine.setCapturingKey(false);
         this.engine.audio.playSfx('ui');
-        this.engine.setKeyBindings(nextBindings);
+        if (this.optionsKeyTab === 'p2') {
+          this.engine.setP2KeyBindings(nextBindings);
+        } else {
+          this.engine.setKeyBindings(nextBindings);
+        }
         return;
       }
       if (e.code === 'Escape' && this.isAnyModalOpen()) {
@@ -1475,6 +1570,10 @@ export class ArcadeApp {
     const dipBtn = this.q('#btn-dip-screw');
     const dipTitle = `${dict.v12.serviceBtn} [F2]`;
     if (dipBtn.title !== dipTitle) dipBtn.title = dipTitle;
+    const btn2p = this.q('#btn-deck-start-2p');
+    const btn2pTxt = dict.v20.start2pBtn || '2P START';
+    if (btn2p.textContent !== btn2pTxt) btn2p.textContent = btn2pTxt;
+    btn2p.classList.toggle('active', h.coopActive);
 
     // Left Cockpit Stickers
     const isReturn = h.loop === 2;
@@ -1500,10 +1599,24 @@ export class ArcadeApp {
     this.setText('#ui-ly-val', h.ly.toFixed(2));
     this.q('#ui-stage-bar').style.width = `${Math.round(h.stageProgress * 100)}%`;
 
+    const isCoopDual = Boolean(h.coopActive && h.p2);
     this.setText('#ui-ice-heading', dict.hud.ice);
-    this.setText('#ui-ice-num', `${h.ice} / ${h.maxIce}`);
+    this.setText(
+      '#ui-ice-num',
+      isCoopDual && h.p2
+        ? `${h.ice}/${h.maxIce} · ${h.p2.alive ? `${h.p2.ice}/${h.p2.maxIce}` : 'DOWN'}`
+        : `${h.ice} / ${h.maxIce}`,
+    );
     for (let idx = 0; idx < this.iceCubes.length; idx++) {
       this.iceCubes[idx].classList.toggle('filled', idx < h.ice);
+    }
+    this.q('#ui-p1-ice-tag').classList.toggle('hidden', !isCoopDual);
+    this.q('#ui-p2-ice-wrap').classList.toggle('hidden', !isCoopDual);
+    if (isCoopDual && h.p2) {
+      for (let idx = 0; idx < this.p2IceCubes.length; idx++) {
+        this.p2IceCubes[idx].classList.toggle('filled', h.p2.alive && idx < h.p2.ice);
+      }
+      this.setText('#ui-p2-ice-num', h.p2.alive ? `${h.p2.ice}/${h.p2.maxIce}` : 'DOWN');
     }
 
     this.setText('#ui-heat-label', dict.hud.heat);
@@ -1514,11 +1627,26 @@ export class ArcadeApp {
     this.setText('#ui-fizz-heading', dict.hud.fizz);
     this.setText('#ui-fizz-pct', `${Math.round(h.fizz)}%`);
     this.q('#ui-fizz-bar').style.width = `${Math.round(h.fizz)}%`;
+    this.q('#ui-p1-fizz-tag').classList.toggle('hidden', !isCoopDual);
+    this.q('#ui-p2-fizz-wrap').classList.toggle('hidden', !isCoopDual);
+    if (isCoopDual && h.p2) {
+      this.q('#ui-p2-fizz-bar').style.width = `${h.p2.alive ? Math.round(h.p2.fizz) : 0}%`;
+      this.setText('#ui-p2-fizz-pct', h.p2.alive ? `${Math.round(h.p2.fizz)}%` : 'DOWN');
+    }
     this.setText('#ui-dash-hint', dict.hud.pressDash);
     this.setText('#ui-ipo-hint', dict.hud.pressIpo);
     const ipoBtn = this.q<HTMLButtonElement>('#btn-ipo');
-    ipoBtn.disabled = h.fizz < 100 || (h.state !== 'playing' && h.state !== 'warning') || h.attractDemo;
-    const ipoTxt = h.fizz >= 100 ? dict.hud.fizzReady : `${dict.hud.fizz} ${Math.round(h.fizz)}%`;
+    const tagReady = Boolean(isCoopDual && h.tagSuperReady);
+    ipoBtn.classList.toggle('tag-ready', tagReady);
+    ipoBtn.disabled =
+      (!tagReady && h.fizz < 100) ||
+      (h.state !== 'playing' && h.state !== 'warning') ||
+      h.attractDemo;
+    const ipoTxt = tagReady
+      ? dict.v20.tagSuperReady
+      : h.fizz >= 100
+        ? dict.hud.fizzReady
+        : `${dict.hud.fizz} ${Math.round(h.fizz)}%`;
     if (ipoBtn.textContent !== ipoTxt) ipoBtn.textContent = ipoTxt;
 
     // Crew Deck
@@ -1534,9 +1662,20 @@ export class ArcadeApp {
     for (const cid of activeSquad) {
       const refs = this.crewCardEls.get(cid);
       if (!refs) continue;
-      const unlocked = h.crew.includes(cid);
+      const p1Owns = h.crew.includes(cid);
+      const p2Owns = Boolean(isCoopDual && h.p2?.crew.includes(cid));
+      const unlocked = p1Owns || p2Owns;
       refs.card.classList.toggle('active', unlocked);
       refs.card.classList.toggle('locked', !unlocked);
+      if (refs.ownerEl) {
+        if (isCoopDual && unlocked) {
+          const ownerTag = p2Owns ? '2P' : '1P';
+          refs.ownerEl.textContent = ownerTag;
+          refs.ownerEl.className = `crew-owner-pill ${p2Owns ? 'owner-2p' : 'owner-1p'}`;
+        } else {
+          refs.ownerEl.className = 'crew-owner-pill hidden';
+        }
+      }
       const nextName = dict.crew[cid].name;
       const nextWeapon = unlocked ? dict.crew[cid].weapon : dict.hud.locked;
       if (refs.nameEl && refs.nameEl.textContent !== nextName) refs.nameEl.textContent = nextName;
@@ -1662,7 +1801,11 @@ export class ArcadeApp {
     const showCutin = h.state === 'cutin';
     this.q('#ov-cutin').classList.toggle('hidden', !showCutin);
     if (showCutin) {
-      const cutKey = `${h.dialogue?.id ?? 0}`;
+      const isTagSuper = Boolean(h.tagSuperActive);
+      const cutImgUrl = this.art.getUrl(isTagSuper ? 'cutin-tag-ipo' : 'cutin-ipo');
+      const cutImg = this.q<HTMLImageElement>('#img-cutin');
+      if (cutImg.src !== cutImgUrl) cutImg.src = cutImgUrl;
+      const cutKey = `${h.dialogue?.id ?? 0}:${isTagSuper ? 'tag' : 'solo'}`;
       if (this.lastCutinKey !== cutKey) {
         this.lastCutinKey = cutKey;
         const strip = this.q('#ov-cutin .cutin-strip');
@@ -1670,7 +1813,9 @@ export class ArcadeApp {
         void strip.offsetWidth;
         strip.style.animation = '';
       }
-      this.q('#ui-cutin-caption').textContent = dict.dialogues.ipo_cast.text;
+      this.q('#ui-cutin-caption').textContent = isTagSuper
+        ? dict.dialogues.coop_tag_ipo.text
+        : dict.dialogues.ipo_cast.text;
     }
 
     // Pause
@@ -1989,6 +2134,28 @@ export class ArcadeApp {
     }
   }
 
+  private handleDeckStart2P(): void {
+    const h = this.latestHud;
+    if (!h) return;
+    this.engine.audio.unlock();
+    if (h.attractDemo) {
+      this.engine.exitDemoToTitle(true);
+    }
+    if (h.replayPlaying) {
+      this.engine.audio.playSfx('ui');
+      return;
+    }
+    if (h.state === 'title') {
+      this.scoreSavedForRun = false;
+      this.closeAllModals();
+      this.engine.startCoopGame('campaign');
+      return;
+    }
+    if (!this.engine.joinOrReviveP2()) {
+      this.engine.audio.playSfx('ui');
+    }
+  }
+
   private buildCurrentReceiptData(): ReceiptData | null {
     const h = this.latestHud;
     if (!h) return null;
@@ -2143,13 +2310,14 @@ export class ArcadeApp {
 
   private renderModesModal(h: HudSnapshot): void {
     const dailyCfg = getDailyConfig();
-    const sig = `${h.lang}:${h.chassis}:${h.crewLoadout.join(',')}:${dailyCfg.dateKey}`;
+    const sig = `${h.lang}:${h.chassis}:${h.p2Chassis}:${h.crewLoadout.join(',')}:${dailyCfg.dateKey}`;
     if (this.lastModesSig === sig) return;
     this.lastModesSig = sig;
 
     const dict = getDict(h.lang);
     this.q('#ui-modes-title').textContent = dict.title.modesTitle;
     this.q('#lbl-modes-chassis').textContent = dict.title.chassisHeading;
+    this.q('#lbl-modes-p2chassis').textContent = dict.v20.p2ChassisHeading;
     this.q('#lbl-modes-squad').textContent = dict.v20.squadHeading;
     this.q('#ui-squad-pigeon-lock').textContent = `🔒 ${dict.v20.squadLockedPigeon}`;
     this.q('#ui-squad-count').textContent = `${h.crewLoadout.length}/3 ${dict.v20.slotCounterSuffix}`;
@@ -2167,6 +2335,7 @@ export class ArcadeApp {
     this.q('#btn-start-caravan').textContent = dict.v12.modeCaravan;
     this.q('#btn-open-practice').textContent = dict.v12.modePractice;
     this.q('#btn-modes-campaign').textContent = dict.title.startCampaign;
+    this.q('#btn-modes-coop').textContent = dict.v20.coopTab;
     this.q('#btn-modes-close').textContent = dict.overlays.closeBtn;
 
     const chGrp = this.q('#grp-chassis');
@@ -2182,6 +2351,19 @@ export class ArcadeApp {
       });
     });
     this.q('#ui-chassis-perk').textContent = dict.v15.chassisPerks[h.chassis];
+
+    const p2ChGrp = this.q('#grp-p2-chassis');
+    p2ChGrp.innerHTML = CHASSIS_LIST.map(
+      (cid) =>
+        `<button class="chassis-pill ${cid}${h.p2Chassis === cid ? ' active' : ''}" data-p2chassis="${cid}" type="button">${dict.v15.chassisNames[cid]}</button>`,
+    ).join('');
+    p2ChGrp.querySelectorAll<HTMLButtonElement>('[data-p2chassis]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.engine.audio.playSfx('ui');
+        this.lastModesSig = '';
+        this.engine.setP2Chassis(btn.dataset.p2chassis as ChassisId);
+      });
+    });
 
     const activePreset = detectCrewPreset(h.crewLoadout);
     const presetGrp = this.q('#grp-squad-presets');
@@ -2322,7 +2504,17 @@ export class ArcadeApp {
     this.q('#val-opt-vib').textContent = h.gamepadVibration ? 'ON' : 'OFF';
     this.q('#btn-opt-vib').classList.toggle('active', h.gamepadVibration);
     this.q('#ui-opt-key-heading').textContent = dict.options.keybindsHeading;
-    this.q('#btn-preset-wasd').textContent = dict.options.presetWasd;
+    this.q('#opt-tab-p1').textContent = dict.v20.p1Tab;
+    this.q('#opt-tab-p2').textContent = dict.v20.p2Tab;
+    this.q('#opt-tab-p1').classList.toggle('active', this.optionsKeyTab === 'p1');
+    this.q('#opt-tab-p2').classList.toggle('active', this.optionsKeyTab === 'p2');
+    const isP2Tab = this.optionsKeyTab === 'p2';
+    this.q('#btn-preset-wasd').textContent = isP2Tab
+      ? h.lang === 'zh'
+        ? '恢复 2P 默认键位'
+        : 'Reset 2P Default'
+      : dict.options.presetWasd;
+    this.q('#btn-preset-arcade').classList.toggle('hidden', isP2Tab);
     this.q('#btn-preset-arcade').textContent = dict.options.presetArcade;
     this.q('#btn-opt-close').textContent = dict.overlays.closeBtn;
     this.renderKeybindGrid(h);
@@ -2334,15 +2526,16 @@ export class ArcadeApp {
     prompt.textContent = dict.options.pressKeyPrompt;
     prompt.classList.toggle('hidden', this.bindingAction === null);
 
+    const activeBindings = this.optionsKeyTab === 'p2' ? h.p2KeyBindings : h.keyBindings;
     const grid = this.q('#ui-keybind-grid');
-    const sig = `${h.lang}:${this.bindingAction ?? ''}:${Object.values(h.keyBindings).join(',')}`;
+    const sig = `${h.lang}:${this.optionsKeyTab}:${this.bindingAction ?? ''}:${Object.values(activeBindings).join(',')}`;
     if (this.lastBindLang === sig) return;
     this.lastBindLang = sig;
 
     grid.innerHTML = KEY_ACTION_ORDER.map((act) => {
       const listening = this.bindingAction === act;
       const label = dict.options.keyActions[act];
-      const keyLabel = listening ? '...' : formatKeyCode(h.keyBindings[act]);
+      const keyLabel = listening ? '...' : formatKeyCode(activeBindings[act]);
       return `<button class="keybind-row${listening ? ' listening' : ''}" data-action="${act}" type="button">
         <span>${label}</span>
         <span class="kbd-badge">${keyLabel}</span>
@@ -2510,7 +2703,8 @@ export class ArcadeApp {
     this.q('#tab-boss_rush').textContent = dict.v12.bossRushTab;
     this.q('#tab-caravan').textContent = dict.v12.caravanTab;
     this.q('#tab-daily').textContent = dict.v15.dailyTab;
-    for (const tab of ['campaign', 'endless', 'boss_rush', 'caravan', 'daily'] as const) {
+    this.q('#tab-coop').textContent = dict.v20.coopTab;
+    for (const tab of ['campaign', 'endless', 'boss_rush', 'caravan', 'daily', 'coop'] as const) {
       const isActive =
         tab === 'boss_rush'
           ? this.leaderboardTab === 'boss_rush' || this.leaderboardTab === 'boss_rush_ex'

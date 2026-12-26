@@ -477,6 +477,71 @@ input {
     inset -2px -2px 0 rgba(19, 45, 120, 0.45);
 }
 
+.coop-hud-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+}
+
+.coop-hud-row .ice-row,
+.coop-hud-row .bar-track {
+  flex: 1;
+}
+
+#ui-p2-ice-wrap,
+#ui-p2-fizz-wrap {
+  margin-top: 4px;
+}
+
+.coop-tag {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 1.15;
+  padding: 1px 4px;
+  border-radius: 2px;
+  border: 1.5px solid var(--ink);
+  background: #130d24;
+  flex-shrink: 0;
+}
+
+.coop-tag.p1 {
+  color: var(--cyan);
+}
+
+.coop-tag.p2 {
+  color: var(--slug-coral);
+}
+
+.coop-mini-val {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 900;
+  color: #3d332c;
+  min-width: 28px;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.ice-cube.sm {
+  height: 11px;
+  border-width: 1.5px;
+}
+
+.ice-cube.sm.p2.filled {
+  background: linear-gradient(135deg, #ffd6e8 0%, var(--slug-coral) 55%, #b52463 100%);
+  box-shadow:
+    inset 1.5px 1.5px 0 rgba(255, 255, 255, 0.78),
+    inset -1.5px -1.5px 0 rgba(110, 12, 54, 0.45);
+}
+
+.bar-fill.fizz.p2 {
+  background:
+    repeating-linear-gradient(90deg, transparent 0 6px, rgba(19, 13, 36, 0.34) 6px 8px),
+    linear-gradient(90deg, #b52463, var(--slug-coral), var(--arch-yellow));
+}
+
 .thermal-row {
   margin-top: 5px;
   display: flex;
@@ -536,6 +601,16 @@ input {
   box-shadow: inset 1px 1px 0 #c4b79b;
 }
 
+.fizz-ready-btn.tag-ready {
+  background: linear-gradient(90deg, #ffe066 0%, #ff66a6 55%, #ffe066 100%);
+  color: var(--ink);
+  border-color: var(--ink);
+  box-shadow:
+    inset 2px 2px 0 rgba(255, 255, 255, 0.7),
+    0 0 12px rgba(255, 102, 166, 0.6),
+    0 2px 0 var(--ink);
+}
+
 @keyframes pulseGold {
   from {
     transform: scale(1);
@@ -578,6 +653,7 @@ input {
 }
 
 .crew-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -589,6 +665,30 @@ input {
   border-radius: 2px;
   padding: 3px;
   text-align: center;
+}
+
+.crew-owner-pill {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  z-index: 2;
+  padding: 0 4px;
+  border-radius: 2px;
+  border: 1.5px solid var(--ink);
+  background: #130d24;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 900;
+  line-height: 1.2;
+  box-shadow: 1px 1px 0 #090612;
+}
+
+.crew-owner-pill.owner-1p {
+  color: var(--cyan);
+}
+
+.crew-owner-pill.owner-2p {
+  color: var(--slug-coral);
 }
 
 .crew-card.active {
@@ -1007,13 +1107,13 @@ input {
 /* Physical Coin-Slot Control Deck */
 .coin-deck {
   display: grid;
-  grid-template-columns: auto 1fr auto auto;
+  grid-template-columns: auto 1fr auto auto auto;
   align-items: center;
-  gap: 7px;
+  gap: 5px;
   background: linear-gradient(180deg, #161224 0%, #0e0b18 100%);
   border: 2.5px solid #090612;
   border-radius: 9px;
-  padding: 7px 10px 9px;
+  padding: 7px 8px 9px;
   box-shadow:
     inset 0 2px 7px rgba(0, 0, 0, 0.82),
     inset 0 -1px 0 rgba(255, 255, 255, 0.06),
@@ -1029,7 +1129,7 @@ input {
   color: #7ee8be;
   border: 2px solid #090612;
   border-radius: 7px;
-  padding: 6px 9px;
+  padding: 6px 7px;
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 900;
@@ -1062,19 +1162,19 @@ input {
   align-items: center;
   justify-content: center;
   min-height: 36px;
-  min-width: 146px;
+  min-width: 118px;
   line-height: 1.15;
   white-space: nowrap;
-  gap: 6px;
+  gap: 5px;
   background: linear-gradient(180deg, #ff6b6b 0%, #e52e38 48%, #b91620 100%);
   color: #fff6d6;
   border: 2.5px solid #090612;
   border-radius: 8px;
-  padding: 6px 10px;
+  padding: 6px 8px;
   font-family: var(--font-mono), var(--font-body);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 900;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   text-shadow: 0 1px 2px rgba(70, 5, 10, 0.7);
   box-shadow:
     inset 0 2px 0 rgba(255, 255, 255, 0.42),
@@ -1116,12 +1216,12 @@ input {
   min-height: 36px;
   line-height: 1.15;
   white-space: nowrap;
-  gap: 8px;
+  gap: 5px;
   font-family: var(--font-mono);
   background: linear-gradient(180deg, #130e24 0%, #090612 45%, #0a0714 100%);
   border: 2px solid #352d52;
   border-radius: 7px;
-  padding: 5px 10px;
+  padding: 5px 7px;
   box-shadow:
     inset 0 2px 6px rgba(0, 0, 0, 0.92),
     inset 0 1px 0 rgba(255, 255, 255, 0.05),
@@ -1129,15 +1229,15 @@ input {
 }
 
 .credit-led-label {
-  min-width: 38px;
+  min-width: 30px;
   text-align: right;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 800;
   color: #9e93ba;
 }
 
 .credit-led-val {
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 900;
   color: var(--arch-yellow);
   text-shadow: 0 0 9px rgba(255, 201, 40, 0.78);
@@ -1153,9 +1253,9 @@ input {
   color: var(--ink);
   border: 2.5px solid #090612;
   border-radius: 8px;
-  padding: 6px 14px;
+  padding: 6px 10px;
   font-family: var(--font-mono), var(--font-body);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 900;
   box-shadow:
     inset 0 2px 0 rgba(255, 255, 255, 0.62),
@@ -1182,6 +1282,55 @@ input {
     inset 0 1px 2px rgba(112, 73, 0, 0.4),
     0 0 8px rgba(255, 201, 40, 0.28),
     0 1px 0 #704900,
+    0 2px 0 #090612;
+}
+
+.start-2p-btn {
+  cursor: pointer;
+  min-height: 36px;
+  line-height: 1.15;
+  white-space: nowrap;
+  background: linear-gradient(180deg, #ff99c8 0%, #ff66a6 52%, #d92b78 100%);
+  color: var(--ink);
+  border: 2.5px solid #090612;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-family: var(--font-mono), var(--font-body);
+  font-size: 11px;
+  font-weight: 900;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.62),
+    inset 0 -2px 3px rgba(122, 18, 64, 0.48),
+    0 0 12px rgba(255, 102, 166, 0.42),
+    0 3.5px 0 #7a1240,
+    0 5px 0 #090612;
+  transition: transform 0.06s ease, box-shadow 0.06s ease, filter 0.1s ease;
+}
+
+.start-2p-btn:hover {
+  filter: brightness(1.06);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.72),
+    inset 0 -2px 3px rgba(122, 18, 64, 0.44),
+    0 0 16px rgba(255, 102, 166, 0.65),
+    0 3.5px 0 #7a1240,
+    0 5px 0 #090612;
+}
+
+.start-2p-btn.active {
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.75),
+    0 0 16px rgba(255, 102, 166, 0.78),
+    0 3.5px 0 #7a1240,
+    0 5px 0 #090612;
+}
+
+.start-2p-btn:active {
+  transform: translateY(2.5px);
+  box-shadow:
+    inset 0 1px 2px rgba(122, 18, 64, 0.45),
+    0 0 8px rgba(255, 102, 166, 0.35),
+    0 1px 0 #7a1240,
     0 2px 0 #090612;
 }
 
@@ -2373,12 +2522,35 @@ input {
   margin-top: 2px;
 }
 
+.modes-footer.triple {
+  grid-template-columns: 1.15fr 1.1fr 0.85fr;
+}
+
+.opt-key-tabs {
+  grid-template-columns: 1fr 1fr;
+}
+
+.modal-footer-row.equal:has(> .hidden) {
+  grid-template-columns: 1fr;
+}
+
+.chassis-bar.hangar.compact .chassis-pill {
+  min-height: 27px;
+  padding: 4px 5px;
+  font-size: 10px;
+}
+
 .board-tabs.five {
   grid-template-columns: repeat(5, 1fr);
 }
 
-.board-tabs.five .arcade-tab-btn {
-  font-size: 9px;
+.board-tabs.six {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.board-tabs.five .arcade-tab-btn,
+.board-tabs.six .arcade-tab-btn {
+  font-size: 8.5px;
   padding: 4px 2px;
   min-height: 26px;
 }
@@ -3503,7 +3675,8 @@ input {
   }
 
   .coin-deck {
-    padding: 5px 6px 7px;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    padding: 6px 7px 8px;
     gap: 5px;
     border-radius: 8px;
   }
@@ -3517,6 +3690,7 @@ input {
   }
 
   .coin-btn {
+    grid-column: span 3;
     min-width: 0;
     min-height: 32px;
     font-size: 9.5px;
@@ -3526,6 +3700,7 @@ input {
   }
 
   .credit-led {
+    grid-column: span 2;
     min-height: 32px;
     padding: 4px 6px;
     gap: 4px;
@@ -3542,13 +3717,16 @@ input {
   }
 
   .dip-screw-btn {
+    grid-column: span 1;
     min-height: 32px;
-    padding: 4px 6px;
+    padding: 4px 4px;
     font-size: 9.5px;
     border-radius: 6px;
   }
 
-  .start-1p-btn {
+  .start-1p-btn,
+  .start-2p-btn {
+    grid-column: span 3;
     min-height: 32px;
     padding: 5px 8px;
     font-size: 10px;
@@ -3605,10 +3783,15 @@ input {
     min-height: 25px;
   }
 
-  .board-tabs.five .arcade-tab-btn {
+  .board-tabs.five .arcade-tab-btn,
+  .board-tabs.six .arcade-tab-btn {
     font-size: 8.5px;
     padding: 4px 1px;
     min-height: 25px;
+  }
+
+  .board-tabs.six {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .chassis-perk.hangar {

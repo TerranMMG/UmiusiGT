@@ -95,6 +95,11 @@ export type BulletStyle =
   | 'cone-shot';
 
 export interface PlayerState {
+  playerIndex: 0 | 1;
+  alive: boolean;
+  downTimer: number;
+  rescueProgress: number;
+  personalScore: number;
   x: number;
   y: number;
   vx: number;
@@ -151,6 +156,7 @@ export interface Bullet {
   grazed: boolean;
   spin: number;
   dead: boolean;
+  ownerIdx?: 0 | 1;
 }
 
 export interface Enemy {
@@ -376,6 +382,23 @@ export interface EnemySpec {
   lane?: 0 | 1 | 2;
 }
 
+export interface PlayerHudSummary {
+  alive: boolean;
+  ice: number;
+  maxIce: number;
+  heat: number;
+  fizz: number;
+  overfizz: number;
+  overfizzActive: boolean;
+  weaponLv: number;
+  chassis: ChassisId;
+  formation: Formation;
+  crew: CrewId[];
+  downTimer: number;
+  rescueProgress: number;
+  score: number;
+}
+
 export interface HudSnapshot {
   state: GameState;
   mode: GameMode;
@@ -474,4 +497,15 @@ export interface HudSnapshot {
   enemiesListed: number;
   maxCombo: number;
   stageClearBonus: number;
+
+  coopActive: boolean;
+  playersCount: 1 | 2;
+  p1Score: number;
+  p2Score: number;
+  p2: PlayerHudSummary | null;
+  tetherActive: boolean;
+  tagSuperActive: boolean;
+  tagSuperReady: boolean;
+  p2KeyBindings: KeyBindings;
+  p2Chassis: ChassisId;
 }
