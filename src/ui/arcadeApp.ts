@@ -2224,7 +2224,16 @@ export class ArcadeApp {
     if (showContinue) {
       this.q('#ui-cont-title').textContent = dict.overlays.continueTitle;
       this.q('#ui-cont-timer').textContent = String(h.continueTimer);
-      this.q('#ui-cont-prompt').textContent = `${h.coopActive ? dict.v20.continuePromptCoop : dict.overlays.continuePrompt} (${h.continuesLeft})`;
+      const contBase = h.coopActive ? dict.v20.continuePromptCoop : dict.overlays.continuePrompt;
+      const contBadge =
+        h.continuesLeft < 0
+          ? h.continuesUsed > 0
+            ? h.lang === 'zh'
+              ? `${dict.v20.unlimitedContinuesTag} · ${dict.v20.continuesUsedTag} ${h.continuesUsed} 次`
+              : `${dict.v20.unlimitedContinuesTag} · ${dict.v20.continuesUsedTag} ${h.continuesUsed}`
+            : dict.v20.unlimitedContinuesTag
+          : String(h.continuesLeft);
+      this.q('#ui-cont-prompt').textContent = `${contBase} (${contBadge})`;
       this.q('#btn-continue-yes').textContent = dict.overlays.continueBtn;
       this.q('#btn-continue-no').textContent = dict.overlays.giveUpBtn;
     }

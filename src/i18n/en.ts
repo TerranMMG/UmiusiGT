@@ -527,6 +527,8 @@ export const EN_DICT: I18nDict = {
     artNextLabel: 'NEXT',
     copyLastReplayBtn: 'COPY LAST RUN',
     clearInputBtn: 'CLEAR',
+    unlimitedContinuesTag: 'UNLIMITED',
+    continuesUsedTag: 'USED',
     artTitles: {
       'title-keyart': 'Proxima Grand Tour — Key Art',
       'portrait-umiusi': 'Great Sea Slug',

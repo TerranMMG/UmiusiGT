@@ -459,6 +459,8 @@ export interface I18nDict {
     artNextLabel: string;
     copyLastReplayBtn: string;
     clearInputBtn: string;
+    unlimitedContinuesTag: string;
+    continuesUsedTag: string;
     artTitles: Record<string, string>;
   };
   dialogues: Record<DialogueKey, DialogueLine>;

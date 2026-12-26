@@ -18,7 +18,6 @@ import {
   GAME_W,
   IPO_ACTIVE_TIME,
   IPO_CUTIN_TIME,
-  MAX_CONTINUES,
   MAX_FRAME_DT,
   MAX_WEAPON_LV,
   MEDAL_VALUES,
@@ -27,12 +26,12 @@ import {
   PLAYER_HITBOX_R,
   PLAYER_IFRAMES,
   PLAYER_SPEED,
-  PLAYER_START_ICE,
   PLAYER_START_X,
   PLAYER_START_Y,
   POINT_BLANK_R,
   STAGE_CLEAR_TALLY_TIME,
   TOTAL_LY,
+  UNLIMITED_CONTINUES,
 } from './constants.ts';
 import { DualGamepadPoller, type GamepadSample, createEmptyGamepadSample } from './input/gamepad.ts';
 import {
@@ -117,6 +116,7 @@ import {
   DEFAULT_PRACTICE_CONFIG,
   type PracticeConfig,
   buildCaravanWaves,
+  modeAllowsUnlimitedContinues,
   sanitizePracticeConfig,
 } from './systems/modes.ts';
 import {
@@ -360,7 +360,7 @@ export class UmiusiEngine {
 
   private arches = 0;
   private enemiesListed = 0;
-  private continuesLeft = MAX_CONTINUES;
+  private continuesLeft = UNLIMITED_CONTINUES;
   private continuesUsed = 0;
   private continueTimer = CONTINUE_SECONDS;
   private stageClearBonus = 0;
@@ -1352,7 +1352,7 @@ export class UmiusiEngine {
       this.arches = 0;
       this.enemiesListed = 0;
       this.playTimeSec = 0;
-      this.continuesLeft = MAX_CONTINUES;
+      this.continuesLeft = UNLIMITED_CONTINUES;
       this.continuesUsed = 0;
       this.stageClearBonus = 0;
       this.stageArches = 0;
@@ -1568,8 +1568,7 @@ export class UmiusiEngine {
     this.bossRushDelay = 0;
     this.runElapsedMs = 0;
     this.caravanTimeLeft = CARAVAN_DURATION_SEC;
-    this.continuesLeft =
-      mode === 'boss_rush' || mode === 'caravan' || mode === 'daily' ? 0 : MAX_CONTINUES;
+    this.continuesLeft = modeAllowsUnlimitedContinues(mode) ? UNLIMITED_CONTINUES : 0;
     this.continuesUsed = 0;
     this.stageClearBonus = 0;
     this.stageArches = 0;
@@ -1935,11 +1934,11 @@ export class UmiusiEngine {
   }
 
   public useContinue(): void {
-    if (this.state !== 'continue' || this.continuesLeft <= 0) return;
+    if (this.state !== 'continue' || this.continuesLeft === 0) return;
     this.audio.unlock();
     this.audio.playSfx('coin');
     this.audio.playSfx('powerup');
-    this.continuesLeft -= 1;
+    if (this.continuesLeft > 0) this.continuesLeft -= 1;
     this.continuesUsed += 1;
     this.stageContinuesUsed += 1;
     if (this.currentLoop === 2) this.loop2ContinuesUsed += 1;
@@ -1947,12 +1946,12 @@ export class UmiusiEngine {
     this.stageRescueCounts = [0, 0];
     for (const p of this.players) {
       p.alive = true;
-      p.ice = Math.min(p.maxIce, PLAYER_START_ICE);
-      p.fizz = 75;
+      p.ice = p.maxIce;
+      p.fizz = Math.max(p.fizz, 80);
       p.heat = 0;
       p.downTimer = 0;
       p.rescueProgress = 0;
-      p.iframeTimer = 2.8;
+      p.iframeTimer = 3.0;
       this.clearEnemyBulletsToFries(p.x, p.y, 900, false);
     }
     this.syncCoopCrewSplit();
@@ -2003,7 +2002,7 @@ export class UmiusiEngine {
     this.arches = 0;
     this.enemiesListed = 0;
     this.playTimeSec = 0;
-    this.continuesLeft = MAX_CONTINUES;
+    this.continuesLeft = UNLIMITED_CONTINUES;
     this.continuesUsed = 0;
     this.stageClearBonus = 0;
     this.stageArches = 0;
@@ -4559,7 +4558,7 @@ export class UmiusiEngine {
         p.downTimer = COOP_QUICK_RESCUE_SEC;
         p.rescueProgress = 0;
         this.syncCoopCrewSplit();
-      } else if (this.continuesLeft > 0) {
+      } else if (this.continuesLeft !== 0) {
         this.state = 'continue';
         this.continueTimer = CONTINUE_SECONDS;
       } else {

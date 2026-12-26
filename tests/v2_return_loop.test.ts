@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { UNLIMITED_CONTINUES } from '../src/game/constants.ts';
 import {
   loadLeaderboard,
   loadSettings,
@@ -19,6 +20,7 @@ import { DEFAULT_DIP_SETTINGS } from '../src/game/systems/dip.ts';
 import {
   BOSS_RUSH_ENCOUNTERS,
   BOSS_RUSH_EX_ENCOUNTERS,
+  modeAllowsUnlimitedContinues,
   sanitizePracticeConfig,
 } from '../src/game/systems/modes.ts';
 import { computeFinalRank } from '../src/game/systems/ranking.ts';
@@ -532,8 +534,8 @@ test('createBoss constructs drive-thru-boss and tlb-fortress with expected HP, p
   }
 
   const tlb = createBoss('tlb-fortress', 3, 0);
-  assert.equal(tlb.maxHp, 26000);
-  assert.equal(tlb.hp, 26000);
+  assert.equal(tlb.maxHp, 21500);
+  assert.equal(tlb.hp, 21500);
   assert.equal(tlb.totalPhases, 4);
   assert.equal(tlb.parts.length, 3);
   assert.deepEqual(
@@ -541,8 +543,8 @@ test('createBoss constructs drive-thru-boss and tlb-fortress with expected HP, p
     ['tlb-l', 'tlb-r', 'tlb-core'],
   );
   for (const mod of tlb.parts) {
-    assert.equal(mod.maxHp, 3600);
-    assert.equal(mod.hp, 3600);
+    assert.equal(mod.maxHp, 3000);
+    assert.equal(mod.hp, 3000);
   }
 });
 
@@ -552,7 +554,7 @@ test('createBoss constructs drive-thru-boss and tlb-fortress with expected HP, p
 
 test('nextBossPhaseFloor returns exact 4-phase thresholds for TLB fortress', () => {
   const base = createBoss('tlb-fortress', 3, 0);
-  assert.equal(base.maxHp, 26000);
+  assert.equal(base.maxHp, 21500);
 
   assert.equal(nextBossPhaseFloor({ ...base, phase: 1 }), Math.ceil(base.maxHp * 0.75));
   assert.equal(nextBossPhaseFloor({ ...base, phase: 2 }), Math.ceil(base.maxHp * 0.5));
@@ -782,12 +784,12 @@ test('hauler-boss, burger-boss, and emperor-boss have trimmed HP values', () => 
   }
 
   const emperor = createBoss('emperor-boss', 2, 0);
-  assert.equal(emperor.maxHp, 15000);
-  assert.equal(emperor.hp, 15000);
+  assert.equal(emperor.maxHp, 12800);
+  assert.equal(emperor.hp, 12800);
   assert.equal(emperor.parts.length, 2);
   for (const part of emperor.parts) {
-    assert.equal(part.maxHp, 2500);
-    assert.equal(part.hp, 2500);
+    assert.equal(part.maxHp, 2200);
+    assert.equal(part.hp, 2200);
   }
 });
 
@@ -1023,4 +1025,188 @@ test('resolveBulletHitBoss scales drive-thru-boss hull damage by alive horn coun
     pt.alive = false;
   }
   assert.equal(hitHull(zeroHorns), 100);
+});
+
+// ---------------------------------------------------------------------------
+// 8. 5-boss HP curve, emperor/TLB distinctness & unlimited continues
+// ---------------------------------------------------------------------------
+
+test('all 5 bosses follow a strictly ascending HP curve', () => {
+  const hauler = createBoss('hauler-boss', 0, 0);
+  const burger = createBoss('burger-boss', 1, 0);
+  const emperor = createBoss('emperor-boss', 2, 0);
+  const driveThru = createBoss('drive-thru-boss', 3, 0);
+  const tlb = createBoss('tlb-fortress', 3, 0);
+
+  assert.equal(hauler.maxHp, 3600);
+  assert.equal(burger.maxHp, 7000);
+  assert.equal(emperor.maxHp, 12800);
+  assert.equal(driveThru.maxHp, 16500);
+  assert.equal(tlb.maxHp, 21500);
+
+  assert.ok(
+    hauler.maxHp < burger.maxHp &&
+      burger.maxHp < emperor.maxHp &&
+      emperor.maxHp < driveThru.maxHp &&
+      driveThru.maxHp < tlb.maxHp,
+    'boss maxHp values must be strictly ascending',
+  );
+});
+
+test('emperor-boss Phase 1 emits zero arch-boom bullets while emitting orb-red', () => {
+  const targets = [{ x: 270, y: 560, iframeTimer: 0 }];
+  const styles = new Set<BulletStyle>();
+  const cb = {
+    ...makeNoopBossStepCallbacks(),
+    spawnBullet: (style: BulletStyle) => {
+      styles.add(style);
+    },
+  };
+
+  const boss = centerBossForTest(createBoss('emperor-boss', 2, 0));
+  boss.phase = 1;
+  boss.hp = boss.maxHp;
+  boss.burstIndex = 0;
+  boss.patternTimer = 0;
+
+  for (let step = 0; step < 400; step++) {
+    updateBossState(boss, 0.016, targets, cb);
+  }
+
+  assert.equal(styles.has('arch-boom'), false, 'emperor-boss Phase 1 should not emit arch-boom');
+  assert.equal(styles.has('orb-red'), true, 'emperor-boss Phase 1 should emit orb-red');
+});
+
+test('tlb-fortress Phase 2 emits opposing flank cone-shot pincers and warns >= 0.78s', () => {
+  const targets = [{ x: 270, y: 560, iframeTimer: 0 }];
+  let sawLeftCone = false;
+  let sawRightCone = false;
+  let enteredWarn = false;
+  let warnTimer = 0;
+
+  const boss = centerBossForTest(createBoss('tlb-fortress', 3, 0));
+  boss.phase = 2;
+  boss.hp = Math.ceil(boss.maxHp * 0.7);
+  boss.burstIndex = 0;
+  boss.patternTimer = 0;
+  boss.laserState = 'idle';
+  boss.laserTimer = 0;
+
+  const cb = {
+    ...makeNoopBossStepCallbacks(),
+    spawnBullet: (style: BulletStyle, x: number) => {
+      if (style === 'cone-shot') {
+        if (x < boss.x - 40) sawLeftCone = true;
+        if (x > boss.x + 40) sawRightCone = true;
+      }
+    },
+  };
+
+  for (let step = 0; step < 400; step++) {
+    updateBossState(boss, 0.016, targets, cb);
+    if (!enteredWarn && boss.laserState === 'warn') {
+      enteredWarn = true;
+      warnTimer = boss.laserTimer;
+    }
+  }
+
+  assert.equal(sawLeftCone, true, 'tlb-fortress Phase 2 should emit left flank cone-shot');
+  assert.equal(sawRightCone, true, 'tlb-fortress Phase 2 should emit right flank cone-shot');
+  assert.equal(enteredWarn, true, 'tlb-fortress Phase 2 should enter laserState === "warn"');
+  assert.ok(warnTimer >= 0.78, `tlb-fortress Phase 2 laserTimer ${warnTimer} should be >= 0.78s`);
+});
+
+test('tlb-fortress Phase 3 alternates cheese-ring on even main bursts and orb-orange on odd main bursts', () => {
+  const targets = [{ x: 270, y: 560, iframeTimer: 0 }];
+  const boss = centerBossForTest(createBoss('tlb-fortress', 3, 0));
+  boss.phase = 3;
+  boss.hp = Math.ceil(boss.maxHp * 0.45);
+  boss.burstIndex = 0;
+  boss.patternTimer = 0;
+  for (const pt of boss.parts) {
+    pt.alive = false;
+  }
+
+  let tickStyles = new Set<BulletStyle>();
+  const cb = {
+    ...makeNoopBossStepCallbacks(),
+    spawnBullet: (style: BulletStyle) => {
+      tickStyles.add(style);
+    },
+  };
+
+  let sawEvenBurst = false;
+  let sawOddBurst = false;
+  for (let step = 0; step < 500; step++) {
+    tickStyles = new Set<BulletStyle>();
+    const prevBurst = boss.burstIndex;
+    updateBossState(boss, 0.016, targets, cb);
+    if (boss.burstIndex > prevBurst) {
+      assert.equal(
+        tickStyles.has('cheese-ring') && tickStyles.has('orb-orange'),
+        false,
+        `burst ${boss.burstIndex} should not emit both cheese-ring and orb-orange`,
+      );
+      if (boss.burstIndex % 2 === 0) {
+        sawEvenBurst = true;
+        assert.equal(tickStyles.has('cheese-ring'), true, `even burst ${boss.burstIndex} should emit cheese-ring`);
+        assert.equal(tickStyles.has('orb-orange'), false, `even burst ${boss.burstIndex} should not emit orb-orange`);
+      } else {
+        sawOddBurst = true;
+        assert.equal(tickStyles.has('orb-orange'), true, `odd burst ${boss.burstIndex} should emit orb-orange`);
+        assert.equal(tickStyles.has('cheese-ring'), false, `odd burst ${boss.burstIndex} should not emit cheese-ring`);
+      }
+    }
+  }
+
+  assert.equal(sawEvenBurst, true, 'expected to observe at least one even main burst in Phase 3');
+  assert.equal(sawOddBurst, true, 'expected to observe at least one odd main burst in Phase 3');
+});
+
+test('tlb-fortress Phase 4 emits at most 2 arch-boom bullets per single burst', () => {
+  const targets = [{ x: 270, y: 560, iframeTimer: 0 }];
+  const boss = centerBossForTest(createBoss('tlb-fortress', 3, 0));
+  boss.phase = 4;
+  boss.hp = Math.ceil(boss.maxHp * 0.15);
+  boss.burstIndex = 0;
+  boss.patternTimer = 0;
+  for (const pt of boss.parts) {
+    pt.alive = false;
+  }
+
+  let archBoomThisTick = 0;
+  const cb = {
+    ...makeNoopBossStepCallbacks(),
+    spawnBullet: (style: BulletStyle) => {
+      if (style === 'arch-boom') archBoomThisTick += 1;
+    },
+  };
+
+  let sawArchBoom = false;
+  for (let step = 0; step < 500; step++) {
+    archBoomThisTick = 0;
+    const prevBurst = boss.burstIndex;
+    updateBossState(boss, 0.016, targets, cb);
+    if (boss.burstIndex > prevBurst) {
+      assert.ok(
+        archBoomThisTick <= 2,
+        `burst ${boss.burstIndex} emitted ${archBoomThisTick} arch-boom bullets (expected <= 2)`,
+      );
+      if (archBoomThisTick > 0) sawArchBoom = true;
+    }
+  }
+
+  assert.equal(sawArchBoom, true, 'expected tlb-fortress Phase 4 to emit arch-boom on some bursts');
+});
+
+test('UNLIMITED_CONTINUES and modeAllowsUnlimitedContinues enforce per-mode continue rules', () => {
+  assert.equal(UNLIMITED_CONTINUES, -1);
+
+  assert.equal(modeAllowsUnlimitedContinues('campaign'), true);
+  assert.equal(modeAllowsUnlimitedContinues('endless'), true);
+  assert.equal(modeAllowsUnlimitedContinues('practice'), true);
+
+  assert.equal(modeAllowsUnlimitedContinues('boss_rush'), false);
+  assert.equal(modeAllowsUnlimitedContinues('caravan'), false);
+  assert.equal(modeAllowsUnlimitedContinues('daily'), false);
 });

@@ -527,6 +527,8 @@ export const ZH_DICT: I18nDict = {
     artNextLabel: '下一张',
     copyLastReplayBtn: '复制上局录像码',
     clearInputBtn: '清空',
+    unlimitedContinuesTag: '无限续币',
+    continuesUsedTag: '已续',
     artTitles: {
       'title-keyart': '比邻星远航 · 主视觉',
       'portrait-umiusi': '伟大海蛞蝓',

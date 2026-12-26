@@ -30,6 +30,7 @@ export const IPO_CUTIN_TIME = 1.15;
 export const IPO_ACTIVE_TIME = 1.85;
 
 export const MAX_CONTINUES = 3;
+export const UNLIMITED_CONTINUES = -1;
 export const CONTINUE_SECONDS = 9;
 export const MAX_WEAPON_LV = 5;
 export const TOTAL_LY = 4.24;

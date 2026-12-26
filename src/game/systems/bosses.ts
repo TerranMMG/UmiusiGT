@@ -250,24 +250,31 @@ export function updateBossState(
       } else {
         pt.fireTimer = isTlb
           ? b.phase >= 3
-            ? 1.15
-            : 1.42
+            ? 1.48
+            : 1.75
           : isEmperor
             ? b.phase >= 2
-              ? 1.3
-              : 1.62
+              ? 1.48
+              : 1.72
             : 1.5;
         const target = pickNearestTarget(tx, ty, targets);
         if (target) {
           const a = Math.atan2(target.y - ty, target.x - tx);
-          const speed = isTlb ? 222 : isEmperor ? 204 : 192;
-          const style: BulletStyle =
-            isTlb && pt.id === 'tlb-core'
+          const speed = isTlb ? 212 : isEmperor ? 196 : 192;
+          const style: BulletStyle = isTlb
+            ? pt.id === 'tlb-core'
               ? 'ketchup'
-              : isEmperor || isTlb
-                ? 'orb-red'
-                : 'orb-orange';
-          const spread = isTlb && b.phase >= 3 ? [-0.28, 0, 0.28] : [-0.26, 0.26];
+              : 'orb-red'
+            : isEmperor
+              ? 'orb-red'
+              : 'orb-orange';
+          const spread = isTlb
+            ? pt.id === 'tlb-core'
+              ? b.phase >= 3
+                ? [-0.18, 0.18]
+                : [0]
+              : [-0.24, 0.24]
+            : [-0.26, 0.26];
           for (const d of spread) {
             cb.spawnBullet(style, tx, ty + 10, Math.cos(a + d) * speed, Math.sin(a + d) * speed, 6);
           }
@@ -328,8 +335,8 @@ export function updateBossState(
           );
         }
       } else {
-        b.patternTimer = 0.96;
-        const count = 14;
+        b.patternTimer = 1.04;
+        const count = 10;
         const baseA = b.burstIndex * 0.22;
         for (let i = 0; i < count; i++) {
           const a = baseA + (i / count) * Math.PI * 2;
@@ -445,105 +452,29 @@ export function updateBossState(
       }
     } else if (b.kind === 'tlb-fortress') {
       if (b.phase === 1) {
-        // Phase 1: Grand Opening — twin arch-boom pendulum + double-spiral red/orange rings
-        b.patternTimer = 0.82;
+        // Phase 1: Grand Arch Pendulum
+        b.patternTimer = 0.90;
         const swing = Math.sin(b.age * 2.2) * 38;
-        cb.spawnBullet('arch-boom', b.x - 56, b.y + 12, -80 + swing, 202, 11);
-        cb.spawnBullet('arch-boom', b.x + 56, b.y + 12, 80 + swing, 202, 11);
-        const count = 10;
+        cb.spawnBullet('arch-boom', b.x - 56, b.y + 12, -80 + swing, 196, 11);
+        cb.spawnBullet('arch-boom', b.x + 56, b.y + 12, 80 + swing, 196, 11);
+        const count = 8;
         for (let i = 0; i < count; i++) {
-          const a1 = b.age * 1.9 + (i / count) * Math.PI * 2;
-          const a2 = -b.age * 1.5 + (i / count) * Math.PI * 2;
-          cb.spawnBullet('orb-red', b.x, b.y + 8, Math.cos(a1) * 192, Math.sin(a1) * 192, 6);
-          if (i % 2 === 0) {
-            cb.spawnBullet('orb-orange', b.x, b.y + 8, Math.cos(a2) * 162, Math.sin(a2) * 162, 6);
-          }
+          const a = b.age * 1.9 + (i / count) * Math.PI * 2;
+          cb.spawnBullet('orb-red', b.x, b.y + 8, Math.cos(a) * 186, Math.sin(a) * 186, 6);
         }
       } else if (b.phase === 2) {
-        // Phase 2: Rush-Hour Drive-Thru — alternating lane warning lasers + aimed ketchup volleys
-        b.patternTimer = 0.78;
+        // Phase 2: Orbital Flank Pincer & Lane Scanner
+        b.patternTimer = 0.86;
         if (b.burstIndex % 3 === 0 && b.laserState === 'idle') {
           b.laserState = 'warn';
-          b.laserTimer = 0.8;
+          b.laserTimer = 0.84;
           b.laserX = LANE_CENTERS[(Math.floor(b.burstIndex / 3) + (aimTarget && aimTarget.x < 180 ? 0 : 1)) % 3];
         }
-        for (let i = -2; i <= 2; i++) {
-          cb.spawnBullet(
-            'ketchup',
-            b.x,
-            b.y + 22,
-            Math.cos(aim + i * 0.19) * 248,
-            Math.sin(aim + i * 0.19) * 248,
-            6,
-          );
+        for (const a of [Math.PI * 0.5 - 0.34, Math.PI * 0.5 - 0.18, Math.PI * 0.5 - 0.02]) {
+          cb.spawnBullet('cone-shot', b.x - 72, b.y + 14, Math.cos(a) * 198, Math.sin(a) * 198, 6);
         }
-        if (b.burstIndex % 2 === 1) {
-          for (let i = 0; i < 8; i++) {
-            const a = b.age * 1.7 + (i / 8) * Math.PI * 2;
-            cb.spawnBullet('cheese-ring', b.x, b.y + 10, Math.cos(a) * 174, Math.sin(a) * 174, 6);
-          }
-        }
-      } else if (b.phase === 3) {
-        // Phase 3: Hostile Takeover Overdrive — counter-rotating petal rings + periodic heatwave pulse
-        b.patternTimer = 0.66;
-        if (b.burstIndex % 6 === 1) {
-          cb.onHeatwavePulse?.();
-        }
-        for (let i = 0; i < 8; i++) {
-          const a = b.age * 2.4 + (i / 8) * Math.PI * 2;
-          cb.spawnBullet('orb-orange', b.x, b.y + 8, Math.cos(a) * 210, Math.sin(a) * 210, 6);
-        }
-        for (let i = 0; i < 6; i++) {
-          const a = -b.age * 2.1 + (i / 6) * Math.PI * 2;
-          cb.spawnBullet('cone-shot', b.x, b.y + 8, Math.cos(a) * 175, Math.sin(a) * 175, 6);
-        }
-        if (b.burstIndex % 4 === 0 && b.laserState === 'idle') {
-          b.laserState = 'warn';
-          b.laserTimer = 0.8;
-          b.laserX = aimTarget ? snapToLaneCenter(aimTarget.x) : LANE_CENTERS[1];
-        }
-      } else {
-        // Phase 4: Final Listing Bell — dense grazeable golden-spiral + bell-ring waves
-        b.patternTimer = 0.49;
-        const petals = 10;
-        for (let i = 0; i < petals; i++) {
-          const a = b.age * 2.8 + (i / petals) * Math.PI * 2;
-          cb.spawnBullet(
-            i % 2 === 0 ? 'cone-shot' : 'orb-orange',
-            b.x,
-            b.y + 6,
-            Math.cos(a) * 220,
-            Math.sin(a) * 220,
-            6,
-          );
-        }
-        if (b.burstIndex % 3 === 0) {
-          for (const vx of [-114, -44, 44, 114]) {
-            cb.spawnBullet('arch-boom', b.x + (vx < 0 ? -56 : 56), b.y + 10, vx, 212, 11);
-          }
-        }
-        if (b.burstIndex % 5 === 0) {
-          for (let i = -2; i <= 2; i++) {
-            cb.spawnBullet(
-              'ketchup',
-              b.x,
-              b.y + 20,
-              Math.cos(aim + i * 0.18) * 255,
-              Math.sin(aim + i * 0.18) * 255,
-              6,
-            );
-          }
-        }
-      }
-    } else {
-      if (b.phase === 1) {
-        b.patternTimer = 0.96;
-        cb.spawnBullet('arch-boom', b.x - 56, b.y + 10, -78, 196, 11);
-        cb.spawnBullet('arch-boom', b.x + 56, b.y + 10, 78, 196, 11);
-        const count = 12;
-        for (let i = 0; i < count; i++) {
-          const a = (i / count) * Math.PI * 2 + b.burstIndex * 0.28;
-          cb.spawnBullet('orb-red', b.x, b.y + 10, Math.cos(a) * 182, Math.sin(a) * 182, 6);
+        for (const a of [Math.PI * 0.5 + 0.02, Math.PI * 0.5 + 0.18, Math.PI * 0.5 + 0.34]) {
+          cb.spawnBullet('cone-shot', b.x + 72, b.y + 14, Math.cos(a) * 198, Math.sin(a) * 198, 6);
         }
         if (b.burstIndex % 2 === 0) {
           for (let i = -1; i <= 1; i++) {
@@ -551,26 +482,103 @@ export function updateBossState(
               'ketchup',
               b.x,
               b.y + 22,
-              Math.cos(aim + i * 0.24) * 228,
-              Math.sin(aim + i * 0.24) * 228,
+              Math.cos(aim + i * 0.20) * 236,
+              Math.sin(aim + i * 0.20) * 236,
+              6,
+            );
+          }
+        }
+      } else if (b.phase === 3) {
+        // Phase 3: Solar Lattice Overdrive
+        b.patternTimer = 0.78;
+        if (b.burstIndex % 6 === 1) {
+          cb.onHeatwavePulse?.();
+        }
+        if (b.burstIndex % 2 === 0) {
+          for (let i = 0; i < 8; i++) {
+            const a = b.age * 1.9 + (i / 8) * Math.PI * 2;
+            cb.spawnBullet('cheese-ring', b.x, b.y + 8, Math.cos(a) * 184, Math.sin(a) * 184, 6);
+          }
+        } else {
+          for (let i = 0; i < 8; i++) {
+            const a = b.age * 1.9 + ((i + 0.5) / 8) * Math.PI * 2;
+            cb.spawnBullet('orb-orange', b.x, b.y + 8, Math.cos(a) * 198, Math.sin(a) * 198, 6);
+          }
+        }
+        if (b.burstIndex % 4 === 0 && b.laserState === 'idle') {
+          b.laserState = 'warn';
+          b.laserTimer = 0.84;
+          b.laserX = aimTarget ? snapToLaneCenter(aimTarget.x) : LANE_CENTERS[1];
+        }
+      } else {
+        // Phase 4: Final Golden Bell Symphony
+        b.patternTimer = 0.64;
+        const petals = 8;
+        for (let i = 0; i < petals; i++) {
+          const a = b.age * 2.8 + (i / petals) * Math.PI * 2;
+          cb.spawnBullet(
+            i % 2 === 0 ? 'cone-shot' : 'orb-orange',
+            b.x,
+            b.y + 6,
+            Math.cos(a) * 208,
+            Math.sin(a) * 208,
+            6,
+          );
+        }
+        if (b.burstIndex % 3 === 0) {
+          cb.spawnBullet('arch-boom', b.x - 56, b.y + 10, -92, 204, 11);
+          cb.spawnBullet('arch-boom', b.x + 56, b.y + 10, 92, 204, 11);
+        }
+        if (b.burstIndex % 5 === 0) {
+          for (let i = -1; i <= 1; i++) {
+            cb.spawnBullet(
+              'ketchup',
+              b.x,
+              b.y + 20,
+              Math.cos(aim + i * 0.19) * 240,
+              Math.sin(aim + i * 0.19) * 240,
+              6,
+            );
+          }
+        }
+      }
+    } else {
+      if (b.phase === 1) {
+        // Phase 1: Proxima Solar Flare Ring
+        b.patternTimer = 1.06;
+        const count = 10;
+        const spd = b.burstIndex % 2 === 0 ? 178 : 152;
+        for (let i = 0; i < count; i++) {
+          const a = (i / count) * Math.PI * 2 + b.burstIndex * 0.28;
+          cb.spawnBullet('orb-red', b.x, b.y + 10, Math.cos(a) * spd, Math.sin(a) * spd, 6);
+        }
+        if (b.burstIndex % 2 === 0) {
+          for (let i = -1; i <= 1; i++) {
+            cb.spawnBullet(
+              'ketchup',
+              b.x,
+              b.y + 22,
+              Math.cos(aim + i * 0.24) * 220,
+              Math.sin(aim + i * 0.24) * 220,
               6,
             );
           }
         }
       } else if (b.phase === 2) {
-        b.patternTimer = 0.76;
+        // Phase 2: Solar Pinwheel
+        b.patternTimer = 0.86;
         if (b.burstIndex % 5 === 0 && b.laserState === 'idle') {
           b.laserState = 'warn';
-          b.laserTimer = 0.85;
+          b.laserTimer = 0.88;
           b.laserX = aimTarget ? aimTarget.x : b.x;
         }
-        for (let i = 0; i < 8; i++) {
-          const a = b.age * 2.1 + (i / 8) * Math.PI * 2;
-          cb.spawnBullet('orb-orange', b.x, b.y + 6, Math.cos(a) * 192, Math.sin(a) * 192, 6);
+        for (let i = 0; i < 6; i++) {
+          const a = b.age * 2.1 + (i / 6) * Math.PI * 2;
+          cb.spawnBullet('orb-orange', b.x, b.y + 6, Math.cos(a) * 182, Math.sin(a) * 182, 6);
         }
-        for (let i = 0; i < 5; i++) {
-          const a = -b.age * 1.7 + (i / 5) * Math.PI * 2;
-          cb.spawnBullet('cone-shot', b.x, b.y + 6, Math.cos(a) * 156, Math.sin(a) * 156, 6);
+        for (let i = 0; i < 4; i++) {
+          const a = -b.age * 1.7 + (i / 4) * Math.PI * 2;
+          cb.spawnBullet('cone-shot', b.x, b.y + 6, Math.cos(a) * 148, Math.sin(a) * 148, 6);
         }
         if (b.burstIndex % 3 === 0 && b.laserState !== 'fire') {
           for (const d of [-0.22, 0, 0.22]) {
@@ -578,46 +586,47 @@ export function updateBossState(
               'ketchup',
               b.x,
               b.y + 24,
-              Math.cos(aim + d) * 228,
-              Math.sin(aim + d) * 228,
+              Math.cos(aim + d) * 220,
+              Math.sin(aim + d) * 220,
               6,
             );
           }
         }
       } else {
-        b.patternTimer = 0.58;
-        const petals = b.laserState === 'fire' ? 6 : 9;
+        // Phase 3: Sunburst Petal Finale
+        b.patternTimer = 0.72;
+        const petals = b.laserState === 'fire' ? 5 : 7;
         for (let i = 0; i < petals; i++) {
           const a = b.age * 2.7 + (i / petals) * Math.PI * 2;
           cb.spawnBullet(
             i % 2 === 0 ? 'cone-shot' : 'orb-orange',
             b.x,
             b.y + 4,
-            Math.cos(a) * 204,
-            Math.sin(a) * 204,
+            Math.cos(a) * 196,
+            Math.sin(a) * 196,
             6,
           );
         }
         if (b.burstIndex % 4 === 0) {
-          for (const vx of [-96, 96]) {
-            cb.spawnBullet('arch-boom', b.x + (vx < 0 ? -56 : 56), b.y + 10, vx, 198, 11);
+          for (const vx of [-92, 92]) {
+            cb.spawnBullet('arch-boom', b.x + (vx < 0 ? -56 : 56), b.y + 10, vx, 194, 11);
           }
         }
         if (b.burstIndex % 5 === 0 && b.laserState !== 'fire') {
-          for (let i = -2; i <= 2; i++) {
+          for (let i = -1; i <= 1; i++) {
             cb.spawnBullet(
               'ketchup',
               b.x,
               b.y + 20,
-              Math.cos(aim + i * 0.19) * 232,
-              Math.sin(aim + i * 0.19) * 232,
+              Math.cos(aim + i * 0.19) * 224,
+              Math.sin(aim + i * 0.19) * 224,
               6,
             );
           }
         }
         if (b.burstIndex % 7 === 0 && b.laserState === 'idle') {
           b.laserState = 'warn';
-          b.laserTimer = 0.85;
+          b.laserTimer = 0.88;
           b.laserX = aimTarget ? aimTarget.x : b.x;
         }
       }

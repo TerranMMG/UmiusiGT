@@ -1,5 +1,17 @@
 import { GAME_W } from '../constants.ts';
-import type { BossKind, CrewId, EnemyKind, EnemySpec, FormationMotion, WaveEvent } from '../types.ts';
+import type {
+  BossKind,
+  CrewId,
+  EnemyKind,
+  EnemySpec,
+  FormationMotion,
+  GameMode,
+  WaveEvent,
+} from '../types.ts';
+
+export function modeAllowsUnlimitedContinues(mode: GameMode): boolean {
+  return mode === 'campaign' || mode === 'endless' || mode === 'practice';
+}
 
 export interface PracticeConfig {
   stageIndex: 0 | 1 | 2 | 3 | 4;

@@ -1237,8 +1237,8 @@ export function createBoss(kind: BossKind, stageIndex: number, endlessLoop: numb
     };
   }
   if (kind === 'tlb-fortress') {
-    const maxHp = Math.round(26000 * scale);
-    const modHp = Math.round(3600 * scale);
+    const maxHp = Math.round(21500 * scale);
+    const modHp = Math.round(3000 * scale);
     const parts: BossPart[] = [
       {
         id: 'tlb-l',
@@ -1303,8 +1303,8 @@ export function createBoss(kind: BossKind, stageIndex: number, endlessLoop: numb
       laserX: GAME_W / 2,
     };
   }
-  const maxHp = Math.round(15000 * scale);
-  const towerHp = Math.round(2500 * scale);
+  const maxHp = Math.round(12800 * scale);
+  const towerHp = Math.round(2200 * scale);
   const parts: BossPart[] = [
     {
       id: 'tower-l',
