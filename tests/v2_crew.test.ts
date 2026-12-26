@@ -7,6 +7,12 @@ import { fileURLToPath } from 'node:url';
 import { ArtRegistry, type ArtId } from '../src/game/render/artRegistry.ts';
 import { getFallbackArtDataUri } from '../src/game/render/comicFallbackArt.ts';
 import {
+  FIELD_GUIDE_BOSS_ORDER,
+  FIELD_GUIDE_ENEMY_ORDER,
+  FIELD_GUIDE_PICKUP_ORDER,
+  getFieldGuideSpriteUrl,
+} from '../src/game/render/fieldGuideSprites.ts';
+import {
   ALL_CREW_V2,
   COMPANION_POOL,
   CREW_PRESETS,
@@ -66,6 +72,17 @@ const FORBIDDEN_TERMS: readonly string[] = [
   'Oblivionis',
   'BanG Dream',
   'MyGO',
+];
+
+const SENSITIVE_WORKPLACE_TERMS: readonly string[] = [
+  '欠薪',
+  '讨薪',
+  '工资',
+  '薪水',
+  '劳资',
+  'payroll',
+  'salary',
+  'wages',
 ];
 
 function collectStrings(value: unknown, prefix = '', out: Array<[string, string]> = []): Array<[string, string]> {
@@ -335,6 +352,79 @@ test('ZH and EN localization include non-empty v2.0 crew / dialogue entries and 
         serialized.includes(term.toLowerCase()),
         false,
         `${lang}_DICT must not mention forbidden term "${term}"`,
+      );
+    }
+  }
+});
+
+test('Gallery Field Guide orders, headless sprite helper, ZH/EN completeness, and content guardrails', () => {
+  assert.equal(FIELD_GUIDE_ENEMY_ORDER.length, 11);
+  assert.equal(new Set(FIELD_GUIDE_ENEMY_ORDER).size, 11);
+  assert.equal(FIELD_GUIDE_BOSS_ORDER.length, 5);
+  assert.equal(new Set(FIELD_GUIDE_BOSS_ORDER).size, 5);
+  assert.equal(FIELD_GUIDE_PICKUP_ORDER.length, 6);
+  assert.equal(new Set(FIELD_GUIDE_PICKUP_ORDER).size, 6);
+
+  assert.equal(getFieldGuideSpriteUrl('snail'), '');
+
+  const requiredTabs = ['crew', 'enemies', 'bosses', 'pickups'] as const;
+  const requiredFields = ['name', 'tag', 'spec', 'fact'] as const;
+
+  for (const [lang, dict] of [
+    ['ZH', ZH_DICT],
+    ['EN', EN_DICT],
+  ] as const) {
+    const fg = dict.v20.fieldGuide;
+    assert.ok(fg, `${lang}.v20.fieldGuide should be defined`);
+
+    for (const tab of requiredTabs) {
+      assert.equal(typeof fg.tabs[tab], 'string', `${lang}.v20.fieldGuide.tabs.${tab} should be a string`);
+      assert.ok(fg.tabs[tab].trim().length > 0, `${lang}.v20.fieldGuide.tabs.${tab} should be non-empty`);
+    }
+
+    assert.equal(Object.keys(fg.enemies).length, 11, `${lang}.v20.fieldGuide.enemies should have 11 entries`);
+    for (const id of FIELD_GUIDE_ENEMY_ORDER) {
+      const entry = fg.enemies[id];
+      assert.ok(entry, `${lang}.v20.fieldGuide.enemies.${id} should exist`);
+      for (const field of requiredFields) {
+        assert.equal(typeof entry[field], 'string', `${lang}.v20.fieldGuide.enemies.${id}.${field} should be a string`);
+        assert.ok(entry[field].trim().length > 0, `${lang}.v20.fieldGuide.enemies.${id}.${field} should be non-empty`);
+      }
+    }
+
+    assert.equal(Object.keys(fg.bosses).length, 5, `${lang}.v20.fieldGuide.bosses should have 5 entries`);
+    for (const id of FIELD_GUIDE_BOSS_ORDER) {
+      const entry = fg.bosses[id];
+      assert.ok(entry, `${lang}.v20.fieldGuide.bosses.${id} should exist`);
+      for (const field of requiredFields) {
+        assert.equal(typeof entry[field], 'string', `${lang}.v20.fieldGuide.bosses.${id}.${field} should be a string`);
+        assert.ok(entry[field].trim().length > 0, `${lang}.v20.fieldGuide.bosses.${id}.${field} should be non-empty`);
+      }
+    }
+
+    assert.equal(Object.keys(fg.pickups).length, 6, `${lang}.v20.fieldGuide.pickups should have 6 entries`);
+    for (const id of FIELD_GUIDE_PICKUP_ORDER) {
+      const entry = fg.pickups[id];
+      assert.ok(entry, `${lang}.v20.fieldGuide.pickups.${id} should exist`);
+      for (const field of requiredFields) {
+        assert.equal(typeof entry[field], 'string', `${lang}.v20.fieldGuide.pickups.${id}.${field} should be a string`);
+        assert.ok(entry[field].trim().length > 0, `${lang}.v20.fieldGuide.pickups.${id}.${field} should be non-empty`);
+      }
+    }
+
+    const serialized = JSON.stringify(fg).toLowerCase();
+    for (const term of SENSITIVE_WORKPLACE_TERMS) {
+      assert.equal(
+        serialized.includes(term.toLowerCase()),
+        false,
+        `${lang}.v20.fieldGuide must not contain sensitive workplace/wage term "${term}"`,
+      );
+    }
+    for (const term of FORBIDDEN_TERMS) {
+      assert.equal(
+        serialized.includes(term.toLowerCase()),
+        false,
+        `${lang}.v20.fieldGuide must not contain forbidden term "${term}"`,
       );
     }
   }

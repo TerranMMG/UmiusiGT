@@ -73,6 +73,13 @@ export interface CrewProfile {
   tag: string;
 }
 
+export interface FieldGuideEntry {
+  name: string;
+  tag: string;
+  spec: string;
+  fact: string;
+}
+
 export interface StageCopy {
   code: string;
   name: string;
@@ -462,6 +469,33 @@ export interface I18nDict {
     unlimitedContinuesTag: string;
     continuesUsedTag: string;
     artTitles: Record<string, string>;
+    fieldGuide: {
+      tabs: {
+        crew: string;
+        enemies: string;
+        bosses: string;
+        pickups: string;
+      };
+      enemies: Record<
+        | 'snail'
+        | 'ketchup'
+        | 'hauler'
+        | 'cone'
+        | 'fryer'
+        | 'cheese-guard'
+        | 'elite-slug'
+        | 'flare-mirror'
+        | 'order-drone'
+        | 'delivery-van'
+        | 'toll-barrier',
+        FieldGuideEntry
+      >;
+      bosses: Record<
+        'hauler-boss' | 'burger-boss' | 'emperor-boss' | 'drive-thru-boss' | 'tlb-fortress',
+        FieldGuideEntry
+      >;
+      pickups: Record<'fries' | 'arch' | 'ice' | 'soda' | 'power' | 'crate', FieldGuideEntry>;
+    };
   };
   dialogues: Record<DialogueKey, DialogueLine>;
 }

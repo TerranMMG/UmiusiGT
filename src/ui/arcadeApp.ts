@@ -2,6 +2,13 @@ import { MEDAL_VALUES, PLAYER_MAX_ICE } from '../game/constants.ts';
 import { UmiusiEngine } from '../game/engine.ts';
 import { ArtRegistry, type ArtId } from '../game/render/artRegistry.ts';
 import {
+  FIELD_GUIDE_BOSS_ORDER,
+  FIELD_GUIDE_ENEMY_ORDER,
+  FIELD_GUIDE_PICKUP_ORDER,
+  getFieldGuideSpriteUrl,
+  type FieldGuideCategory,
+} from '../game/render/fieldGuideSprites.ts';
+import {
   createReceiptPreviewUrl,
   downloadReceiptPng,
   type ReceiptData,
@@ -157,6 +164,7 @@ export class ArcadeApp {
   private receiptOpen = false;
   private pendingReceiptData: ReceiptData | null = null;
   private galleryTab: 'stamps' | 'postcards' | 'bio' | 'replays' = 'stamps';
+  private bioCategory: FieldGuideCategory = 'crew';
   private previewArtId: ArtId | null = null;
   private galleryArtScrollTop = 0;
   private lastGallerySig = '';
@@ -3180,7 +3188,7 @@ export class ArcadeApp {
     const body = this.q('#ui-gal-body');
     body.classList.toggle('is-preview', inArtPreview);
 
-    const sig = `${h.lang}:${this.galleryTab}:${h.trophiesUnlocked}:${h.cabinetTheme}:${this.previewArtId ?? ''}:${h.hasSavedDemo}:${Boolean(h.lastReplayCode)}`;
+    const sig = `${h.lang}:${this.galleryTab}:${this.bioCategory}:${h.trophiesUnlocked}:${h.cabinetTheme}:${this.previewArtId ?? ''}:${h.hasSavedDemo}:${Boolean(h.lastReplayCode)}`;
     if (this.lastGallerySig === sig) return;
     this.lastGallerySig = sig;
     if (this.galleryTab === 'stamps') {
@@ -3253,21 +3261,94 @@ export class ArcadeApp {
     }
 
     if (this.galleryTab === 'bio') {
-      body.innerHTML = `<div class="bio-grid">${BIO_IDS.map((sid) => {
-        const profile =
-          sid === 'slug-boss'
-            ? { name: dict.stages[2].bossName }
-            : dict.crew[sid];
-        const bio = dict.v15.bioCards[sid];
-        return `<div class="bio-card">
-          <img src="${this.art.getUrl(speakerToArtId(sid))}" alt="${sid}" />
-          <div>
-            <div class="bio-name">${profile.name}</div>
-            <div class="bio-species">${bio.species}</div>
-            <div class="bio-fact">${bio.fact}</div>
-          </div>
-        </div>`;
-      }).join('')}</div>`;
+      const fg = dict.v20.fieldGuide;
+      const subTabs: Array<{ id: FieldGuideCategory; label: string }> = [
+        { id: 'crew', label: `${fg.tabs.crew} ${BIO_IDS.length}` },
+        { id: 'enemies', label: `${fg.tabs.enemies} ${FIELD_GUIDE_ENEMY_ORDER.length}` },
+        { id: 'bosses', label: `${fg.tabs.bosses} ${FIELD_GUIDE_BOSS_ORDER.length}` },
+        { id: 'pickups', label: `${fg.tabs.pickups} ${FIELD_GUIDE_PICKUP_ORDER.length}` },
+      ];
+      const subTabBar = `<div class="bio-subtabs">${subTabs
+        .map(
+          (st) =>
+            `<button class="bio-subtab${this.bioCategory === st.id ? ' active' : ''}" data-bcat="${st.id}" type="button">${st.label}</button>`,
+        )
+        .join('')}</div>`;
+
+      let cardsHtml = '';
+      if (this.bioCategory === 'crew') {
+        cardsHtml = BIO_IDS.map((sid) => {
+          const profile =
+            sid === 'slug-boss'
+              ? { name: dict.stages[2].bossName }
+              : dict.crew[sid];
+          const bio = dict.v15.bioCards[sid];
+          return `<div class="bio-card">
+            <img src="${this.art.getUrl(speakerToArtId(sid))}" alt="${sid}" />
+            <div>
+              <div class="bio-name">${profile.name}</div>
+              <div class="bio-species">${bio.species}</div>
+              <div class="bio-fact">${bio.fact}</div>
+            </div>
+          </div>`;
+        }).join('');
+      } else if (this.bioCategory === 'enemies') {
+        cardsHtml = FIELD_GUIDE_ENEMY_ORDER.map((id) => {
+          const entry = fg.enemies[id];
+          return `<div class="bio-card pixel-card">
+            <img src="${getFieldGuideSpriteUrl(id)}" alt="${id}" />
+            <div>
+              <div class="bio-name-row">
+                <span class="bio-name">${entry.name}</span>
+                <span class="bio-tag">${entry.tag}</span>
+              </div>
+              <div class="bio-species">${entry.spec}</div>
+              <div class="bio-fact">${entry.fact}</div>
+            </div>
+          </div>`;
+        }).join('');
+      } else if (this.bioCategory === 'bosses') {
+        cardsHtml = FIELD_GUIDE_BOSS_ORDER.map((id) => {
+          const entry = fg.bosses[id];
+          return `<div class="bio-card pixel-card boss-card">
+            <img src="${getFieldGuideSpriteUrl(id)}" alt="${id}" />
+            <div>
+              <div class="bio-name-row">
+                <span class="bio-name">${entry.name}</span>
+                <span class="bio-tag">${entry.tag}</span>
+              </div>
+              <div class="bio-species">${entry.spec}</div>
+              <div class="bio-fact">${entry.fact}</div>
+            </div>
+          </div>`;
+        }).join('');
+      } else {
+        cardsHtml = FIELD_GUIDE_PICKUP_ORDER.map((id) => {
+          const entry = fg.pickups[id];
+          return `<div class="bio-card pixel-card">
+            <img src="${getFieldGuideSpriteUrl(id)}" alt="${id}" />
+            <div>
+              <div class="bio-name-row">
+                <span class="bio-name">${entry.name}</span>
+                <span class="bio-tag">${entry.tag}</span>
+              </div>
+              <div class="bio-species">${entry.spec}</div>
+              <div class="bio-fact">${entry.fact}</div>
+            </div>
+          </div>`;
+        }).join('');
+      }
+
+      body.innerHTML = `${subTabBar}<div class="bio-grid">${cardsHtml}</div>`;
+      body.querySelectorAll<HTMLButtonElement>('[data-bcat]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.bioCategory = btn.dataset.bcat as FieldGuideCategory;
+          body.scrollTop = 0;
+          this.lastGallerySig = '';
+          this.engine.audio.playSfx('ui');
+          this.renderGalleryModal(h);
+        });
+      });
       return;
     }
 

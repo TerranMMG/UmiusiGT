@@ -550,6 +550,152 @@ export const EN_DICT: I18nDict = {
       'ending-victory': 'Ending: Beachside Cola',
       'ending-true-return': 'True Ending: Dawn Return',
     },
+    fieldGuide: {
+      tabs: {
+        crew: 'CREW',
+        enemies: 'FOES',
+        bosses: 'BOSS',
+        pickups: 'LOOT',
+      },
+      enemies: {
+        snail: {
+          name: 'Turbo Snail',
+          tag: 'ST-1 · LIGHT',
+          spec: 'MODEL SL-01 · Slime-Boost Scout',
+          fact: 'A distant cousin of Land Slugs whose shell doubles as a takeout warmer—flies in a hurry, flips belly-up on contact.',
+        },
+        ketchup: {
+          name: 'Ketchup Bomber',
+          tag: 'ST-1 · SNIPER',
+          spec: 'MODEL KT-02 · Squeeze-Bottle Gunboat',
+          fact: 'Shaken way too hard at the factory, it blasts straight red sauce at everything—weakness is getting dizzy from its own shaking.',
+        },
+        hauler: {
+          name: 'Arch Hauler',
+          tag: 'DROPS ARCH',
+          spec: 'MODEL HL-03 · Sign-Snatching Tug',
+          fact: 'The midnight culprit behind Earth’s missing Golden Arches—wobbles under that heavy sign and always drops a full arch when popped!',
+        },
+        cone: {
+          name: 'Swirl Cone',
+          tag: 'ST-1/2 · SPREAD',
+          spec: 'MODEL CN-04 · Rogue Soft-Serve Rotor',
+          fact: 'So every “under maintenance” soft-serve machine became a space drone, spitting triple sprays of crispy waffle-cone shots.',
+        },
+        fryer: {
+          name: 'Fryer Cruiser',
+          tag: 'ST-2 · RING',
+          spec: 'MODEL FR-05 · Twin-Basket Vat Ship',
+          fact: 'Stubbornly slow-frying fries at 180°C in vacuum—hovers mid-screen before flinging sizzling rings of hot oil bullets.',
+        },
+        'cheese-guard': {
+          name: 'Cheese Guard',
+          tag: 'ST-2 · SHIELD',
+          spec: 'MODEL CG-06 · Triple-Cheddar Armor',
+          fact: 'Slathered in three gooey layers of stretchy cheddar that swallow normal shots—call in Mantis Shrimp to crack it crisp!',
+        },
+        'elite-slug': {
+          name: 'Flare Elite',
+          tag: 'ST-3 · ELITE',
+          spec: 'MODEL ES-07 · Gilded-Wing Guard',
+          fact: 'Issued a shiny red-gold helmet and tiny gilded wings by the Emperor—opens with five-way spreads, struggles to see past its visor.',
+        },
+        'flare-mirror': {
+          name: 'Flare Mirror',
+          tag: 'ST-3 · LASER',
+          spec: 'MODEL FM-08 · Hash-Brown Reflector',
+          fact: 'Built to toast hash browns with red-dwarf sunbeams, now repurposed to lock onto you—spot the red line and dodge!',
+        },
+        'order-drone': {
+          name: 'Order Drone',
+          tag: 'ST-4 · SQUAD',
+          spec: 'MODEL OD-09 · Drive-Thru Headset Bee',
+          fact: 'Greeting drone wearing an oversized headset, buzzing “want fries with that?” in neat rows built for satisfying chain combos.',
+        },
+        'delivery-van': {
+          name: 'Delivery Van',
+          tag: 'ST-4 · LANE',
+          spec: 'MODEL DV-10 · 3-Lane Express Box',
+          fact: 'Promises delivery in 30 light-seconds or free fries—rockets straight down a lane, so clear out when the yellow warning flashes!',
+        },
+        'toll-barrier': {
+          name: 'Toll Barrier',
+          tag: 'ST-4 · DASHABLE',
+          spec: 'MODEL TB-11 · Twin-Post Laser Gate',
+          fact: 'Highway toll lasers blocking the lane in pairs—Fizz Dash straight through for zero damage and an easy 3,000-point bonus!',
+        },
+      },
+      bosses: {
+        'hauler-boss': {
+          name: 'Cap’n Hauler · Orbital Tug',
+          tag: 'ST-1 · 2 PHASES',
+          spec: 'FLAGSHIP 01 · Orbital Sign-Mover',
+          fact: 'First slug to pry off a Golden Arch—loves tossing the sign like a boomerang, then scrambling wildly to catch it back.',
+        },
+        'burger-boss': {
+          name: 'Burger Dreadnought',
+          tag: 'ST-2 · 2 PHASES',
+          spec: 'FLAGSHIP 02 · Sesame Twin-Turret Ship',
+          fact: 'A giant sesame burger retrofitted into a flying fortress—smash both bun turrets first to crack its thick cheddar armor wide open.',
+        },
+        'emperor-boss': {
+          name: 'Emperor Land Slug',
+          tag: 'ST-3 · 3 PHASES',
+          spec: 'FLAGSHIP 03 · Proxima Flare Palace',
+          fact: 'Caped fast-food fanatic raining sunflower barrages from a red-dwarf throne—rumor says the cushion hides a stash of ice-cold cola.',
+        },
+        'drive-thru-boss': {
+          name: 'Manager Slug · Mega-Window',
+          tag: 'ST-4 · 3 PHASES',
+          spec: 'FLAGSHIP 04 · 3-Window Cruiser',
+          fact: 'Zips between windows one through three barking orders over dual megaphones while air-dropping dashable toll barriers mid-fight!',
+        },
+        'tlb-fortress': {
+          name: 'Fortress Ω · Grand Chairman',
+          tag: 'TLB · 4 PHASES',
+          spec: 'ULTIMATE Ω · Orbital Super-Toll',
+          fact: 'The True Last Boss awaiting your Loop 2 return—bust both outer towers first to break its guard, then survive four golden-bell phases!',
+        },
+      },
+      pickups: {
+        fries: {
+          name: 'Golden Fries',
+          tag: 'MAX 5,000 CHAIN',
+          spec: 'LOOT 01 · Crispy Score Medal',
+          fact: 'Fresh fries burst from defeated foes and Super conversions—scoop them without missing to climb to 5,000 points per medal!',
+        },
+        arch: {
+          name: 'Golden Arch',
+          tag: 'GOAL · STAGE BONUS',
+          spec: 'LOOT 02 · Earth Landmark Sign',
+          fact: 'The whole reason we sailed across deep space! Hauling back arches skyrockets stage bonuses and unlocks Loop 2 and the True Ending.',
+        },
+        ice: {
+          name: 'Cryo Cola Ice',
+          tag: '+1 ICE · CHILL',
+          spec: 'LOOT 03 · Sub-Zero Rescue Cube',
+          fact: 'Restores one Cola Ice cube and instantly wipes away heat—grab it at full ice and it still melts into crisp bonus points.',
+        },
+        soda: {
+          name: 'Fizz Soda Cup',
+          tag: '+20% FIZZ',
+          spec: 'LOOT 04 · Over-Shaken Beverage',
+          fact: 'Iconic striped straw packed with pressurized bubbles—pumps +20% Fizz gauge when you are one sip shy of dashing or launching Super!',
+        },
+        power: {
+          name: 'Power-Up Pack',
+          tag: 'SHOT LV +1',
+          spec: 'LOOT 05 · Cryo-Ion Booster',
+          fact: 'That classic red-and-gold arcade P! Boosts your main cannon up to LV.5, and every extra pack past max pays out 2,000 points.',
+        },
+        crate: {
+          name: 'Crew Rescue Pod',
+          tag: '+1 CREWMATE',
+          spec: 'LOOT 06 · Marine Squad Airdrop',
+          fact: 'A drifting bubble crate stuffed with snacks and oxygen—catch it to bring the next marine crewmate from your loadout into battle!',
+        },
+      },
+    },
   },
   dialogues: {
     s1_start: {
