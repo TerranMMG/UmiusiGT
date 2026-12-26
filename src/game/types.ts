@@ -5,6 +5,7 @@ import type { CompanionCrewId, CrewPresetId } from './systems/crew.ts';
 import type { DailyModifierId } from './systems/daily.ts';
 import type { Difficulty, DipSettings, VisualFilter } from './systems/dip.ts';
 import type { PracticeConfig } from './systems/modes.ts';
+import type { LaneSignalState, Loop2Policy } from './systems/returnLoop.ts';
 import type { CabinetThemeId, TrophyId } from './systems/trophies.ts';
 
 export type {
@@ -20,6 +21,8 @@ export type {
   DipSettings,
   VisualFilter,
   PracticeConfig,
+  Loop2Policy,
+  LaneSignalState,
   ChassisId,
   CompanionCrewId,
   CrewPresetId,
@@ -51,7 +54,10 @@ export type EnemyKind =
   | 'cheese-guard'
   | 'cone'
   | 'elite-slug'
-  | 'flare-mirror';
+  | 'flare-mirror'
+  | 'order-drone'
+  | 'delivery-van'
+  | 'toll-barrier';
 
 export type FormationMotion =
   | 'straight'
@@ -62,7 +68,12 @@ export type FormationMotion =
   | 'flank-r'
   | 'midboss';
 
-export type BossKind = 'hauler-boss' | 'burger-boss' | 'emperor-boss';
+export type BossKind =
+  | 'hauler-boss'
+  | 'burger-boss'
+  | 'emperor-boss'
+  | 'drive-thru-boss'
+  | 'tlb-fortress';
 
 export type PickupKind = 'ice' | 'soda' | 'crate' | 'fries' | 'arch' | 'power';
 
@@ -175,6 +186,9 @@ export interface Enemy {
   motion: FormationMotion;
   isMidBoss: boolean;
   knockbackY: number;
+  tollGroupId?: number;
+  tollDashed?: boolean;
+  lane?: 0 | 1 | 2;
 }
 
 export interface BossPart {
@@ -358,6 +372,8 @@ export interface EnemySpec {
   formationId?: number;
   motion?: FormationMotion;
   isMidBoss?: boolean;
+  tollGroupId?: number;
+  lane?: 0 | 1 | 2;
 }
 
 export interface HudSnapshot {
@@ -402,6 +418,16 @@ export interface HudSnapshot {
   endlessLoop: number;
   stageProgress: number;
   ly: number;
+  loop: 1 | 2;
+  loopReached: 1 | 2;
+  returnStageIndex: 0 | 1 | 2 | 3;
+  loop2Policy: Loop2Policy;
+  tlbActive: boolean;
+  tlbDefeated: boolean;
+  bossRushEx: boolean;
+  allClearBadge: '1-ALL' | '2-ALL' | '2-ALL★' | '';
+  laneSignal: LaneSignalState | null;
+  loop2IntroBanner: boolean;
 
   score: number;
   hiScore: number;

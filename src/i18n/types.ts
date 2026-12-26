@@ -8,7 +8,9 @@ export type SpeakerId =
   | 'mantis'
   | 'heron'
   | 'octopus'
-  | 'slug-boss';
+  | 'slug-boss'
+  | 'tlb-chairman'
+  | 'p2-slug';
 
 export type CrewId = 'pigeon' | 'jellyfish' | 'pufferfish' | 'mantis' | 'heron' | 'octopus';
 
@@ -33,6 +35,16 @@ export type DialogueKey =
   | 's3_boss'
   | 's3_boss_p3'
   | 'midboss_3'
+  | 's4_start'
+  | 's4_boss'
+  | 'midboss_4'
+  | 'loop2_enter'
+  | 'tlb_warn'
+  | 'tlb_p4'
+  | 'victory_true'
+  | 'coop_join'
+  | 'coop_tag_ipo'
+  | 'coop_rescue'
   | 'ipo_cast'
   | 'graze_high'
   | 'pickup_arch'
@@ -137,7 +149,7 @@ export interface I18nDict {
   };
   controls: ControlBinding[];
   crew: Record<CrewId | 'umiusi', CrewProfile>;
-  stages: [StageCopy, StageCopy, StageCopy];
+  stages: [StageCopy, StageCopy, StageCopy, StageCopy];
   endless: {
     code: string;
     name: string;
@@ -356,6 +368,38 @@ export interface I18nDict {
     presets: Record<'classic' | 'night_watch' | 'score_attack', string>;
     practiceMaxCrewHint: string;
     slotCounterSuffix: string;
+    loop2Label: string;
+    loop2PolicyLabel: string;
+    loop2Auto: string;
+    loop2Always: string;
+    loop2Off: string;
+    returnBadge: string;
+    returnStages: [StageCopy, StageCopy, StageCopy, StageCopy];
+    laneExpress: string;
+    laneConvoy: string;
+    gateDashPopup: string;
+    revengeSealed: string;
+    trueWarningTitle: string;
+    trueVictoryTitle: string;
+    trueVictorySub: string;
+    allClear1: string;
+    allClear2: string;
+    allClearTrue: string;
+    modeBossRushEx: string;
+    bossRushStdTab: string;
+    bossRushExTab: string;
+    practiceTlbLabel: string;
+    start2pBtn: string;
+    coopTab: string;
+    p1Tab: string;
+    p2Tab: string;
+    p2ChassisHeading: string;
+    coopJoinedBanner: string;
+    tagSuperBanner: string;
+    tagSuperReady: string;
+    iceSharePopup: string;
+    rescueHint: string;
+    tetherLabel: string;
   };
   dialogues: Record<DialogueKey, DialogueLine>;
 }

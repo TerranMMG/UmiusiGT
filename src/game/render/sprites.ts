@@ -6,6 +6,7 @@ import type {
   ComicPopup,
   Enemy,
   FoamZone,
+  LaneSignalState,
   MuzzleFlash,
   Particle,
   Pickup,
@@ -24,6 +25,13 @@ const PIX_H = GAME_H / PIX_SCALE; // 380
 export interface RenderContextData {
   time: number;
   stageIndex: number;
+  loop?: 1 | 2;
+  returnStageIndex?: 0 | 1 | 2 | 3;
+  tlbActive?: boolean;
+  laneSignal?: LaneSignalState | null;
+  laneExpressText?: string;
+  laneConvoyText?: string;
+  returnBadge?: string;
   heatwaveIntensity: number;
   shakeX: number;
   shakeY: number;
@@ -288,7 +296,12 @@ export class ComicRenderer {
   private pctx: CanvasRenderingContext2D;
   private sprites: PixelSpriteBank;
   private bgTitleCanvas: HTMLCanvasElement;
-  private bgStageCanvases: [HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement];
+  private bgStageCanvases: [
+    HTMLCanvasElement,
+    HTMLCanvasElement,
+    HTMLCanvasElement,
+    HTMLCanvasElement,
+  ];
   private nebulaAmberSprite: HTMLCanvasElement;
   private nebulaMagentaSprite: HTMLCanvasElement;
   private highwayRailsCanvas: HTMLCanvasElement;
@@ -319,7 +332,25 @@ export class ComicRenderer {
 
     const s2 = this.bakeSkyCanvas(['#120826', '#210D3B', '#37144E', '#521B54', '#6C1E4D']);
     const s3 = this.bakeSkyCanvas(['#24061D', '#3D0B28', '#5B1231', '#420F2C', '#1D0A26']);
-    this.bgStageCanvases = [s1, s2, s3];
+    const s4 = this.bakeSkyCanvas(['#090C24', '#161037', '#2C154B', '#3A1549', '#461547']);
+    const s4Ctx = s4.getContext('2d')!;
+    // Subtle distant blue Earth horizon band at the bottom of Stage 4 sky
+    fillPxDisk(s4Ctx, ecx, PIX_H + 178, 224, '#184A8C', true);
+    fillPxDisk(s4Ctx, ecx, PIX_H + 178, 218, '#3BA8D9', true);
+    fillPxDisk(s4Ctx, ecx, PIX_H + 178, 214, '#12366E');
+    // 3 glowing neon cyan/amber highway lane divider lines (x=90, x=180 + center/shoulder glow)
+    for (const lx of [90, 180]) {
+      s4Ctx.fillStyle = 'rgba(99, 242, 255, 0.28)';
+      s4Ctx.fillRect(lx - 1, 0, 3, PIX_H);
+      s4Ctx.fillStyle = '#63F2FF';
+      s4Ctx.fillRect(lx, 0, 1, PIX_H);
+    }
+    s4Ctx.fillStyle = 'rgba(255, 201, 40, 0.35)';
+    s4Ctx.fillRect(135, 0, 1, PIX_H);
+    s4Ctx.fillStyle = 'rgba(255, 201, 40, 0.28)';
+    s4Ctx.fillRect(3, 0, 1, PIX_H);
+    s4Ctx.fillRect(PIX_W - 4, 0, 1, PIX_H);
+    this.bgStageCanvases = [s1, s2, s3, s4];
 
     this.nebulaAmberSprite = this.makeOffscreen(116, 116);
     const naCtx = this.nebulaAmberSprite.getContext('2d')!;
@@ -438,6 +469,7 @@ export class ComicRenderer {
       if (!b.dead && b.owner === 'player') this.drawBullet(pctx, b, data.time);
     }
 
+    this.drawTollGateBeams(pctx, data.enemies, data.time);
     for (const e of data.enemies) {
       this.drawEnemy(pctx, e, data.time);
     }
@@ -498,6 +530,9 @@ export class ComicRenderer {
 
     if (data.showArcadeHud) {
       this.drawInCrtHud(ctx, data);
+      if (data.stageIndex === 3 && data.laneSignal && data.laneSignal.phase !== 'idle') {
+        this.drawLaneSignalBanner(ctx, data);
+      }
       if (data.skillBanner && !data.warningActive) {
         this.drawSkillBanner(ctx, data.skillBanner, Boolean(data.boss && !data.boss.defeatedTimer));
       }
@@ -578,7 +613,7 @@ export class ComicRenderer {
       const s1 = Math.round(Math.sin(time * 0.4) * 6);
       pctx.drawImage(this.nebulaAmberSprite, 48 - 58, 106 + s1 - 58);
       pctx.drawImage(this.nebulaMagentaSprite, 218 - 66, 210 - s1 - 66);
-    } else {
+    } else if (stageIndex === 2) {
       // Pre-baked Proxima Centauri red dwarf per integer pulse
       const pulse = Math.round(Math.sin(time * 1.4) * 3);
       const sx = Math.round(PIX_W / 2);
@@ -587,27 +622,96 @@ export class ComicRenderer {
       drawPxRing(pctx, sx, sy, 118 + pulse, '#FFC928', true, Math.floor(time * 8));
     }
 
-    // Pre-baked pixel space highway rails & fast scanline scrolling center dashes + chevrons
-    pctx.drawImage(this.highwayRailsCanvas, 0, 0);
+    if (stageIndex === 3) {
+      // Stage 4: Neon 3-lane highway scrolling lane markers & active lane signal highlights
+      const laneDashOff = Math.floor((time * 108) % 24);
+      pctx.fillStyle = '#FFC928';
+      for (let y = -24 + laneDashOff; y < PIX_H + 24; y += 24) {
+        pctx.fillRect(90, y, 1, 9);
+        pctx.fillRect(180, y, 1, 9);
+      }
 
-    const mid = Math.round(PIX_W / 2);
-    const dashOff = Math.floor((time * 92) % 24);
-    pctx.fillStyle = '#4BC4D9';
-    for (let y = -24 + dashOff; y < PIX_H + 24; y += 24) {
-      pctx.fillRect(mid - 1, y, 2, 11);
-    }
-    const chevOff = Math.floor((time * 82) % 46);
-    pctx.fillStyle = '#1D4D66';
-    for (let y = -20 + chevOff; y < PIX_H + 20; y += 46) {
-      const half = 16 + Math.round((y / PIX_H) * 44);
-      for (let dy = 0; dy < 9; dy++) {
-        const ry = y + dy;
-        if (ry < 0 || ry >= PIX_H) continue;
-        const x0 = Math.round((dy / 9) * half);
-        const x1 = Math.max(x0, Math.round(((dy + 1) / 9) * half) - 1);
-        const segW = x1 - x0 + 1;
-        pctx.fillRect(mid - x0 - segW + 1, ry, segW, 1);
-        pctx.fillRect(mid + x0, ry, segW, 1);
+      const sig = data.laneSignal;
+      if (sig && sig.phase !== 'idle') {
+        const lx = sig.lane * 90;
+        const blink = (Math.floor(time * 14) & 1) === 0;
+        if (sig.kind === 'express') {
+          const alpha =
+            sig.phase === 'active' ? 0.18 + 0.05 * Math.sin(time * 10) : blink ? 0.11 : 0.05;
+          pctx.fillStyle = `rgba(99, 242, 255, ${alpha})`;
+          pctx.fillRect(lx, 0, 90, PIX_H);
+          pctx.fillStyle = sig.phase === 'active' ? '#63F2FF' : '#3BA8D9';
+          if (sig.phase === 'active') {
+            pctx.fillRect(lx + 2, 0, 1, PIX_H);
+            pctx.fillRect(lx + 87, 0, 1, PIX_H);
+          } else {
+            for (let y = (laneDashOff >> 1) - 12; y < PIX_H; y += 12) {
+              if (blink) {
+                pctx.fillRect(lx + 2, y, 1, 6);
+                pctx.fillRect(lx + 87, y, 1, 6);
+              }
+            }
+          }
+        } else {
+          const pulse = 0.5 + 0.5 * Math.sin(time * 14);
+          const alpha = sig.phase === 'active' ? 0.2 + 0.08 * pulse : 0.11 + 0.08 * pulse;
+          pctx.fillStyle = `rgba(255, 77, 61, ${alpha})`;
+          pctx.fillRect(lx, 0, 90, PIX_H);
+          for (let y = -16 + Math.floor((time * 72) % 16); y < PIX_H; y += 16) {
+            pctx.fillStyle = (Math.floor(y / 16) & 1) === 0 ? '#FFC928' : '#FF4D3D';
+            pctx.fillRect(lx + 2, y, 2, 8);
+            pctx.fillRect(lx + 86, y, 2, 8);
+          }
+        }
+      }
+
+      // Subtle animated neon highway lane chevrons across all 3 lanes (brighter in active express/convoy)
+      const chevOff = Math.floor((time * 96) % 44);
+      for (let lane = 0; lane < 3; lane++) {
+        const lcx = lane * 90 + 45;
+        const isSigLane = Boolean(sig && sig.phase !== 'idle' && sig.lane === lane);
+        const isExpressActive = isSigLane && sig?.kind === 'express' && sig.phase === 'active';
+        const isConvoy = isSigLane && sig?.kind === 'convoy';
+        pctx.fillStyle = isExpressActive
+          ? '#63F2FF'
+          : isConvoy
+            ? '#FFC928'
+            : isSigLane
+              ? '#3BA8D9'
+              : '#2D285E';
+        for (let y = -20 + chevOff; y < PIX_H + 20; y += 44) {
+          for (let dy = 0; dy < 7; dy++) {
+            const ry = y + dy;
+            if (ry < 0 || ry >= PIX_H) continue;
+            const dx = (6 - dy) * 3;
+            pctx.fillRect(lcx - dx - 2, ry, 3, 1);
+            pctx.fillRect(lcx + dx, ry, 3, 1);
+          }
+        }
+      }
+    } else {
+      // Pre-baked pixel space highway rails & fast scanline scrolling center dashes + chevrons
+      pctx.drawImage(this.highwayRailsCanvas, 0, 0);
+
+      const mid = Math.round(PIX_W / 2);
+      const dashOff = Math.floor((time * 92) % 24);
+      pctx.fillStyle = '#4BC4D9';
+      for (let y = -24 + dashOff; y < PIX_H + 24; y += 24) {
+        pctx.fillRect(mid - 1, y, 2, 11);
+      }
+      const chevOff = Math.floor((time * 82) % 46);
+      pctx.fillStyle = '#1D4D66';
+      for (let y = -20 + chevOff; y < PIX_H + 20; y += 46) {
+        const half = 16 + Math.round((y / PIX_H) * 44);
+        for (let dy = 0; dy < 9; dy++) {
+          const ry = y + dy;
+          if (ry < 0 || ry >= PIX_H) continue;
+          const x0 = Math.round((dy / 9) * half);
+          const x1 = Math.max(x0, Math.round(((dy + 1) / 9) * half) - 1);
+          const segW = x1 - x0 + 1;
+          pctx.fillRect(mid - x0 - segW + 1, ry, segW, 1);
+          pctx.fillRect(mid + x0, ry, segW, 1);
+        }
       }
     }
 
@@ -758,6 +862,37 @@ export class ComicRenderer {
     }
   }
 
+  private drawTollGateBeams(pctx: CanvasRenderingContext2D, enemies: readonly Enemy[], time: number): void {
+    const tick = Math.floor(time * 18);
+    for (let i = 0; i < enemies.length; i++) {
+      const a = enemies[i];
+      if (a.kind !== 'toll-barrier' || a.tollGroupId === undefined || a.hp <= 0) continue;
+      for (let j = i + 1; j < enemies.length; j++) {
+        const b = enemies[j];
+        if (b.kind !== 'toll-barrier' || b.tollGroupId !== a.tollGroupId || b.hp <= 0) continue;
+        const x0 = px(Math.min(a.x, b.x));
+        const x1 = px(Math.max(a.x, b.x));
+        const ly = px((a.y + a.knockbackY + b.y + b.knockbackY) * 0.5);
+        if (a.tollDashed || b.tollDashed) {
+          // Gate already dashed through: pulsing dashed cyan/amber trail
+          for (let sx = x0; sx <= x1; sx += 8) {
+            pctx.fillStyle = ((sx + tick) & 1) === 0 ? '#63F2FF' : '#FFC928';
+            pctx.fillRect(sx, ly - 1, Math.min(4, x1 - sx + 1), 2);
+          }
+        } else {
+          // Live crimson/gold laser bar connecting paired toll barriers
+          const w = Math.max(1, x1 - x0 + 1);
+          pctx.fillStyle = '#130D24';
+          pctx.fillRect(x0, ly - 3, w, 6);
+          pctx.fillStyle = (tick & 1) === 0 ? '#FF4D3D' : '#E8353E';
+          pctx.fillRect(x0, ly - 2, w, 4);
+          pctx.fillStyle = (tick & 1) === 0 ? '#FFC928' : '#FFF6D6';
+          pctx.fillRect(x0, ly - 1, w, 2);
+        }
+      }
+    }
+  }
+
   private drawEnemy(pctx: CanvasRenderingContext2D, e: Enemy, time: number): void {
     const x = px(e.x);
     const y = px(e.y + e.knockbackY);
@@ -833,6 +968,27 @@ export class ComicRenderer {
       this.drawBlit(
         pctx,
         flash ? this.sprites.flareMirrorFlash[frame] : this.sprites.flareMirror[frame],
+        x,
+        y,
+      );
+    } else if (e.kind === 'order-drone') {
+      this.drawBlit(
+        pctx,
+        flash ? this.sprites.orderDroneFlash[frame] : this.sprites.orderDrone[frame],
+        x,
+        y,
+      );
+    } else if (e.kind === 'delivery-van') {
+      this.drawBlit(
+        pctx,
+        flash ? this.sprites.deliveryVanFlash[frame] : this.sprites.deliveryVan[frame],
+        x,
+        y,
+      );
+    } else if (e.kind === 'toll-barrier') {
+      this.drawBlit(
+        pctx,
+        flash ? this.sprites.tollBarrierFlash[frame] : this.sprites.tollBarrier[frame],
         x,
         y,
       );
@@ -919,6 +1075,107 @@ export class ComicRenderer {
         pctx.fillRect(tx - 12, ty + 14, 24, 4);
         pctx.fillStyle = '#FFC928';
         pctx.fillRect(tx - 11, ty + 15, Math.round(22 * ratio), 2);
+      }
+    } else if (b.kind === 'drive-thru-boss') {
+      const fh = 5 + (Math.floor(time * 16) & 1) * 3;
+      for (const sx of [-19, 19]) {
+        pctx.fillStyle = '#FF7D2E';
+        pctx.fillRect(x + sx - 3, y + 23, 6, fh);
+        pctx.fillStyle = '#FFC928';
+        pctx.fillRect(x + sx - 1, y + 23, 2, fh - 2);
+      }
+      for (const pt of b.parts) {
+        if (!pt.alive) continue;
+        const tx = x + px(pt.offsetX);
+        const ty = y + px(pt.offsetY);
+        pctx.fillStyle = '#5F6C82';
+        pctx.fillRect(Math.min(x, tx), ty - 2, Math.abs(x - tx), 4);
+      }
+      if (b.phase >= 2) {
+        drawPxRing(pctx, x, y, 42, '#FFC928', true, Math.floor(time * 12));
+      }
+      this.drawBlit(
+        pctx,
+        flash ? this.sprites.driveThruBossFlash : this.sprites.driveThruBoss,
+        x,
+        y,
+      );
+      for (const pt of b.parts) {
+        if (!pt.alive) continue;
+        const tx = x + px(pt.offsetX);
+        const ty = y + px(pt.offsetY);
+        this.drawBlit(
+          pctx,
+          isBossFlashActive(pt.hitFlash, time)
+            ? this.sprites.driveThruHornFlash
+            : this.sprites.driveThruHorn,
+          tx,
+          ty,
+        );
+        if (pt.venomTimer > 0) {
+          drawVenomRing(pctx, tx, ty, px(pt.r) + 3, time);
+        }
+        const ratio = Math.max(0, Math.min(1, pt.hp / pt.maxHp));
+        pctx.fillStyle = '#130D24';
+        pctx.fillRect(tx - 12, ty + 14, 24, 4);
+        pctx.fillStyle = ratio > 0.35 ? '#FFC928' : '#FF4D3D';
+        pctx.fillRect(tx - 11, ty + 15, Math.round(22 * ratio), 2);
+      }
+    } else if (b.kind === 'tlb-fortress') {
+      const fh = 6 + (Math.floor(time * 18) & 1) * 4;
+      for (const sx of [-24, 24]) {
+        pctx.fillStyle = '#FF7D2E';
+        pctx.fillRect(x + sx - 4, y + 29, 8, fh);
+        pctx.fillStyle = '#FFC928';
+        pctx.fillRect(x + sx - 2, y + 29, 4, fh - 2);
+      }
+      for (const pt of b.parts) {
+        if (!pt.alive) continue;
+        const tx = x + px(pt.offsetX);
+        const ty = y + px(pt.offsetY);
+        pctx.fillStyle = '#FFC928';
+        pctx.fillRect(Math.min(x, tx), Math.min(y, ty), Math.max(3, Math.abs(x - tx)), 3);
+      }
+      if (b.phase >= 2) {
+        drawPxRing(pctx, x, y, 54, '#63F2FF', true, Math.floor(time * 12));
+      }
+      if (b.phase >= 3) {
+        drawPxRing(pctx, x, y, 58, '#FF4D3D', false);
+      }
+      if (b.phase >= 4) {
+        const pulse = Math.floor(time * 14) & 1;
+        drawPxRing(pctx, x, y, 60 + pulse * 2, '#FFC928', false);
+        drawPxRing(pctx, x, y, 64 + pulse * 2, '#FFF6D6', true, -Math.floor(time * 18));
+        drawPxRing(pctx, x, y - 10, 32 + pulse, '#FFC928', true, Math.floor(time * 16));
+      }
+      this.drawBlit(pctx, flash ? this.sprites.tlbFortressFlash : this.sprites.tlbFortress, x, y);
+      for (const pt of b.parts) {
+        const tx = x + px(pt.offsetX);
+        const ty = y + px(pt.offsetY);
+        if (pt.alive) {
+          this.drawBlit(
+            pctx,
+            isBossFlashActive(pt.hitFlash, time)
+              ? this.sprites.tlbModuleFlash
+              : this.sprites.tlbModule,
+            tx,
+            ty,
+          );
+          if (pt.venomTimer > 0) {
+            drawVenomRing(pctx, tx, ty, px(pt.r) + 3, time);
+          }
+          const ratio = Math.max(0, Math.min(1, pt.hp / pt.maxHp));
+          const barY = pt.id === 'tlb-core' ? ty + 14 : ty - 18;
+          pctx.fillStyle = '#130D24';
+          pctx.fillRect(tx - 12, barY, 24, 4);
+          pctx.fillStyle = ratio > 0.35 ? '#FFC928' : '#FF4D3D';
+          pctx.fillRect(tx - 11, barY + 1, Math.round(22 * ratio), 2);
+        } else {
+          this.drawBlit(pctx, this.sprites.tlbModuleRuined, tx, ty + 2);
+          const smokeY = ty - 3 - (Math.floor(time * 10 + Math.abs(pt.offsetX)) % 10);
+          pctx.fillStyle = '#8F849E';
+          pctx.fillRect(tx - 3, smokeY, 5, 4);
+        }
       }
     } else {
       // Stage 3 Emperor Fortress: flanking destructible Golden Arch Towers + citadel core
@@ -1233,17 +1490,62 @@ export class ComicRenderer {
     ctx.restore();
   }
 
-  private drawWarningOverlay(ctx: CanvasRenderingContext2D, data: RenderContextData): void {
-    const strobe = 0.5 + 0.5 * Math.sin(data.time * 16);
+  private drawLaneSignalBanner(ctx: CanvasRenderingContext2D, data: RenderContextData): void {
+    const sig = data.laneSignal;
+    if (!sig || sig.phase === 'idle') return;
+    const text = sig.kind === 'express' ? data.laneExpressText : data.laneConvoyText;
+    if (!text) return;
+
+    const bossBarVisible = Boolean(data.boss && !data.boss.defeatedTimer);
+    const y = bossBarVisible ? 92 : 52;
+    const isConvoy = sig.kind === 'convoy';
+    const flash = (Math.floor(data.time * 12) & 1) === 0;
+
     ctx.save();
-    ctx.fillStyle = `rgba(232, 53, 62, ${0.12 + strobe * 0.16})`;
-    ctx.fillRect(0, 0, GAME_W, GAME_H);
+    ctx.font = '900 11px "Arial Black", "PingFang SC", system-ui, sans-serif';
+    const w = Math.max(132, Math.min(174, ctx.measureText(text).width + 20));
+    const cx = Math.max(w / 2 + 6, Math.min(GAME_W - w / 2 - 6, sig.lane * 180 + 90));
+
+    ctx.fillStyle = 'rgba(12, 8, 28, 0.92)';
+    ctx.strokeStyle = isConvoy
+      ? flash
+        ? PALETTE.dinerRed
+        : PALETTE.archYellow
+      : sig.phase === 'active'
+        ? PALETTE.iceCyan
+        : '#3BA8D9';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(cx - w / 2, y - 12, w, 24, 5);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = isConvoy ? (flash ? PALETTE.archYellow : '#FF6870') : PALETTE.iceCyan;
+    ctx.fillText(text, cx, y);
+    ctx.restore();
+  }
+
+  private drawWarningOverlay(ctx: CanvasRenderingContext2D, data: RenderContextData): void {
+    const isTlb = Boolean(data.tlbActive);
+    const strobe = 0.5 + 0.5 * Math.sin(data.time * (isTlb ? 22 : 16));
+    ctx.save();
+    if (isTlb) {
+      ctx.fillStyle = `rgba(255, 77, 61, ${0.18 + strobe * 0.22})`;
+      ctx.fillRect(0, 0, GAME_W, GAME_H);
+      ctx.fillStyle = `rgba(255, 201, 40, ${0.07 + strobe * 0.11})`;
+      ctx.fillRect(0, 274, GAME_W, 198);
+    } else {
+      ctx.fillStyle = `rgba(232, 53, 62, ${0.12 + strobe * 0.16})`;
+      ctx.fillRect(0, 0, GAME_W, GAME_H);
+    }
 
     const drawHazardTape = (y: number, dir: number) => {
-      ctx.fillStyle = PALETTE.archYellow;
+      ctx.fillStyle = isTlb && strobe > 0.65 ? '#FFF6D6' : PALETTE.archYellow;
       ctx.fillRect(0, y, GAME_W, 24);
-      ctx.fillStyle = PALETTE.ink;
-      const shift = (((data.time * 95 * dir) % 36) + 36) % 36;
+      ctx.fillStyle = isTlb ? '#4A0B14' : PALETTE.ink;
+      const shift = (((data.time * (isTlb ? 125 : 95) * dir) % 36) + 36) % 36;
       for (let x = -40; x < GAME_W + 40; x += 36) {
         ctx.beginPath();
         ctx.moveTo(x + shift, y);
@@ -1260,17 +1562,28 @@ export class ComicRenderer {
     drawHazardTape(274, 1);
     drawHazardTape(448, -1);
 
-    ctx.fillStyle = 'rgba(18, 14, 36, 0.92)';
+    ctx.fillStyle = isTlb ? 'rgba(34, 8, 22, 0.94)' : 'rgba(18, 14, 36, 0.92)';
     ctx.fillRect(0, 298, GAME_W, 150);
+    if (isTlb) {
+      ctx.strokeStyle = PALETTE.archYellow;
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(10, 304, GAME_W - 20, 138);
+    }
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.globalAlpha = 0.68 + strobe * 0.32;
-    ctx.font = '900 40px "Arial Black", "PingFang SC", system-ui, sans-serif';
+    ctx.font = `900 ${isTlb ? 32 : 40}px "Arial Black", "PingFang SC", system-ui, sans-serif`;
     ctx.strokeStyle = PALETTE.ink;
     ctx.lineWidth = 6;
     ctx.strokeText(`⚠ ${data.warningTitle} ⚠`, GAME_W / 2, 344);
-    ctx.fillStyle = strobe > 0.5 ? PALETTE.archYellow : PALETTE.dinerRed;
+    ctx.fillStyle = isTlb
+      ? strobe > 0.5
+        ? '#FFF6D6'
+        : PALETTE.archYellow
+      : strobe > 0.5
+        ? PALETTE.archYellow
+        : PALETTE.dinerRed;
     ctx.fillText(`⚠ ${data.warningTitle} ⚠`, GAME_W / 2, 344);
 
     ctx.globalAlpha = 1;
@@ -1279,7 +1592,7 @@ export class ComicRenderer {
     ctx.fillText(data.warningSub, GAME_W / 2, 384);
 
     ctx.font = '900 16px ui-monospace, "SF Mono", "Menlo", monospace';
-    ctx.fillStyle = PALETTE.iceCyan;
+    ctx.fillStyle = isTlb ? PALETTE.archYellow : PALETTE.iceCyan;
     ctx.fillText(
       `${data.warningBossName}  |  ${data.warningArmorLabel}: ${data.warningBossArmor}`,
       GAME_W / 2,
@@ -1312,8 +1625,11 @@ export class ComicRenderer {
     ctx.fillText(hiTxt, GAME_W / 2, 16);
 
     ctx.textAlign = 'right';
-    let stTxt = `ST-${data.stageIndex + 1} ${data.ly.toFixed(2)}LY`;
-    let stColor: string = PALETTE.iceCyan;
+    const isReturnLoop = data.loop === 2;
+    let stTxt = isReturnLoop
+      ? `2-${(data.returnStageIndex ?? 0) + 1} ${data.ly.toFixed(2)}LY`
+      : `ST-${data.stageIndex + 1} ${data.ly.toFixed(2)}LY`;
+    let stColor: string = isReturnLoop ? PALETTE.archYellow : PALETTE.iceCyan;
     if (data.gameMode === 'boss_rush') {
       const sec = data.runElapsedMs / 1000;
       const m = Math.floor(sec / 60);
@@ -1332,7 +1648,7 @@ export class ComicRenderer {
       stTxt = `DAILY ${data.dailyDate.slice(5)}`;
       stColor = PALETTE.mantisEmerald;
     } else if (data.gameMode === 'practice') {
-      stTxt = `PRACTICE ST-${data.stageIndex + 1}`;
+      stTxt = data.tlbActive ? 'PRACTICE TLB Ω' : `PRACTICE ST-${data.stageIndex + 1}`;
       stColor = PALETTE.gaugeMint;
     }
     if (data.replayPlaying) {
@@ -1342,6 +1658,26 @@ export class ComicRenderer {
     ctx.strokeText(stTxt, GAME_W - 12, 16);
     ctx.fillStyle = stColor;
     ctx.fillText(stTxt, GAME_W - 12, 16);
+
+    if (isReturnLoop && !data.replayPlaying) {
+      const badgeTxt = data.returnBadge ?? '◀ RETURN';
+      const stW = ctx.measureText(stTxt).width;
+      ctx.save();
+      ctx.font = '900 10px "Arial Black", "PingFang SC", ui-monospace, monospace';
+      const bw = ctx.measureText(badgeTxt).width + 12;
+      const bx = GAME_W - 12 - stW - 6 - bw;
+      ctx.fillStyle = '#FF4D3D';
+      ctx.strokeStyle = PALETTE.archYellow;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(bx, 6, bw, 18, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#FFF6D6';
+      ctx.fillText(badgeTxt, bx + bw / 2, 15.5);
+      ctx.restore();
+    }
 
     if (data.recentTrophyText) {
       ctx.save();

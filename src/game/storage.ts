@@ -5,10 +5,18 @@ import {
   type DipSettings,
   sanitizeDipSettings,
 } from './systems/dip.ts';
+import { type Loop2Policy, sanitizeLoop2Policy } from './systems/returnLoop.ts';
 import { type CabinetThemeId, sanitizeCabinetTheme } from './systems/trophies.ts';
 
-export type { Difficulty, DipSettings, ChassisId, CabinetThemeId };
-export type StorageGameMode = 'campaign' | 'endless' | 'boss_rush' | 'caravan' | 'daily';
+export type { Difficulty, DipSettings, ChassisId, CabinetThemeId, Loop2Policy };
+export type StorageGameMode =
+  | 'campaign'
+  | 'endless'
+  | 'boss_rush'
+  | 'boss_rush_ex'
+  | 'caravan'
+  | 'daily'
+  | 'coop';
 export type ControlMode = 'keyboard' | 'mouse';
 export type RankGrade = 'D' | 'C' | 'B' | 'A' | 'S' | 'SSS';
 
@@ -102,6 +110,7 @@ export interface GameSettings {
   p2Chassis: ChassisId;
   cabinetTheme: CabinetThemeId;
   crewLoadout: CrewLoadout;
+  loop2Policy: Loop2Policy;
 }
 
 export interface LeaderboardEntry {
@@ -122,8 +131,10 @@ const LEADERBOARD_KEYS: Record<StorageGameMode, string> = {
   campaign: 'umiusi_gt_leaderboard_campaign_v1',
   endless: 'umiusi_gt_leaderboard_endless_v1',
   boss_rush: 'umiusi_gt_leaderboard_boss_rush_v1',
+  boss_rush_ex: 'umiusi_gt_leaderboard_boss_rush_ex_v1',
   caravan: 'umiusi_gt_leaderboard_caravan_v1',
   daily: 'umiusi_gt_leaderboard_daily_v1',
+  coop: 'umiusi_gt_leaderboard_coop_v1',
 };
 
 const MAX_LEADERBOARD_ENTRIES = 8;
@@ -145,6 +156,7 @@ const DEFAULT_SETTINGS: GameSettings = {
   p2Chassis: 'classic',
   cabinetTheme: 'candy',
   crewLoadout: [...DEFAULT_CREW_LOADOUT],
+  loop2Policy: 'auto',
 };
 
 const SEED_ENTRIES: Record<StorageGameMode, readonly LeaderboardEntry[]> = {
@@ -167,6 +179,11 @@ const SEED_ENTRIES: Record<StorageGameMode, readonly LeaderboardEntry[]> = {
     { initials: 'MTS', score: 112000, arches: 6, rank: 'S', oneCC: true, stageReached: 6, date: '1994-08-19', difficulty: 'arcade', clearTimeMs: 168200 },
     { initials: 'PG1', score: 88000, arches: 5, rank: 'A', oneCC: false, stageReached: 5, date: '1994-08-19', difficulty: 'arcade' },
   ],
+  boss_rush_ex: [
+    { initials: 'UMI', score: 248000, arches: 8, rank: 'SSS', oneCC: true, stageReached: 8, date: '1994-08-19', difficulty: 'arcade', clearTimeMs: 214500 },
+    { initials: 'OCT', score: 196000, arches: 8, rank: 'S', oneCC: true, stageReached: 8, date: '1994-08-19', difficulty: 'arcade', clearTimeMs: 246800 },
+    { initials: 'HRN', score: 142000, arches: 6, rank: 'A', oneCC: false, stageReached: 6, date: '1994-08-19', difficulty: 'arcade' },
+  ],
   caravan: [
     { initials: 'UMI', score: 124500, arches: 14, rank: 'SSS', oneCC: true, stageReached: 1, date: '1994-08-19', difficulty: 'arcade' },
     { initials: 'JLY', score: 96400, arches: 11, rank: 'S', oneCC: true, stageReached: 1, date: '1994-08-19', difficulty: 'arcade' },
@@ -176,6 +193,11 @@ const SEED_ENTRIES: Record<StorageGameMode, readonly LeaderboardEntry[]> = {
     { initials: 'UMI', score: 98500, arches: 12, rank: 'S', oneCC: true, stageReached: 1, date: '1994-08-19', difficulty: 'arcade', chassis: 'zero' },
     { initials: 'PG1', score: 74200, arches: 9, rank: 'A', oneCC: true, stageReached: 1, date: '1994-08-19', difficulty: 'arcade', chassis: 'classic' },
     { initials: 'LMN', score: 58400, arches: 7, rank: 'B', oneCC: false, stageReached: 1, date: '1994-08-19', difficulty: 'arcade', chassis: 'lemon' },
+  ],
+  coop: [
+    { initials: 'UMI', score: 128400, arches: 36, rank: 'SSS', oneCC: true, stageReached: 3, date: '1994-08-19', difficulty: 'arcade' },
+    { initials: 'P2G', score: 96200, arches: 28, rank: 'S', oneCC: true, stageReached: 3, date: '1994-08-19', difficulty: 'arcade' },
+    { initials: 'HRN', score: 68500, arches: 19, rank: 'A', oneCC: false, stageReached: 3, date: '1994-08-19', difficulty: 'arcade' },
   ],
 };
 
@@ -437,6 +459,10 @@ function normalizeSettings(raw: Partial<GameSettings> | null | undefined, base: 
       source.crewLoadout !== undefined
         ? sanitizeCrewLoadout(source.crewLoadout, base.crewLoadout)
         : [...base.crewLoadout],
+    loop2Policy:
+      source.loop2Policy !== undefined
+        ? sanitizeLoop2Policy(source.loop2Policy)
+        : base.loop2Policy,
   };
 }
 
@@ -492,7 +518,7 @@ function sanitizeEntry(raw: Partial<LeaderboardEntry>): LeaderboardEntry {
 function sortAndCapBoard(entries: LeaderboardEntry[], mode: StorageGameMode = 'campaign'): LeaderboardEntry[] {
   return [...entries]
     .sort((a, b) => {
-      if (mode === 'boss_rush') {
+      if (mode === 'boss_rush' || mode === 'boss_rush_ex') {
         const aFin = typeof a.clearTimeMs === 'number' && a.clearTimeMs > 0;
         const bFin = typeof b.clearTimeMs === 'number' && b.clearTimeMs > 0;
         if (aFin && bFin) return a.clearTimeMs! - b.clearTimeMs! || b.score - a.score;
@@ -589,7 +615,11 @@ export function qualifiesForBoard(
     return true;
   }
   const lowest = board[board.length - 1];
-  if (mode === 'boss_rush' && typeof clearTimeMs === 'number' && clearTimeMs > 0) {
+  if (
+    (mode === 'boss_rush' || mode === 'boss_rush_ex') &&
+    typeof clearTimeMs === 'number' &&
+    clearTimeMs > 0
+  ) {
     if (!lowest.clearTimeMs) return true;
     return clearTimeMs < lowest.clearTimeMs;
   }

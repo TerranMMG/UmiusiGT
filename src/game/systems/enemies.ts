@@ -97,6 +97,16 @@ export function updateEnemyMotion(
       e.y += e.vy * speedMult * dt;
     }
     e.x += Math.sin(e.age * 1.3 + e.id) * 28 * speedMult * dt;
+  } else if (e.kind === 'order-drone') {
+    const hoverY = 135 + (e.id % 3) * 44;
+    if (e.y < hoverY || e.age > 3.8) {
+      e.y += e.vy * speedMult * dt;
+    }
+    e.x += Math.sin(e.age * 2.1 + e.id) * 42 * speedMult * dt;
+  } else if (e.kind === 'delivery-van') {
+    e.y += e.vy * 1.15 * speedMult * dt;
+  } else if (e.kind === 'toll-barrier') {
+    e.y += e.vy * 0.92 * speedMult * dt;
   } else {
     e.y += e.vy * speedMult * dt;
   }
@@ -129,6 +139,14 @@ export function fireEnemyPattern(
     if (stageIndex === 2) {
       spawnBullet('arch-boom', e.x - 36, e.y + 10, -56, 205, 11);
       spawnBullet('arch-boom', e.x + 36, e.y + 10, 56, 205, 11);
+    } else if (stageIndex === 3) {
+      spawnBullet('arch-boom', e.x - 42, e.y + 10, -68, 215, 11);
+      spawnBullet('arch-boom', e.x + 42, e.y + 10, 68, 215, 11);
+      const ringCount = 8;
+      for (let i = 0; i < ringCount; i++) {
+        const a = (i / ringCount) * Math.PI * 2 - e.age * 1.1;
+        spawnBullet('cheese-ring', e.x, e.y + 8, Math.cos(a) * 180, Math.sin(a) * 180, 6);
+      }
     }
     return;
   }
@@ -153,6 +171,19 @@ export function fireEnemyPattern(
     for (const d of [-0.36, 0, 0.36]) {
       spawnBullet('cone-shot', e.x, e.y + 12, Math.cos(aim + d) * 255, Math.sin(aim + d) * 255, 6);
     }
+  } else if (e.kind === 'order-drone') {
+    e.fireTimer = 1.28 * fireIntervalMult;
+    for (const d of [-0.24, 0, 0.24]) {
+      spawnBullet('cone-shot', e.x, e.y + 12, Math.cos(aim + d) * 245, Math.sin(aim + d) * 245, 6);
+    }
+  } else if (e.kind === 'delivery-van') {
+    e.fireTimer = 1.16 * fireIntervalMult;
+    spawnBullet('ketchup', e.x - 14, e.y + 8, Math.cos(aim - 0.14) * 260, Math.sin(aim - 0.14) * 260, 6);
+    spawnBullet('ketchup', e.x + 14, e.y + 8, Math.cos(aim + 0.14) * 260, Math.sin(aim + 0.14) * 260, 6);
+    spawnBullet('orb-orange', e.x, e.y + 16, 0, 170, 6);
+  } else if (e.kind === 'toll-barrier') {
+    e.fireTimer = 1.85 * fireIntervalMult;
+    spawnBullet('orb-red', e.x, e.y + 10, Math.cos(aim) * 165, Math.sin(aim) * 165, 6);
   } else if (e.kind === 'cheese-guard') {
     e.fireTimer = 1.38 * fireIntervalMult;
     for (let i = -2; i <= 2; i++) {

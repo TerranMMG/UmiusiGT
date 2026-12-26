@@ -1,0 +1,649 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import {
+  loadLeaderboard,
+  loadSettings,
+  qualifiesForBoard,
+  saveScore,
+  saveSettings,
+} from '../src/game/storage.ts';
+import { nextBossPhaseFloor, resolveBulletHitBoss } from '../src/game/systems/bosses.ts';
+import { getDailyConfig } from '../src/game/systems/daily.ts';
+import { DEFAULT_DIP_SETTINGS } from '../src/game/systems/dip.ts';
+import {
+  BOSS_RUSH_ENCOUNTERS,
+  BOSS_RUSH_EX_ENCOUNTERS,
+  sanitizePracticeConfig,
+} from '../src/game/systems/modes.ts';
+import { computeFinalRank } from '../src/game/systems/ranking.ts';
+import {
+  LANE_WIDTH,
+  LOOP2_ARCH_THRESHOLD,
+  POINT_BLANK_SEAL_R,
+  RETURN_SECTORS,
+  TLB_ARCH_THRESHOLD,
+  computeReturnLy,
+  createIdleLaneSignal,
+  isInsideLane,
+  laneCenterX,
+  qualifiesForLoop2,
+  qualifiesForTlb,
+  sanitizeLoop2Policy,
+  shouldFireLoop2Revenge,
+} from '../src/game/systems/returnLoop.ts';
+import {
+  ENEMY_STATS,
+  STAGES,
+  buildTlbSprintWaves,
+  createBoss,
+} from '../src/game/systems/stages.ts';
+import type { BossState, Bullet } from '../src/game/types.ts';
+
+function makeBullet(x: number, y: number, damage = 100): Bullet {
+  return {
+    x,
+    y,
+    vx: 0,
+    vy: -400,
+    r: 6,
+    damage,
+    kind: 'main',
+    fromPlayer: true,
+    owner: 'p1',
+  };
+}
+
+function makeNoopBossHitCallbacks() {
+  return {
+    simRand: () => 0.5,
+    spawnImpactSparks: () => {},
+    playSfx: () => {},
+    setMinShakeMag: () => {},
+    setHitstop: () => {},
+    spawnExplosion: () => {},
+    spawnPickup: () => {},
+    addTurretDownPopup: () => {},
+    addScoreFloat: () => {},
+    addScore: () => {},
+    rumble: () => {},
+    triggerBossDefeated: () => {},
+  };
+}
+
+function centerBossForTest(boss: BossState): BossState {
+  return {
+    ...boss,
+    x: 270,
+    y: 146,
+    entering: false,
+    phaseShiftTimer: 0,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 1. returnLoop.ts qualification, policy, progression, revenge & lane helpers
+// ---------------------------------------------------------------------------
+
+test('sanitizeLoop2Policy accepts valid policies and defaults invalid values to auto', () => {
+  assert.equal(sanitizeLoop2Policy('auto'), 'auto');
+  assert.equal(sanitizeLoop2Policy('always'), 'always');
+  assert.equal(sanitizeLoop2Policy('off'), 'off');
+
+  assert.equal(sanitizeLoop2Policy('invalid'), 'auto');
+  assert.equal(sanitizeLoop2Policy(''), 'auto');
+  assert.equal(sanitizeLoop2Policy('AUTO'), 'auto');
+  assert.equal(sanitizeLoop2Policy(null), 'auto');
+  assert.equal(sanitizeLoop2Policy(undefined), 'auto');
+  assert.equal(sanitizeLoop2Policy(123), 'auto');
+  assert.equal(sanitizeLoop2Policy({}), 'auto');
+});
+
+test('qualifiesForLoop2 enforces campaign mode, policy, difficulty, continues, and arch threshold', () => {
+  assert.equal(LOOP2_ARCH_THRESHOLD, 18);
+
+  // Campaign 1CC on arcade/maniac qualifies under auto
+  assert.equal(
+    qualifiesForLoop2({
+      mode: 'campaign',
+      difficulty: 'arcade',
+      continuesUsed: 0,
+      arches: 0,
+      policy: 'auto',
+    }),
+    true,
+  );
+  assert.equal(
+    qualifiesForLoop2({
+      mode: 'campaign',
+      difficulty: 'maniac',
+      continuesUsed: 0,
+      arches: 0,
+      policy: 'auto',
+    }),
+    true,
+  );
+
+  // Novice does not qualify under auto even with 0 continues and plenty of arches
+  assert.equal(
+    qualifiesForLoop2({
+      mode: 'campaign',
+      difficulty: 'novice',
+      continuesUsed: 0,
+      arches: 40,
+      policy: 'auto',
+    }),
+    false,
+  );
+
+  // 1 continue requires at least 18 arches under auto
+  assert.equal(
+    qualifiesForLoop2({
+      mode: 'campaign',
+      difficulty: 'arcade',
+      continuesUsed: 1,
+      arches: 18,
+      policy: 'auto',
+    }),
+    true,
+  );
+  assert.equal(
+    qualifiesForLoop2({
+      mode: 'campaign',
+      difficulty: 'arcade',
+      continuesUsed: 1,
+      arches: 17,
+      policy: 'auto',
+    }),
+    false,
+  );
+  assert.equal(
+    qualifiesForLoop2({
+      mode: 'campaign',
+      difficulty: 'arcade',
+      continuesUsed: 2,
+      arches: 50,
+      policy: 'auto',
+    }),
+    false,
+  );
+
+  // Policy overrides inside campaign
+  assert.equal(
+    qualifiesForLoop2({
+      mode: 'campaign',
+      difficulty: 'novice',
+      continuesUsed: 5,
+      arches: 0,
+      policy: 'always',
+    }),
+    true,
+  );
+  assert.equal(
+    qualifiesForLoop2({
+      mode: 'campaign',
+      difficulty: 'maniac',
+      continuesUsed: 0,
+      arches: 99,
+      policy: 'off',
+    }),
+    false,
+  );
+
+  // Non-campaign modes never qualify even with policy: 'always'
+  for (const mode of ['endless', 'boss_rush', 'boss_rush_ex', 'caravan', 'daily', 'practice', 'coop']) {
+    assert.equal(
+      qualifiesForLoop2({
+        mode,
+        difficulty: 'arcade',
+        continuesUsed: 0,
+        arches: 99,
+        policy: 'always',
+      }),
+      false,
+      `mode=${mode} should not qualify for Loop 2`,
+    );
+  }
+});
+
+test('qualifiesForTlb enforces loop2 continues, arch threshold, and policy overrides', () => {
+  assert.equal(TLB_ARCH_THRESHOLD, 36);
+
+  assert.equal(
+    qualifiesForTlb({ loop2ContinuesUsed: 0, arches: 0, policy: 'auto' }),
+    true,
+  );
+  assert.equal(
+    qualifiesForTlb({ loop2ContinuesUsed: 2, arches: 36, policy: 'auto' }),
+    true,
+  );
+  assert.equal(
+    qualifiesForTlb({ loop2ContinuesUsed: 1, arches: 35, policy: 'auto' }),
+    false,
+  );
+  assert.equal(
+    qualifiesForTlb({ loop2ContinuesUsed: 1, arches: 20, policy: 'auto' }),
+    false,
+  );
+  assert.equal(
+    qualifiesForTlb({ loop2ContinuesUsed: 3, arches: 0, policy: 'always' }),
+    true,
+  );
+  assert.equal(
+    qualifiesForTlb({ loop2ContinuesUsed: 1, arches: 20, policy: 'off' }),
+    false,
+  );
+});
+
+test('computeReturnLy follows exact reverse progression 4.24 -> 3.10 -> 1.85 -> 0.50 -> 0.00 with clamping', () => {
+  assert.equal(RETURN_SECTORS.length, 4);
+
+  assert.equal(computeReturnLy(0, 0), 4.24);
+  assert.equal(computeReturnLy(0, 1), 3.1);
+  assert.equal(computeReturnLy(1, 0), 3.1);
+  assert.equal(computeReturnLy(1, 1), 1.85);
+  assert.equal(computeReturnLy(2, 0), 1.85);
+  assert.equal(computeReturnLy(2, 1), 0.5);
+  assert.equal(computeReturnLy(3, 0), 0.5);
+  assert.equal(computeReturnLy(3, 1), 0.0);
+
+  // Midpoint sanity check (sector 0: (4.24 + 3.10) / 2 = 3.67)
+  assert.equal(computeReturnLy(0, 0.5), 3.67);
+
+  // Progress clamping
+  assert.equal(computeReturnLy(0, -0.5), 4.24);
+  assert.equal(computeReturnLy(3, 1.5), 0.0);
+  assert.equal(computeReturnLy(1, Number.NaN), 3.1);
+
+  // Index clamping and invalid indices
+  assert.equal(computeReturnLy(-3, 0), 4.24);
+  assert.equal(computeReturnLy(99, 1), 0.0);
+  assert.equal(computeReturnLy(Number.NaN, 0), 4.24);
+  assert.equal(computeReturnLy(Number.POSITIVE_INFINITY, 0), 4.24);
+});
+
+test('shouldFireLoop2Revenge seals point-blank <= 120px and scales by difficulty', () => {
+  assert.equal(POINT_BLANK_SEAL_R, 120);
+
+  const base = {
+    loop: 2 as const,
+    difficulty: 'arcade' as const,
+    enemyX: 270,
+    enemyY: 200,
+    nearestPlayerX: 270,
+    nearestPlayerY: 400, // distance = 200 > 120
+    isEligibleEnemy: true,
+    fromIpo: false,
+  };
+
+  // Loop 1 never fires revenge
+  assert.equal(shouldFireLoop2Revenge({ ...base, loop: 1 }), 0);
+
+  // IPO kills never fire revenge
+  assert.equal(shouldFireLoop2Revenge({ ...base, fromIpo: true }), 0);
+
+  // Ineligible enemies never fire revenge
+  assert.equal(shouldFireLoop2Revenge({ ...base, isEligibleEnemy: false }), 0);
+
+  // Point-blank sealed at <= 120px (including exact boundary)
+  assert.equal(shouldFireLoop2Revenge({ ...base, nearestPlayerY: 250 }), 0); // dist = 50
+  assert.equal(shouldFireLoop2Revenge({ ...base, nearestPlayerY: 320 }), 0); // dist = 120
+  assert.equal(
+    shouldFireLoop2Revenge({ ...base, difficulty: 'maniac', nearestPlayerY: 320 }),
+    0,
+  );
+
+  // Beyond 120px: 1 on arcade (and non-maniac), 3 on maniac
+  assert.equal(shouldFireLoop2Revenge({ ...base, nearestPlayerY: 321 }), 1); // dist = 121
+  assert.equal(shouldFireLoop2Revenge(base), 1);
+  assert.equal(shouldFireLoop2Revenge({ ...base, difficulty: 'maniac' }), 3);
+  assert.equal(shouldFireLoop2Revenge({ ...base, difficulty: 'novice' }), 1);
+});
+
+test('laneCenterX, isInsideLane, and createIdleLaneSignal behave cleanly at boundaries', () => {
+  assert.equal(LANE_WIDTH, 180);
+  assert.equal(laneCenterX(0), 90);
+  assert.equal(laneCenterX(1), 270);
+  assert.equal(laneCenterX(2), 450);
+
+  // Lane 0: [0, 180]
+  assert.equal(isInsideLane(0, 0), true);
+  assert.equal(isInsideLane(90, 0), true);
+  assert.equal(isInsideLane(180, 0), true);
+  assert.equal(isInsideLane(-1, 0), false);
+  assert.equal(isInsideLane(181, 0), false);
+
+  // Lane 1: [180, 360]
+  assert.equal(isInsideLane(179, 1), false);
+  assert.equal(isInsideLane(180, 1), true);
+  assert.equal(isInsideLane(270, 1), true);
+  assert.equal(isInsideLane(360, 1), true);
+  assert.equal(isInsideLane(361, 1), false);
+
+  // Lane 2: [360, 540]
+  assert.equal(isInsideLane(359, 2), false);
+  assert.equal(isInsideLane(360, 2), true);
+  assert.equal(isInsideLane(450, 2), true);
+  assert.equal(isInsideLane(540, 2), true);
+  assert.equal(isInsideLane(541, 2), false);
+
+  const idle = createIdleLaneSignal(4.5);
+  assert.equal(idle.phase, 'idle');
+  assert.equal(idle.cooldown, 4.5);
+  assert.equal(idle.convoySpawned, false);
+});
+
+// ---------------------------------------------------------------------------
+// 2. Stage 4 & TLB definitions (stages.ts)
+// ---------------------------------------------------------------------------
+
+test('STAGES includes Stage 4 with valid metadata and ascending waves covering new enemies, paired toll barriers, and mid-boss', () => {
+  assert.equal(STAGES.length, 4);
+
+  const stage4 = STAGES[3];
+  assert.equal(stage4.index, 3);
+  assert.equal(stage4.bgm, 'stage4');
+  assert.equal(stage4.bossKind, 'drive-thru-boss');
+
+  const waves = stage4.waves();
+  assert.ok(waves.length >= 6);
+
+  let prevTime = -1;
+  let sawOrderDrone = false;
+  let sawDeliveryVan = false;
+  let sawMidBoss = false;
+  const tollGroups = new Map<number, number>();
+
+  for (const wave of waves) {
+    assert.ok(wave.time > prevTime, `wave time ${wave.time} should exceed ${prevTime}`);
+    assert.ok(wave.time < stage4.durationSec, `wave time ${wave.time} should be < ${stage4.durationSec}`);
+    prevTime = wave.time;
+
+    const specs = wave.spawn({ endlessLoop: 0 });
+    assert.ok(specs.length > 0, `wave at ${wave.time}s should spawn enemies`);
+
+    for (const spec of specs) {
+      if (spec.kind === 'order-drone') sawOrderDrone = true;
+      if (spec.kind === 'delivery-van') sawDeliveryVan = true;
+      if (spec.isMidBoss) sawMidBoss = true;
+      if (spec.kind === 'toll-barrier' && spec.tollGroupId !== undefined) {
+        tollGroups.set(spec.tollGroupId, (tollGroups.get(spec.tollGroupId) ?? 0) + 1);
+      }
+    }
+  }
+
+  assert.equal(sawOrderDrone, true, 'Stage 4 should spawn order-drone');
+  assert.equal(sawDeliveryVan, true, 'Stage 4 should spawn delivery-van');
+  assert.equal(sawMidBoss, true, 'Stage 4 should include a mid-boss');
+  assert.ok(tollGroups.size > 0, 'Stage 4 should spawn toll-barrier groups');
+  for (const [groupId, count] of tollGroups.entries()) {
+    assert.equal(count, 2, `tollGroupId ${groupId} should spawn a paired toll-barrier`);
+  }
+});
+
+test('buildTlbSprintWaves has ascending timestamps under 14s and non-empty waves', () => {
+  const waves = buildTlbSprintWaves();
+  assert.ok(waves.length > 0);
+
+  let prevTime = -1;
+  for (const wave of waves) {
+    assert.ok(wave.time > prevTime, `TLB sprint wave time ${wave.time} should exceed ${prevTime}`);
+    assert.ok(wave.time < 14, `TLB sprint wave time ${wave.time} should be < 14`);
+    prevTime = wave.time;
+    const specs = wave.spawn({ endlessLoop: 0 });
+    assert.ok(specs.length > 0);
+  }
+});
+
+test('ENEMY_STATS includes order-drone, delivery-van, and toll-barrier with exact HP', () => {
+  assert.equal(ENEMY_STATS['order-drone'].hp, 78);
+  assert.equal(ENEMY_STATS['delivery-van'].hp, 165);
+  assert.equal(ENEMY_STATS['toll-barrier'].hp, 110);
+});
+
+test('createBoss constructs drive-thru-boss and tlb-fortress with expected HP, phases, and parts', () => {
+  const driveThru = createBoss('drive-thru-boss', 3, 0);
+  assert.equal(driveThru.maxHp, 12500);
+  assert.equal(driveThru.hp, 12500);
+  assert.equal(driveThru.totalPhases, 2);
+  assert.equal(driveThru.parts.length, 2);
+  assert.deepEqual(
+    driveThru.parts.map((p) => p.id),
+    ['horn-l', 'horn-r'],
+  );
+  for (const horn of driveThru.parts) {
+    assert.equal(horn.maxHp, 2400);
+    assert.equal(horn.hp, 2400);
+  }
+
+  const tlb = createBoss('tlb-fortress', 3, 0);
+  assert.equal(tlb.maxHp, 26000);
+  assert.equal(tlb.hp, 26000);
+  assert.equal(tlb.totalPhases, 4);
+  assert.equal(tlb.parts.length, 3);
+  assert.deepEqual(
+    tlb.parts.map((p) => p.id),
+    ['tlb-l', 'tlb-r', 'tlb-core'],
+  );
+  for (const mod of tlb.parts) {
+    assert.equal(mod.maxHp, 3600);
+    assert.equal(mod.hp, 3600);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 3. TLB 4-phase floors & outer-tower 50% core armor reduction (bosses.ts)
+// ---------------------------------------------------------------------------
+
+test('nextBossPhaseFloor returns exact 4-phase thresholds for TLB fortress', () => {
+  const base = createBoss('tlb-fortress', 3, 0);
+  assert.equal(base.maxHp, 26000);
+
+  assert.equal(nextBossPhaseFloor({ ...base, phase: 1 }), Math.ceil(base.maxHp * 0.75));
+  assert.equal(nextBossPhaseFloor({ ...base, phase: 2 }), Math.ceil(base.maxHp * 0.5));
+  assert.equal(nextBossPhaseFloor({ ...base, phase: 3 }), Math.ceil(base.maxHp * 0.22));
+  assert.equal(nextBossPhaseFloor({ ...base, phase: 4 }), 0);
+
+  // Also check non-round maxHp uses Math.ceil
+  const odd = { ...base, maxHp: 1001 };
+  assert.equal(nextBossPhaseFloor({ ...odd, phase: 1 }), Math.ceil(1001 * 0.75));
+  assert.equal(nextBossPhaseFloor({ ...odd, phase: 2 }), Math.ceil(1001 * 0.5));
+  assert.equal(nextBossPhaseFloor({ ...odd, phase: 3 }), Math.ceil(1001 * 0.22));
+  assert.equal(nextBossPhaseFloor({ ...odd, phase: 4 }), 0);
+});
+
+test('resolveBulletHitBoss halves TLB core damage while either outer tower is alive and restores 100% once both fall', () => {
+  const cb = makeNoopBossHitCallbacks();
+  const bulletDamage = 100;
+
+  // Hit directly on boss center (270, 146), offset clear of tlb-core at (270, 174)
+  const hitCore = (boss: BossState): number => {
+    const before = boss.hp;
+    const hit = resolveBulletHitBoss(boss, makeBullet(boss.x, boss.y - 20, bulletDamage), false, cb);
+    assert.equal(hit, true);
+    return before - boss.hp;
+  };
+
+  // Both outer towers alive -> 50% damage
+  const bothAlive = centerBossForTest(createBoss('tlb-fortress', 3, 0));
+  assert.equal(hitCore(bothAlive), 50);
+
+  // Only tlb-l alive -> still 50% damage
+  const onlyLeft = centerBossForTest(createBoss('tlb-fortress', 3, 0));
+  onlyLeft.parts.find((p) => p.id === 'tlb-r')!.alive = false;
+  assert.equal(hitCore(onlyLeft), 50);
+
+  // Only tlb-r alive -> still 50% damage
+  const onlyRight = centerBossForTest(createBoss('tlb-fortress', 3, 0));
+  onlyRight.parts.find((p) => p.id === 'tlb-l')!.alive = false;
+  assert.equal(hitCore(onlyRight), 50);
+
+  // Both outer towers destroyed (even while tlb-core remains alive) -> 100% damage
+  const outerDestroyed = centerBossForTest(createBoss('tlb-fortress', 3, 0));
+  outerDestroyed.parts.find((p) => p.id === 'tlb-l')!.alive = false;
+  outerDestroyed.parts.find((p) => p.id === 'tlb-r')!.alive = false;
+  assert.equal(hitCore(outerDestroyed), 100);
+});
+
+// ---------------------------------------------------------------------------
+// 4. Modes, Daily & Storage integrity
+// ---------------------------------------------------------------------------
+
+test('BOSS_RUSH_ENCOUNTERS stays 6 and BOSS_RUSH_EX_ENCOUNTERS has 8 including drive-thru-boss and tlb-fortress', () => {
+  assert.equal(BOSS_RUSH_ENCOUNTERS.length, 6);
+  assert.equal(BOSS_RUSH_EX_ENCOUNTERS.length, 8);
+
+  const exBossKinds = BOSS_RUSH_EX_ENCOUNTERS.map((e) => e.bossKind).filter(Boolean);
+  assert.ok(exBossKinds.includes('drive-thru-boss'));
+  assert.ok(exBossKinds.includes('tlb-fortress'));
+
+  const baseBossKinds = BOSS_RUSH_ENCOUNTERS.map((e) => e.bossKind).filter(Boolean);
+  assert.equal(baseBossKinds.includes('drive-thru-boss'), false);
+  assert.equal(baseBossKinds.includes('tlb-fortress'), false);
+});
+
+test('sanitizePracticeConfig accepts stageIndex 0..4 and rejects 5 back to 0', () => {
+  for (const idx of [0, 1, 2, 3, 4] as const) {
+    assert.equal(sanitizePracticeConfig({ stageIndex: idx }).stageIndex, idx);
+  }
+  assert.equal(sanitizePracticeConfig({ stageIndex: 5 as 0 }).stageIndex, 0);
+  assert.equal(sanitizePracticeConfig({ stageIndex: -1 as 0 }).stageIndex, 0);
+});
+
+test('getDailyConfig stays deterministic and supports Stage 4 boss without exposing TLB fortress', () => {
+  const cfgA = getDailyConfig('2026-12-26');
+  const cfgB = getDailyConfig('2026-12-26');
+  assert.deepEqual(cfgA, cfgB);
+  assert.ok(cfgA.stageIndex >= 0 && cfgA.stageIndex <= 3);
+  assert.notEqual(cfgA.bossKind, 'tlb-fortress');
+});
+
+test('storage persists loop2Policy without altering DipSettings shape', () => {
+  const before = loadSettings();
+  const expectedDipKeys = Object.keys(DEFAULT_DIP_SETTINGS).sort();
+  assert.deepEqual(Object.keys(before.dip).sort(), expectedDipKeys);
+
+  try {
+    const always = saveSettings({ loop2Policy: 'always' });
+    assert.equal(always.loop2Policy, 'always');
+    assert.equal(loadSettings().loop2Policy, 'always');
+    assert.deepEqual(Object.keys(loadSettings().dip).sort(), expectedDipKeys);
+
+    const off = saveSettings({ loop2Policy: 'off' });
+    assert.equal(off.loop2Policy, 'off');
+    assert.equal(loadSettings().loop2Policy, 'off');
+
+    const invalid = saveSettings({ loop2Policy: 'bogus' as 'auto' });
+    assert.equal(invalid.loop2Policy, 'auto');
+    assert.equal(loadSettings().loop2Policy, 'auto');
+  } finally {
+    saveSettings({ loop2Policy: before.loop2Policy });
+  }
+});
+
+test('boss_rush_ex and coop leaderboards seed and sort independently (boss_rush_ex by fastest clearTimeMs)', () => {
+  const initialBossRush = loadLeaderboard('boss_rush');
+  const initialEx = loadLeaderboard('boss_rush_ex');
+  const initialCoop = loadLeaderboard('coop');
+
+  assert.equal(initialBossRush.length, 3);
+  assert.equal(initialEx.length, 3);
+  assert.equal(initialCoop.length, 3);
+  assert.equal(initialEx[0].clearTimeMs, 214500);
+  assert.equal(initialEx[1].clearTimeMs, 246800);
+  assert.equal(initialEx[2].clearTimeMs, undefined);
+
+  // Fast clear with lower score beats slower seed entry with higher score
+  const updatedEx = saveScore('boss_rush_ex', {
+    initials: 'SPD',
+    score: 120000,
+    arches: 8,
+    rank: 'S',
+    oneCC: true,
+    stageReached: 8,
+    date: '2026-12-26',
+    difficulty: 'arcade',
+    clearTimeMs: 180000,
+  });
+  assert.equal(updatedEx[0].initials, 'SPD');
+  assert.equal(updatedEx[0].clearTimeMs, 180000);
+  assert.equal(updatedEx[1].clearTimeMs, 214500);
+
+  // Unfinished run with huge score still sorts behind finished runs in boss_rush_ex
+  const withUnfinished = saveScore('boss_rush_ex', {
+    initials: 'DNF',
+    score: 999999,
+    arches: 7,
+    rank: 'A',
+    oneCC: false,
+    stageReached: 7,
+    date: '2026-12-26',
+    difficulty: 'arcade',
+  });
+  assert.equal(withUnfinished[0].initials, 'SPD');
+  const dnfIdx = withUnfinished.findIndex((e) => e.initials === 'DNF');
+  const lastFinishedIdx = withUnfinished.reduce(
+    (last, entry, idx) => (entry.clearTimeMs && entry.clearTimeMs > 0 ? idx : last),
+    -1,
+  );
+  assert.ok(dnfIdx > lastFinishedIdx, 'unfinished boss_rush_ex run should sort after finished runs');
+
+  // Co-op and standard boss_rush remain independent and untouched
+  assert.deepEqual(loadLeaderboard('boss_rush'), initialBossRush);
+  assert.deepEqual(loadLeaderboard('coop'), initialCoop);
+  assert.equal(qualifiesForBoard('boss_rush_ex', 1000, 150000), true);
+});
+
+// ---------------------------------------------------------------------------
+// 5. Ranking Loop 2 / TLB upgrades (ranking.ts)
+// ---------------------------------------------------------------------------
+
+test('computeFinalRank upgrades campaign Loop 2 and TLB 1CC clears', () => {
+  const baseInput = {
+    mode: 'campaign' as const,
+    victory: true,
+    score: 100_000,
+    arches: 0,
+    stageReached: 4,
+    endlessLoop: 0,
+    bossRushStep: 0,
+    ly: 0,
+    playTimeSec: 240,
+  };
+
+  // TLB defeated + 1CC => SSS regardless of low score
+  assert.equal(
+    computeFinalRank({
+      ...baseInput,
+      oneCC: true,
+      continuesUsed: 0,
+      loopReached: 2,
+      tlbDefeated: true,
+    }),
+    'SSS',
+  );
+
+  // Loop 2 victory without TLB + 1CC => S
+  assert.equal(
+    computeFinalRank({
+      ...baseInput,
+      oneCC: true,
+      continuesUsed: 0,
+      loopReached: 2,
+      tlbDefeated: false,
+    }),
+    'S',
+  );
+
+  // Loop 2 victory without TLB and multiple continues => at least A
+  assert.equal(
+    computeFinalRank({
+      ...baseInput,
+      oneCC: false,
+      continuesUsed: 3,
+      loopReached: 2,
+      tlbDefeated: false,
+    }),
+    'A',
+  );
+});

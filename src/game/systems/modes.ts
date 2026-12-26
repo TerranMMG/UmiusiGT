@@ -2,7 +2,7 @@ import { GAME_W } from '../constants.ts';
 import type { BossKind, CrewId, EnemyKind, EnemySpec, FormationMotion, WaveEvent } from '../types.ts';
 
 export interface PracticeConfig {
-  stageIndex: 0 | 1 | 2;
+  stageIndex: 0 | 1 | 2 | 3 | 4;
   startAtBoss: boolean;
   weaponLv: 1 | 2 | 3 | 4 | 5;
   crew: CrewId[];
@@ -26,8 +26,12 @@ export const DEFAULT_PRACTICE_CONFIG: PracticeConfig = {
 
 export function sanitizePracticeConfig(raw: Partial<PracticeConfig> | null | undefined): PracticeConfig {
   const src = raw ?? {};
-  const stageIndex: 0 | 1 | 2 =
-    src.stageIndex === 0 || src.stageIndex === 1 || src.stageIndex === 2
+  const stageIndex: 0 | 1 | 2 | 3 | 4 =
+    src.stageIndex === 0 ||
+    src.stageIndex === 1 ||
+    src.stageIndex === 2 ||
+    src.stageIndex === 3 ||
+    src.stageIndex === 4
       ? src.stageIndex
       : DEFAULT_PRACTICE_CONFIG.stageIndex;
   const weaponLvNum = Number(src.weaponLv);
@@ -53,7 +57,7 @@ export function sanitizePracticeConfig(raw: Partial<PracticeConfig> | null | und
 
 export interface BossRushEncounter {
   id: string;
-  stageIndex: 0 | 1 | 2;
+  stageIndex: 0 | 1 | 2 | 3 | 4;
   kind: 'midboss' | 'boss';
   enemyKind?: EnemyKind;
   bossKind?: BossKind;
@@ -67,6 +71,12 @@ export const BOSS_RUSH_ENCOUNTERS: readonly BossRushEncounter[] = [
   { id: 's2-boss', stageIndex: 1, kind: 'boss', bossKind: 'burger-boss', hpMult: 0.9 },
   { id: 's3-mid', stageIndex: 2, kind: 'midboss', enemyKind: 'elite-slug', hpMult: 8.2 },
   { id: 's3-boss', stageIndex: 2, kind: 'boss', bossKind: 'emperor-boss', hpMult: 0.88 },
+];
+
+export const BOSS_RUSH_EX_ENCOUNTERS: readonly BossRushEncounter[] = [
+  ...BOSS_RUSH_ENCOUNTERS,
+  { id: 's4-boss', stageIndex: 3, kind: 'boss', bossKind: 'drive-thru-boss', hpMult: 0.92 },
+  { id: 'tlb', stageIndex: 3, kind: 'boss', bossKind: 'tlb-fortress', hpMult: 0.85 },
 ];
 
 export const CARAVAN_DURATION_SEC = 120;

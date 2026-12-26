@@ -41,6 +41,7 @@ import {
   type PracticeConfig,
 } from '../game/systems/modes.ts';
 import { loadBestReplayCode } from '../game/systems/replay.ts';
+import { LOOP2_POLICY_LIST, type Loop2Policy } from '../game/systems/returnLoop.ts';
 import {
   CABINET_THEMES,
   TROPHY_ORDER,
@@ -71,7 +72,7 @@ const ALL_ART_IDS: readonly ArtId[] = [
   'ending-victory',
   'ending-true-return',
 ];
-const BIO_IDS: readonly SpeakerId[] = [
+const BIO_IDS: readonly (CrewId | 'umiusi' | 'slug-boss')[] = [
   'umiusi',
   'pigeon',
   'jellyfish',
@@ -83,6 +84,12 @@ const BIO_IDS: readonly SpeakerId[] = [
 ];
 const CREW_PRESET_ORDER: readonly CrewPresetId[] = ['classic', 'night_watch', 'score_attack'];
 const WHEEL_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+
+function resolveBoardMode(h: HudSnapshot): StorageGameMode {
+  if (h.mode === 'boss_rush' && h.bossRushEx) return 'boss_rush_ex';
+  if (h.mode === 'practice') return 'campaign';
+  return h.mode;
+}
 
 function speakerToArtId(speaker: SpeakerId): ArtId {
   switch (speaker) {
@@ -102,6 +109,10 @@ function speakerToArtId(speaker: SpeakerId): ArtId {
       return 'portrait-octopus';
     case 'slug-boss':
       return 'portrait-slug-boss';
+    case 'tlb-chairman':
+      return 'portrait-tlb-chairman';
+    case 'p2-slug':
+      return 'portrait-p2-slug';
   }
 }
 
@@ -304,7 +315,7 @@ export class ArcadeApp {
     if (!h || this.scoreSavedForRun || h.mode === 'practice') return;
     if (h.state !== 'victory' && h.state !== 'gameover') return;
     const clearTimeMs = h.mode === 'boss_rush' && h.state === 'victory' ? h.runElapsedMs : undefined;
-    if (!qualifiesForBoard(h.mode, h.score, clearTimeMs)) return;
+    if (!qualifiesForBoard(resolveBoardMode(h), h.score, clearTimeMs)) return;
     if (dir === 'up') this.spinWheel(this.activeWheel, 1);
     else if (dir === 'down') this.spinWheel(this.activeWheel, -1);
     else if (dir === 'left') {
@@ -368,12 +379,15 @@ export class ArcadeApp {
         <main class="cabinet-grid">
           <!-- Left Candy-Cabinet Instruction Bay -->
           <aside class="side-col left">
-            <section class="sticker-card">
+            <section class="sticker-card" id="ui-ly-card">
               <div class="panel-heading">
                 <span id="ui-ly-heading">LY</span>
-                <span id="ui-stage-code">STAGE 01</span>
+                <span class="ly-heading-right">
+                  <span class="return-badge hidden" id="ui-return-badge">◀ RETURN</span>
+                  <span id="ui-stage-code">STAGE 01</span>
+                </span>
               </div>
-              <div class="odometer">
+              <div class="odometer" id="ui-odometer">
                 <span class="odometer-value" id="ui-ly-val">0.00</span>
                 <span class="odometer-unit">/ 4.24 LY</span>
               </div>
@@ -464,7 +478,10 @@ export class ArcadeApp {
               <!-- Stage Travel Postcard -->
               <div class="overlay-layer hidden" id="ov-intro">
                 <div class="modal-card">
-                  <span class="stamp-badge" id="ui-intro-code">STAGE 01</span>
+                  <div class="intro-badges">
+                    <span class="stamp-badge loop2-stamp hidden" id="ui-intro-loop2">RETURN LOOP 2</span>
+                    <span class="stamp-badge" id="ui-intro-code">STAGE 01</span>
+                  </div>
                   <h2 class="modal-title" id="ui-intro-name"></h2>
                   <img class="postcard-img" id="img-intro-card" alt="GT Postcard" />
                   <p class="modal-blurb" id="ui-intro-blurb"></p>
@@ -528,6 +545,7 @@ export class ArcadeApp {
                   <div class="end-scroll-body">
                     <div class="end-header">
                       <span class="stamp-badge hidden" id="ui-onecc-badge">1CC</span>
+                      <span class="stamp-badge allclear hidden" id="ui-allclear-badge">1-ALL</span>
                       <h2 class="modal-title" id="ui-end-title"></h2>
                     </div>
                     <img class="postcard-img end-ending-img hidden" id="img-ending" alt="Victory Celebration" />
@@ -650,6 +668,10 @@ export class ArcadeApp {
                     <span class="service-label" id="lbl-srv-filter">FILTER</span>
                     <div class="service-pills" id="grp-srv-filter"></div>
                   </div>
+                  <div class="service-group">
+                    <span class="service-label" id="lbl-srv-loop2">2-ALL RETURN LOOP</span>
+                    <div class="service-pills" id="grp-srv-loop2"></div>
+                  </div>
                   <div class="btn-row">
                     <button class="service-btn" id="btn-srv-jukebox" type="button">SOUND TEST</button>
                     <button class="service-btn warn" id="btn-srv-reset" type="button">RESET DIP</button>
@@ -704,9 +726,10 @@ export class ArcadeApp {
                   <div class="opt-section-label" id="lbl-modes-special">ARCADE MODES</div>
                   <div class="modes-grid">
                     <button class="arcade-btn secondary compact" id="btn-start-endless" type="button"></button>
-                    <button class="arcade-btn warn compact" id="btn-start-bossrush" type="button"></button>
                     <button class="arcade-btn mint compact" id="btn-start-caravan" type="button"></button>
-                    <button class="arcade-btn ghost compact" id="btn-open-practice" type="button"></button>
+                    <button class="arcade-btn warn compact" id="btn-start-bossrush" type="button"></button>
+                    <button class="arcade-btn danger compact" id="btn-start-bossrush-ex" type="button"></button>
+                    <button class="arcade-btn ghost compact span-2" id="btn-open-practice" type="button"></button>
                   </div>
                   <div class="modal-footer-row modes-footer">
                     <button class="arcade-btn primary compact" id="btn-modes-campaign" type="button"></button>
@@ -720,7 +743,7 @@ export class ArcadeApp {
                 <div class="modal-card practice-card">
                   <h2 class="modal-title" id="ui-prc-title">PRACTICE</h2>
                   <div class="opt-section-label" id="lbl-prc-stage">SECTOR</div>
-                  <div class="practice-grid cols-3" id="grp-prc-stage"></div>
+                  <div class="practice-grid cols-5" id="grp-prc-stage"></div>
                   <div class="opt-section-label" id="lbl-prc-entry">ENTRY</div>
                   <div class="practice-grid cols-2">
                     <button class="arcade-seg-btn active" id="btn-prc-full" type="button"></button>
@@ -766,6 +789,10 @@ export class ArcadeApp {
                     <button class="arcade-tab-btn" id="tab-boss_rush" type="button"></button>
                     <button class="arcade-tab-btn" id="tab-caravan" type="button"></button>
                     <button class="arcade-tab-btn" id="tab-daily" type="button"></button>
+                  </div>
+                  <div class="board-subtabs hidden" id="ui-board-br-sub">
+                    <button class="arcade-seg-btn active" id="tab-br-std" type="button">STD 6</button>
+                    <button class="arcade-seg-btn" id="tab-br-ex" type="button">EX 8</button>
                   </div>
                   <table class="board-table">
                     <thead>
@@ -992,7 +1019,7 @@ export class ArcadeApp {
       this.latestHud.mode === 'boss_rush' && this.latestHud.state === 'victory'
         ? this.latestHud.runElapsedMs
         : undefined;
-    saveScore(this.latestHud.mode, {
+    saveScore(resolveBoardMode(this.latestHud), {
       initials,
       score: this.latestHud.score,
       arches: this.latestHud.arches,
@@ -1168,6 +1195,11 @@ export class ArcadeApp {
     this.q('#btn-start-daily').addEventListener('click', () => this.launchMode('daily'));
     this.q('#btn-start-endless').addEventListener('click', () => this.launchMode('endless'));
     this.q('#btn-start-bossrush').addEventListener('click', () => this.launchMode('boss_rush'));
+    this.q('#btn-start-bossrush-ex').addEventListener('click', () => {
+      this.scoreSavedForRun = false;
+      this.closeAllModals();
+      this.engine.startGame('boss_rush', undefined, { bossRushEx: true });
+    });
     this.q('#btn-start-caravan').addEventListener('click', () => this.launchMode('caravan'));
     this.q('#btn-open-practice').addEventListener('click', () => this.openPracticeModal());
     this.q('#btn-open-gallery').addEventListener('click', () => this.openGalleryModal());
@@ -1266,10 +1298,26 @@ export class ArcadeApp {
     });
     for (const tab of ['campaign', 'endless', 'boss_rush', 'caravan', 'daily'] as const) {
       this.q(`#tab-${tab}`).addEventListener('click', () => {
-        this.leaderboardTab = tab;
+        if (tab === 'boss_rush') {
+          if (this.leaderboardTab !== 'boss_rush' && this.leaderboardTab !== 'boss_rush_ex') {
+            this.leaderboardTab = 'boss_rush';
+          }
+        } else {
+          this.leaderboardTab = tab;
+        }
         if (this.latestHud) this.renderLeaderboard(this.latestHud);
       });
     }
+    this.q('#tab-br-std').addEventListener('click', () => {
+      this.leaderboardTab = 'boss_rush';
+      this.engine.audio.playSfx('ui');
+      if (this.latestHud) this.renderLeaderboard(this.latestHud);
+    });
+    this.q('#tab-br-ex').addEventListener('click', () => {
+      this.leaderboardTab = 'boss_rush_ex';
+      this.engine.audio.playSfx('ui');
+      if (this.latestHud) this.renderLeaderboard(this.latestHud);
+    });
 
     this.q('#btn-launch').addEventListener('click', () => this.engine.skipPostcard());
     this.q('#btn-resume').addEventListener('click', () => this.engine.resume());
@@ -1342,7 +1390,7 @@ export class ArcadeApp {
       if (!h || this.scoreSavedForRun || this.isAnyModalOpen() || h.mode === 'practice') return;
       if (h.state !== 'victory' && h.state !== 'gameover') return;
       const clearTimeMs = h.mode === 'boss_rush' && h.state === 'victory' ? h.runElapsedMs : undefined;
-      if (!qualifiesForBoard(h.mode, h.score, clearTimeMs)) return;
+      if (!qualifiesForBoard(resolveBoardMode(h), h.score, clearTimeMs)) return;
       if (e.code === 'ArrowUp') {
         e.preventDefault();
         this.spinWheel(this.activeWheel, 1);
@@ -1368,7 +1416,10 @@ export class ArcadeApp {
 
   private renderHud(h: HudSnapshot): void {
     const dict = getDict(h.lang);
-    const stageCopy = dict.stages[h.stageIndex];
+    const stageCopy =
+      h.loop === 2 || h.tlbActive
+        ? dict.v20.returnStages[h.returnStageIndex]
+        : dict.stages[Math.min(3, h.stageIndex)];
 
     // Marquee Header
     this.setText('#ui-brand-title', dict.brand.title);
@@ -1426,13 +1477,18 @@ export class ArcadeApp {
     if (dipBtn.title !== dipTitle) dipBtn.title = dipTitle;
 
     // Left Cockpit Stickers
+    const isReturn = h.loop === 2;
     this.setText('#ui-ly-heading', dict.hud.ly);
+    const retBadge = this.q('#ui-return-badge');
+    retBadge.classList.toggle('hidden', !isReturn);
+    if (isReturn) retBadge.textContent = dict.v20.returnBadge;
+    this.q('#ui-ly-card').classList.toggle('is-return', isReturn);
     this.setText(
       '#ui-stage-code',
       h.mode === 'endless'
         ? `${dict.endless.code} · L${h.endlessLoop + 1}`
         : h.mode === 'boss_rush'
-          ? `${dict.v12.modeBossRush} ${h.bossRushStep + 1}/${h.bossRushTotal}`
+          ? `${h.bossRushEx ? dict.v20.modeBossRushEx : dict.v12.modeBossRush} ${h.bossRushStep + 1}/${h.bossRushTotal}`
           : h.mode === 'caravan'
             ? dict.v12.modeCaravan
             : h.mode === 'daily'
@@ -1522,7 +1578,14 @@ export class ArcadeApp {
     const speakerProfile =
       speaker === 'slug-boss'
         ? { name: stageCopy.bossName, tag: stageCopy.bossTitle }
-        : dict.crew[speaker];
+        : speaker === 'tlb-chairman'
+          ? { name: dict.v20.returnStages[3].bossName, tag: dict.v20.returnStages[3].bossTitle }
+          : speaker === 'p2-slug'
+            ? {
+                name: h.lang === 'zh' ? '珊瑚副船长' : 'Coral Co-Captain',
+                tag: dict.v20.coopJoinedBanner,
+              }
+            : dict.crew[speaker];
     this.setText('#ui-comms-speaker', speakerProfile.name);
     this.setText('#ui-comms-role', speakerProfile.tag);
     this.setText('#ui-comms-text', h.dialogue ? h.dialogue.text : dict.brand.tagline);
@@ -1570,12 +1633,24 @@ export class ArcadeApp {
     // Stage Intro Postcard
     this.q('#ov-intro').classList.toggle('hidden', h.state !== 'stage_intro');
     if (h.state === 'stage_intro') {
-      if (this.lastPostcardStage !== h.stageIndex) {
-        this.lastPostcardStage = h.stageIndex;
+      const postcardKey =
+        h.loop * 100 + (h.loop === 2 ? h.returnStageIndex : h.stageIndex) + (h.tlbActive ? 10 : 0);
+      if (this.lastPostcardStage !== postcardKey) {
+        this.lastPostcardStage = postcardKey;
         const cardId: ArtId =
-          h.stageIndex === 0 ? 'card-stage1' : h.stageIndex === 1 ? 'card-stage2' : 'card-stage3';
+          h.stageIndex === 0
+            ? 'card-stage1'
+            : h.stageIndex === 1
+              ? 'card-stage2'
+              : h.stageIndex === 2
+                ? 'card-stage3'
+                : 'card-stage4';
         this.q<HTMLImageElement>('#img-intro-card').src = this.art.getUrl(cardId);
       }
+      const showLoop2Badge = h.loop === 2 && h.loop2IntroBanner;
+      const loop2Badge = this.q('#ui-intro-loop2');
+      loop2Badge.classList.toggle('hidden', !showLoop2Badge);
+      if (showLoop2Badge) loop2Badge.textContent = dict.v20.loop2Label;
       this.q('#ui-intro-code').textContent = `${stageCopy.code} · ${stageCopy.lyRange}`;
       this.q('#ui-intro-name').textContent = stageCopy.name;
       this.q('#ui-intro-blurb').textContent = stageCopy.blurb;
@@ -1651,11 +1726,37 @@ export class ArcadeApp {
     );
     if (isEnd) {
       const win = h.state === 'victory';
-      this.q('#ui-end-title').textContent = win ? dict.overlays.victoryTitle : dict.overlays.gameOverTitle;
-      this.q('#ui-end-sub').textContent = win ? dict.overlays.victorySub : dict.overlays.gameOverSub;
-      this.q('#img-ending').classList.toggle('hidden', !win);
+      const trueWin = win && h.tlbDefeated;
+      this.q('#ui-end-title').textContent = trueWin
+        ? dict.v20.trueVictoryTitle
+        : win
+          ? dict.overlays.victoryTitle
+          : dict.overlays.gameOverTitle;
+      this.q('#ui-end-sub').textContent = trueWin
+        ? dict.v20.trueVictorySub
+        : win
+          ? dict.overlays.victorySub
+          : dict.overlays.gameOverSub;
+      const endImg = this.q<HTMLImageElement>('#img-ending');
+      endImg.classList.toggle('hidden', !win);
+      if (win) {
+        const endArtUrl = this.art.getUrl(trueWin ? 'ending-true-return' : 'ending-victory');
+        if (endImg.src !== endArtUrl) endImg.src = endArtUrl;
+      }
       this.q('#ui-onecc-badge').classList.toggle('hidden', !(win && h.oneCC));
       this.q('#ui-onecc-badge').textContent = dict.overlays.oneCCBadge;
+      const allClearBadgeEl = this.q('#ui-allclear-badge');
+      const showAllClear = win && Boolean(h.allClearBadge);
+      allClearBadgeEl.classList.toggle('hidden', !showAllClear);
+      if (showAllClear) {
+        allClearBadgeEl.textContent =
+          h.allClearBadge === '2-ALL★'
+            ? dict.v20.allClearTrue
+            : h.allClearBadge === '2-ALL'
+              ? dict.v20.allClear2
+              : dict.v20.allClear1;
+        allClearBadgeEl.classList.toggle('true-clear', h.allClearBadge === '2-ALL★');
+      }
       this.q('#lbl-end-score').textContent = dict.overlays.finalScore;
       this.q('#val-end-score').textContent = String(h.score);
       this.q('#lbl-end-arches').textContent = dict.overlays.archesClaimed;
@@ -1669,7 +1770,7 @@ export class ArcadeApp {
       const canSave =
         h.mode !== 'practice' &&
         !this.scoreSavedForRun &&
-        qualifiesForBoard(h.mode, h.score, clearTimeMs);
+        qualifiesForBoard(resolveBoardMode(h), h.score, clearTimeMs);
       this.q('#ui-wheel-box').classList.toggle('hidden', !canSave);
       if (canSave) {
         this.q('#ui-wheel-title').textContent = dict.arcade.nameEntryTitle;
@@ -1830,6 +1931,24 @@ export class ArcadeApp {
         this.engine.setDipSettings({
           visualFilter: btn.dataset.filter as 'clean' | 'crt' | 'gameboy' | 'halftone',
         });
+      });
+    });
+
+    this.q('#lbl-srv-loop2').textContent = dict.v20.loop2PolicyLabel;
+    const loop2Names: Record<Loop2Policy, string> = {
+      auto: dict.v20.loop2Auto,
+      always: dict.v20.loop2Always,
+      off: dict.v20.loop2Off,
+    };
+    const loop2Grp = this.q('#grp-srv-loop2');
+    loop2Grp.innerHTML = LOOP2_POLICY_LIST.map(
+      (p) =>
+        `<button class="service-pill${h.loop2Policy === p ? ' active' : ''}" data-loop2="${p}" type="button">${loop2Names[p]}</button>`,
+    ).join('');
+    loop2Grp.querySelectorAll<HTMLButtonElement>('[data-loop2]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.engine.audio.playSfx('ui');
+        this.engine.setLoop2Policy(btn.dataset.loop2 as Loop2Policy);
       });
     });
   }
@@ -2044,6 +2163,7 @@ export class ArcadeApp {
       .join('');
     this.q('#btn-start-endless').textContent = dict.title.startEndless;
     this.q('#btn-start-bossrush').textContent = dict.v12.modeBossRush;
+    this.q('#btn-start-bossrush-ex').textContent = dict.v20.modeBossRushEx;
     this.q('#btn-start-caravan').textContent = dict.v12.modeCaravan;
     this.q('#btn-open-practice').textContent = dict.v12.modePractice;
     this.q('#btn-modes-campaign').textContent = dict.title.startCampaign;
@@ -2130,14 +2250,22 @@ export class ArcadeApp {
     this.q('#btn-prc-close').textContent = dict.overlays.closeBtn;
 
     const stGrp = this.q('#grp-prc-stage');
-    stGrp.innerHTML = ([0, 1, 2] as const)
+    const stageOptions: readonly { idx: 0 | 1 | 2 | 3 | 4; label: string }[] = [
+      { idx: 0, label: 'ST-1' },
+      { idx: 1, label: 'ST-2' },
+      { idx: 2, label: 'ST-3' },
+      { idx: 3, label: 'ST-4' },
+      { idx: 4, label: dict.v20.practiceTlbLabel },
+    ];
+    stGrp.innerHTML = stageOptions
       .map(
-        (i) => `<button class="arcade-seg-btn${this.practiceDraft.stageIndex === i ? ' active' : ''}" data-pstage="${i}" type="button">ST-0${i + 1}</button>`,
+        ({ idx, label }) =>
+          `<button class="arcade-seg-btn${this.practiceDraft.stageIndex === idx ? ' active' : ''}" data-pstage="${idx}" title="${label}" type="button">${label}</button>`,
       )
       .join('');
     stGrp.querySelectorAll<HTMLButtonElement>('[data-pstage]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        this.practiceDraft.stageIndex = Number(btn.dataset.pstage) as 0 | 1 | 2;
+        this.practiceDraft.stageIndex = Number(btn.dataset.pstage) as 0 | 1 | 2 | 3 | 4;
         this.engine.audio.playSfx('ui');
         if (this.latestHud) this.renderPracticeModal(this.latestHud);
       });
@@ -2383,10 +2511,22 @@ export class ArcadeApp {
     this.q('#tab-caravan').textContent = dict.v12.caravanTab;
     this.q('#tab-daily').textContent = dict.v15.dailyTab;
     for (const tab of ['campaign', 'endless', 'boss_rush', 'caravan', 'daily'] as const) {
-      this.q(`#tab-${tab}`).classList.toggle('active', this.leaderboardTab === tab);
+      const isActive =
+        tab === 'boss_rush'
+          ? this.leaderboardTab === 'boss_rush' || this.leaderboardTab === 'boss_rush_ex'
+          : this.leaderboardTab === tab;
+      this.q(`#tab-${tab}`).classList.toggle('active', isActive);
     }
-    this.q('#th-board-col4').textContent =
-      this.leaderboardTab === 'boss_rush' ? dict.v12.timeCol : 'ARCH';
+    const isBossRushBoard =
+      this.leaderboardTab === 'boss_rush' || this.leaderboardTab === 'boss_rush_ex';
+    this.q('#ui-board-br-sub').classList.toggle('hidden', !isBossRushBoard);
+    if (isBossRushBoard) {
+      this.q('#tab-br-std').textContent = dict.v20.bossRushStdTab;
+      this.q('#tab-br-ex').textContent = dict.v20.bossRushExTab;
+      this.q('#tab-br-std').classList.toggle('active', this.leaderboardTab === 'boss_rush');
+      this.q('#tab-br-ex').classList.toggle('active', this.leaderboardTab === 'boss_rush_ex');
+    }
+    this.q('#th-board-col4').textContent = isBossRushBoard ? dict.v12.timeCol : 'ARCH';
     this.q('#btn-board-close').textContent = dict.overlays.closeBtn;
 
     const today = getDailyConfig().dateKey;
@@ -2422,7 +2562,7 @@ export class ArcadeApp {
           this.leaderboardTab === 'daily' && e.date === today
             ? ` <span class="diff-chip today">${dict.v15.todayBadge}</span>`
             : '';
-        const col4 = this.leaderboardTab === 'boss_rush' ? formatTime(e.clearTimeMs) : String(e.arches);
+        const col4 = isBossRushBoard ? formatTime(e.clearTimeMs) : String(e.arches);
         return `
           <tr>
             <td>${i + 1}</td>

@@ -13,6 +13,9 @@ export interface FinalRankInput {
   ly: number;
   continuesUsed: number;
   playTimeSec: number;
+  loopReached?: 1 | 2;
+  tlbDefeated?: boolean;
+  coopMode?: boolean;
 }
 
 export interface StageGradeInput {
@@ -31,9 +34,12 @@ export function computeFinalRank(input: FinalRankInput): RankGrade {
   const { mode, victory, oneCC, stageReached, endlessLoop, bossRushStep, playTimeSec, continuesUsed } = input;
 
   if (mode === 'campaign') {
+    if (victory && input.tlbDefeated && oneCC) return 'SSS';
     if (victory && oneCC && effectiveScore >= 850_000) return 'SSS';
     if (victory && ((oneCC && effectiveScore >= 420_000) || effectiveScore >= 520_000)) return 'S';
+    if (victory && input.loopReached === 2 && !input.tlbDefeated && oneCC) return 'S';
     if (victory && (continuesUsed <= 1 || effectiveScore >= 280_000)) return 'A';
+    if (victory && input.loopReached === 2 && !input.tlbDefeated) return 'A';
     if (victory || (!victory && stageReached >= 3 && effectiveScore >= 240_000)) return 'B';
     if (
       !victory &&

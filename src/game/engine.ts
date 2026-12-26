@@ -86,6 +86,7 @@ import {
 import { fireEnemyPattern, updateEnemyMotion } from './systems/enemies.ts';
 import {
   BOSS_RUSH_ENCOUNTERS,
+  BOSS_RUSH_EX_ENCOUNTERS,
   CARAVAN_BOSS_TIME_SEC,
   CARAVAN_DURATION_SEC,
   DEFAULT_PRACTICE_CONFIG,
@@ -93,6 +94,25 @@ import {
   buildCaravanWaves,
   sanitizePracticeConfig,
 } from './systems/modes.ts';
+import {
+  GATE_DASH_SCORE,
+  LOOP2_ARCH_TALLY_BONUS,
+  LOOP2_BULLET_SPEED_MULT,
+  LOOP2_ENEMY_HP_MULT,
+  LOOP2_FIRE_INTERVAL_MULT,
+  LOOP2_SCORE_MULT,
+  type LaneSignalState,
+  type Loop2Policy,
+  RETURN_SECTORS,
+  computeReturnLy,
+  createIdleLaneSignal,
+  isInsideLane,
+  laneCenterX,
+  qualifiesForLoop2,
+  qualifiesForTlb,
+  sanitizeLoop2Policy,
+  shouldFireLoop2Revenge,
+} from './systems/returnLoop.ts';
 import { createRng, getUtcDateKey } from './systems/prng.ts';
 import { computeFinalRank, computeStageGrade } from './systems/ranking.ts';
 import {
@@ -121,7 +141,7 @@ import {
   sanitizeCabinetTheme,
   unlockTrophies,
 } from './systems/trophies.ts';
-import { createBoss, ENEMY_STATS, STAGES } from './systems/stages.ts';
+import { buildTlbSprintWaves, createBoss, ENEMY_STATS, STAGES } from './systems/stages.ts';
 import { firePlayerWeapons as firePlayerWeaponsSystem } from './systems/weapons.ts';
 import type {
   BgProp,
@@ -235,6 +255,17 @@ export class UmiusiEngine {
   private stageIndex = 0;
   private stageTime = 0;
   private endlessLoop = 0;
+  private currentLoop: 1 | 2 = 1;
+  private loopReached: 1 | 2 = 1;
+  private returnStageIndex: 0 | 1 | 2 | 3 = 0;
+  private loop2ContinuesUsed = 0;
+  private loop2Policy: Loop2Policy = 'auto';
+  private tlbActive = false;
+  private tlbDefeated = false;
+  private bossRushEx = false;
+  private laneSignal: LaneSignalState = createIdleLaneSignal();
+  private loop2IntroBanner = false;
+  private dashedTollGroups = new Set<number>();
   private waves: WaveEvent[] = [];
   private bossSpawned = false;
   private boss: BossState | null = null;
@@ -346,6 +377,7 @@ export class UmiusiEngine {
     this.chassis = sanitizeChassisId(settings.chassis);
     this.cabinetTheme = sanitizeCabinetTheme(settings.cabinetTheme);
     this.crewLoadout = sanitizeCrewLoadout(settings.crewLoadout);
+    this.loop2Policy = sanitizeLoop2Policy(settings.loop2Policy);
     void this.heronParryCount;
     void this.octopusMarkedKills;
     this.unlockedTrophies = loadUnlockedTrophies();
@@ -371,8 +403,14 @@ export class UmiusiEngine {
 
   private readHiScore(mode: GameMode): number {
     if (mode === 'practice') return 0;
-    const board = loadLeaderboard(mode);
+    const storageMode =
+      mode === 'boss_rush' && this.bossRushEx ? 'boss_rush_ex' : mode;
+    const board = loadLeaderboard(storageMode);
     return board.length > 0 ? board[0].score : 0;
+  }
+
+  private getBossRushEncounters() {
+    return this.bossRushEx ? BOSS_RUSH_EX_ENCOUNTERS : BOSS_RUSH_ENCOUNTERS;
   }
 
   private hasDailyMod(mod: DailyConfig['modifiers'][number]): boolean {
@@ -385,12 +423,19 @@ export class UmiusiEngine {
     const rankFactor = this.dip.dynamicRank ? this.rankLevel : 0;
     const dailyScore = this.hasDailyMod('glass_cannon') ? 1.4 : 1.0;
     const dailyFire = this.hasDailyMod('turbo_fizz') ? 0.85 : 1.0;
+    const l2 = this.currentLoop === 2;
     return {
       ...base,
-      bulletSpeedMult: base.bulletSpeedMult * (1 + rankFactor * 0.1),
-      fireIntervalMult: base.fireIntervalMult * (1 - rankFactor * 0.15) * dailyFire,
+      enemyHpMult: base.enemyHpMult * (l2 ? LOOP2_ENEMY_HP_MULT : 1),
+      bulletSpeedMult:
+        base.bulletSpeedMult * (1 + rankFactor * 0.1) * (l2 ? LOOP2_BULLET_SPEED_MULT : 1),
+      fireIntervalMult:
+        base.fireIntervalMult *
+        (1 - rankFactor * 0.15) *
+        dailyFire *
+        (l2 ? LOOP2_FIRE_INTERVAL_MULT : 1),
       heatRateMult: base.heatRateMult * ch.heatRateMult,
-      scoreMult: base.scoreMult * ch.scoreMult * dailyScore,
+      scoreMult: base.scoreMult * ch.scoreMult * dailyScore * (l2 ? LOOP2_SCORE_MULT : 1),
     };
   }
 
@@ -767,6 +812,12 @@ export class UmiusiEngine {
     this.emitHud();
   }
 
+  public setLoop2Policy(policy: Loop2Policy): void {
+    this.loop2Policy = sanitizeLoop2Policy(policy);
+    saveSettings({ loop2Policy: this.loop2Policy });
+    this.emitHud();
+  }
+
   public saveLastRunAsDemo(): boolean {
     if (!this.lastReplayCode) return false;
     saveBestReplayCode(this.lastReplayCode);
@@ -829,6 +880,16 @@ export class UmiusiEngine {
     this.continuesUsed = 0;
     this.heronParryCount = 0;
     this.octopusMarkedKills = 0;
+    this.currentLoop = 1;
+    this.loopReached = 1;
+    this.returnStageIndex = 0;
+    this.loop2ContinuesUsed = 0;
+    this.tlbActive = false;
+    this.tlbDefeated = false;
+    this.bossRushEx = false;
+    this.laneSignal = createIdleLaneSignal();
+    this.loop2IntroBanner = false;
+    this.dashedTollGroups.clear();
     this.player = this.makeInitialPlayer();
     this.clearArenaEntities();
     if (this.mode === 'endless') {
@@ -880,6 +941,16 @@ export class UmiusiEngine {
     this.stageIndex = 0;
     this.stageTime = 0;
     this.endlessLoop = 0;
+    this.currentLoop = 1;
+    this.loopReached = 1;
+    this.returnStageIndex = 0;
+    this.loop2ContinuesUsed = 0;
+    this.tlbActive = false;
+    this.tlbDefeated = false;
+    this.bossRushEx = false;
+    this.laneSignal = createIdleLaneSignal();
+    this.loop2IntroBanner = false;
+    this.dashedTollGroups.clear();
     this.score = 0;
     this.combo = 0;
     this.multiplier = 1;
@@ -910,6 +981,16 @@ export class UmiusiEngine {
       this.stageIndex = 0;
       this.stageTime = 0;
       this.endlessLoop = 0;
+      this.currentLoop = 1;
+      this.loopReached = 1;
+      this.returnStageIndex = 0;
+      this.loop2ContinuesUsed = 0;
+      this.tlbActive = false;
+      this.tlbDefeated = false;
+      this.bossRushEx = false;
+      this.laneSignal = createIdleLaneSignal();
+      this.loop2IntroBanner = false;
+      this.dashedTollGroups.clear();
       this.score = 0;
       this.combo = 0;
       this.maxCombo = 0;
@@ -1003,17 +1084,25 @@ export class UmiusiEngine {
       return;
     }
     this.state = victory ? 'victory' : 'gameover';
-    this.audio.playBgm(victory ? 'victory' : 'none');
+    this.audio.playBgm(victory ? (this.tlbDefeated ? 'true_victory' : 'victory') : 'none');
     if (victory && this.mode !== 'practice') {
       const rank = this.computeRank();
-      this.speak(rank === 'S' || rank === 'SSS' ? 'victory_s' : 'victory_normal', 8.0);
+      if (this.tlbDefeated) {
+        this.speak('victory_true', 8.0);
+      } else {
+        this.speak(rank === 'S' || rank === 'SSS' ? 'victory_s' : 'victory_normal', 8.0);
+      }
     }
     this.finalizeReplay();
     this.checkTrophies({ victory });
     this.emitHud();
   }
 
-  public startGame(mode: GameMode, practiceCfg?: PracticeConfig): void {
+  public startGame(
+    mode: GameMode,
+    practiceCfg?: PracticeConfig,
+    opts?: { bossRushEx?: boolean },
+  ): void {
     this.audio.unlock();
     if (this.attractDemo || this.replayPlaying) {
       this.attractDemo = false;
@@ -1032,6 +1121,17 @@ export class UmiusiEngine {
       this.audio.playSfx('ui');
     }
     this.mode = mode;
+    this.currentLoop = 1;
+    this.loopReached = 1;
+    this.returnStageIndex = 0;
+    this.loop2ContinuesUsed = 0;
+    this.tlbActive = false;
+    this.tlbDefeated = false;
+    this.bossRushEx = mode === 'boss_rush' && Boolean(opts?.bossRushEx);
+    this.laneSignal = createIdleLaneSignal();
+    this.loop2IntroBanner = false;
+    this.dashedTollGroups.clear();
+
     if (mode === 'daily') {
       this.dailyConfig = getDailyConfig(getUtcDateKey());
       this.runSeed = this.dailyConfig.seed;
@@ -1140,6 +1240,32 @@ export class UmiusiEngine {
       this.player.ice = this.player.maxIce;
       this.player.fizz = 50;
       this.clearArenaEntities();
+      if (this.practiceConfig.stageIndex === 4) {
+        this.stageIndex = 3;
+        this.returnStageIndex = 3;
+        this.tlbActive = true;
+        this.stageArches = 0;
+        this.stageNoMiss = true;
+        this.stageHits = 0;
+        this.stageStartScore = this.score;
+        this.stageContinuesUsed = 0;
+        if (this.practiceConfig.startAtBoss) {
+          this.stageTime = RETURN_SECTORS[3].durationSec;
+          this.waves = [];
+          this.beginBossWarning('tlb-fortress', 1.0);
+          return;
+        }
+        this.stageTime = 0;
+        this.waves = buildTlbSprintWaves();
+        this.heatwaveActive = false;
+        this.heatwaveTimer = 4.5;
+        this.state = 'stage_intro';
+        this.introTimer = 3.2;
+        this.audio.playBgm('stage4');
+        this.speak('tlb_warn', 4.5);
+        this.emitHud();
+        return;
+      }
       if (this.practiceConfig.startAtBoss) {
         this.stageIndex = this.practiceConfig.stageIndex;
         this.stageTime = STAGES[this.stageIndex].durationSec;
@@ -1158,14 +1284,17 @@ export class UmiusiEngine {
   }
 
   private startBossRushEncounter(stepIdx: number): void {
-    const enc = BOSS_RUSH_ENCOUNTERS[stepIdx];
+    const encounters = this.getBossRushEncounters();
+    const enc = encounters[stepIdx];
     if (!enc) {
       this.enterEndState(true);
       return;
     }
     this.bossRushStep = stepIdx;
     this.bossRushDelay = 0;
-    this.stageIndex = enc.stageIndex;
+    this.stageIndex = enc.stageIndex === 4 ? 3 : enc.stageIndex;
+    this.tlbActive = enc.bossKind === 'tlb-fortress';
+    if (this.tlbActive) this.returnStageIndex = 3;
     this.stageTime = 0;
     this.enemies = [];
     this.bullets = [];
@@ -1237,6 +1366,9 @@ export class UmiusiEngine {
     this.warningTimer = 0;
     this.tally = null;
     this.waves = STAGES[index].waves();
+    this.laneSignal = createIdleLaneSignal();
+    this.dashedTollGroups.clear();
+    this.loop2IntroBanner = false;
     this.heatwaveActive = false;
     this.heatwaveTimer = 7;
     this.player.heat = 0;
@@ -1249,8 +1381,57 @@ export class UmiusiEngine {
       this.speak('s1_start', 4.5);
     } else if (index === 1) {
       this.speak('s2_start', 4.5);
-    } else {
+    } else if (index === 2) {
       this.speak('s3_start', 4.5);
+    } else {
+      this.speak('s4_start', 4.5);
+    }
+    this.emitHud();
+  }
+
+  private beginReturnStage(returnIdx: 0 | 1 | 2 | 3): void {
+    this.returnStageIndex = returnIdx;
+    const sector = RETURN_SECTORS[returnIdx];
+    this.stageIndex = sector.stageIndex;
+    this.tlbActive = returnIdx === 3;
+    this.stageTime = 0;
+    this.stageArches = 0;
+    this.stageNoMiss = true;
+    this.stageHits = 0;
+    this.stageStartScore = this.score;
+    this.stageContinuesUsed = 0;
+    this.enemies = [];
+    this.bullets = [];
+    this.foams = [];
+    this.muzzleFlashes = [];
+    this.formations.clear();
+    this.boss = null;
+    this.bossSpawned = false;
+    this.pendingBossKind = null;
+    this.pendingBossHpMult = 1;
+    this.warningTimer = 0;
+    this.tally = null;
+    this.laneSignal = createIdleLaneSignal();
+    this.dashedTollGroups.clear();
+    this.waves = returnIdx === 3 ? buildTlbSprintWaves() : STAGES[sector.stageIndex].waves();
+    this.heatwaveActive = false;
+    this.heatwaveTimer = returnIdx === 3 ? 4.5 : 7;
+    this.player.heat = 0;
+    this.state = 'stage_intro';
+    this.introTimer = 3.2;
+    if (!this.attractDemo) this.audio.playBgm(sector.bgm);
+    if (returnIdx === 0) {
+      this.loop2IntroBanner = true;
+      this.speak('loop2_enter', 4.8);
+    } else if (returnIdx === 2) {
+      this.loop2IntroBanner = false;
+      this.speak('s4_start', 4.5);
+    } else if (returnIdx === 3) {
+      this.loop2IntroBanner = false;
+      this.speak('tlb_warn', 4.5);
+    } else {
+      this.loop2IntroBanner = false;
+      this.speak('s2_start', 4.5);
     }
     this.emitHud();
   }
@@ -1261,6 +1442,7 @@ export class UmiusiEngine {
     this.audio.playSfx('ui');
     this.state = 'playing';
     this.introTimer = 0;
+    this.loop2IntroBanner = false;
     this.emitHud();
   }
 
@@ -1315,6 +1497,7 @@ export class UmiusiEngine {
     this.continuesLeft -= 1;
     this.continuesUsed += 1;
     this.stageContinuesUsed += 1;
+    if (this.currentLoop === 2) this.loop2ContinuesUsed += 1;
     if (this.credits > 0) this.credits -= 1;
     this.player.ice = PLAYER_START_ICE;
     this.player.fizz = 75;
@@ -1346,6 +1529,16 @@ export class UmiusiEngine {
     this.stageIndex = 0;
     this.stageTime = 0;
     this.endlessLoop = 0;
+    this.currentLoop = 1;
+    this.loopReached = 1;
+    this.returnStageIndex = 0;
+    this.loop2ContinuesUsed = 0;
+    this.tlbActive = false;
+    this.tlbDefeated = false;
+    this.bossRushEx = false;
+    this.laneSignal = createIdleLaneSignal();
+    this.loop2IntroBanner = false;
+    this.dashedTollGroups.clear();
     this.score = 0;
     this.combo = 0;
     this.maxCombo = 0;
@@ -1628,6 +1821,7 @@ export class UmiusiEngine {
       this.player.wobble = Math.max(0, this.player.wobble - rawDt * 2);
       if (this.introTimer <= 0) {
         this.state = 'playing';
+        this.loop2IntroBanner = false;
         this.emitHud();
       }
       return;
@@ -1778,7 +1972,10 @@ export class UmiusiEngine {
 
     this.updateHeatwave(dt);
     this.updatePlayer(dt);
-    if (this.state === 'playing') this.updateWavesAndBoss();
+    if (this.state === 'playing') {
+      this.updateLaneSignal(dt);
+      this.updateWavesAndBoss();
+    }
     this.updateFoams(dt);
     this.updateEnemies(dt);
     this.updateBoss(dt);
@@ -1854,7 +2051,13 @@ export class UmiusiEngine {
 
   private updateHeatwave(dt: number): void {
     const cfg = STAGES[this.stageIndex];
-    const hasHeat = cfg.hasHeatwave || this.hasDailyMod('solar_flare');
+    const sectorHeat =
+      this.currentLoop === 2
+        ? RETURN_SECTORS[this.returnStageIndex].hasHeatwave
+        : this.tlbActive
+          ? RETURN_SECTORS[3].hasHeatwave
+          : cfg.hasHeatwave;
+    const hasHeat = sectorHeat || this.hasDailyMod('solar_flare');
     if (!hasHeat || this.attractDemo) {
       this.heatwaveActive = false;
       this.player.heat = Math.max(0, this.player.heat - dt * 15);
@@ -2162,6 +2365,45 @@ export class UmiusiEngine {
   private pendingBossKind: BossState['kind'] | null = null;
   private pendingBossHpMult = 1;
 
+  private updateLaneSignal(dt: number): void {
+    if (this.stageIndex !== 3 || this.bossSpawned || this.attractDemo) return;
+    const sig = this.laneSignal;
+    if (sig.phase === 'idle') {
+      sig.cooldown -= dt;
+      if (sig.cooldown <= 0) {
+        sig.phase = 'warn';
+        sig.lane = this.simRng.int(0, 2) as 0 | 1 | 2;
+        sig.kind = this.simRng.next() < 0.55 ? 'express' : 'convoy';
+        sig.timer = 1.4;
+        sig.convoySpawned = false;
+        this.audio.playSfx('lane_warn');
+      }
+    } else if (sig.phase === 'warn') {
+      sig.timer -= dt;
+      if (sig.timer <= 0) {
+        sig.phase = 'active';
+        sig.timer = 6.5;
+      }
+    } else {
+      sig.timer -= dt;
+      if (sig.kind === 'convoy' && !sig.convoySpawned) {
+        sig.convoySpawned = true;
+        this.spawnEnemy({
+          kind: 'delivery-van',
+          x: laneCenterX(sig.lane),
+          y: -52,
+          lane: sig.lane,
+          hpMult: 1.65 + this.endlessLoop * 0.45,
+          dropsArch: true,
+          dropsSoda: true,
+        });
+      }
+      if (sig.timer <= 0) {
+        this.laneSignal = createIdleLaneSignal(7.5 + this.simRng.next() * 2.0);
+      }
+    }
+  }
+
   private updateWavesAndBoss(): void {
     for (const w of this.waves) {
       if (!w.triggered && this.stageTime >= w.time) {
@@ -2194,11 +2436,17 @@ export class UmiusiEngine {
     }
 
     const cfg = STAGES[this.stageIndex];
-    if (!this.bossSpawned && this.stageTime >= cfg.durationSec) {
+    const durationSec =
+      this.currentLoop === 2
+        ? RETURN_SECTORS[this.returnStageIndex].durationSec
+        : this.tlbActive
+          ? RETURN_SECTORS[3].durationSec
+          : cfg.durationSec;
+    if (!this.bossSpawned && this.stageTime >= durationSec) {
       for (const e of this.enemies) {
         if (!e.isMidBoss && e.age < 10) e.age = 10;
       }
-      if (this.enemies.length === 0 || this.stageTime >= cfg.durationSec + 4.5) {
+      if (this.enemies.length === 0 || this.stageTime >= durationSec + 4.5) {
         this.beginBossWarning();
       }
     }
@@ -2206,8 +2454,16 @@ export class UmiusiEngine {
 
   private beginBossWarning(overrideKind?: BossState['kind'], overrideHpMult = 1): void {
     const cfg = STAGES[this.stageIndex];
+    const defaultKind = this.tlbActive
+      ? 'tlb-fortress'
+      : this.currentLoop === 2
+        ? RETURN_SECTORS[this.returnStageIndex].bossKind
+        : cfg.bossKind;
     this.bossSpawned = true;
-    this.pendingBossKind = overrideKind ?? cfg.bossKind;
+    this.pendingBossKind = overrideKind ?? defaultKind;
+    if (this.pendingBossKind === 'tlb-fortress') {
+      this.tlbActive = true;
+    }
     this.pendingBossHpMult = overrideHpMult;
     const diffMult = this.getEffectiveTuning().enemyHpMult;
     const preview = createBoss(this.pendingBossKind, this.stageIndex, this.endlessLoop);
@@ -2222,7 +2478,12 @@ export class UmiusiEngine {
 
   private spawnStageBoss(): void {
     const cfg = STAGES[this.stageIndex];
-    const kind = this.pendingBossKind ?? cfg.bossKind;
+    const defaultKind = this.tlbActive
+      ? 'tlb-fortress'
+      : this.currentLoop === 2
+        ? RETURN_SECTORS[this.returnStageIndex].bossKind
+        : cfg.bossKind;
+    const kind = this.pendingBossKind ?? defaultKind;
     const hpScale = this.pendingBossHpMult * this.getEffectiveTuning().enemyHpMult;
     const b = createBoss(kind, this.stageIndex, this.endlessLoop);
     b.maxHp = Math.max(100, Math.round(b.maxHp * hpScale));
@@ -2234,8 +2495,10 @@ export class UmiusiEngine {
     this.boss = b;
     this.warningTimer = 0;
     this.state = 'playing';
-    this.audio.playBgm('boss');
-    if (this.stageIndex === 0) this.speak('s1_boss', 4.2);
+    this.audio.playBgm(kind === 'tlb-fortress' ? 'tlb' : 'boss');
+    if (kind === 'tlb-fortress') this.speak('tlb_warn', 4.5);
+    else if (kind === 'drive-thru-boss') this.speak('s4_boss', 4.2);
+    else if (this.stageIndex === 0) this.speak('s1_boss', 4.2);
     else if (this.stageIndex === 1) this.speak('s2_boss', 4.2);
     else this.speak('s3_boss', 4.2);
     this.emitHud();
@@ -2257,7 +2520,13 @@ export class UmiusiEngine {
       const dict = getDict(this.lang);
       this.addPopup(GAME_W / 2, 110, dict.arcade.midBossAlert, PALETTE.ink, PALETTE.archYellow, 1.2, 1.55);
       this.speak(
-        this.stageIndex === 0 ? 'midboss_1' : this.stageIndex === 1 ? 'midboss_2' : 'midboss_3',
+        this.stageIndex === 0
+          ? 'midboss_1'
+          : this.stageIndex === 1
+            ? 'midboss_2'
+            : this.stageIndex === 2
+              ? 'midboss_3'
+              : 'midboss_4',
         3.8,
       );
       this.audio.playSfx('warning');
@@ -2295,6 +2564,9 @@ export class UmiusiEngine {
       motion: sp.motion ?? (sp.kind === 'snail' ? 'sine' : 'straight'),
       isMidBoss,
       knockbackY: 0,
+      tollGroupId: sp.tollGroupId,
+      tollDashed: false,
+      lane: sp.lane,
     });
   }
 
@@ -2343,6 +2615,58 @@ export class UmiusiEngine {
           this.onFormationMemberRemoved(e.formationId, false, e.x, e.y);
         }
         this.enemies.splice(i, 1);
+      }
+    }
+
+    // Paired toll-barrier horizontal lasers & GATE DASH! +3000
+    if (!this.attractDemo) {
+      const tollPairs = new Map<number, Enemy[]>();
+      for (const e of this.enemies) {
+        if (
+          e.kind === 'toll-barrier' &&
+          e.tollGroupId !== undefined &&
+          e.y > 20 &&
+          e.y < GAME_H - 40
+        ) {
+          const list = tollPairs.get(e.tollGroupId) ?? [];
+          list.push(e);
+          tollPairs.set(e.tollGroupId, list);
+        }
+      }
+      for (const [groupId, pair] of tollPairs.entries()) {
+        if (pair.length < 2) continue;
+        const a = pair[0];
+        const b = pair[1];
+        if (a.tollDashed || b.tollDashed) continue;
+        const minX = Math.min(a.x, b.x);
+        const maxX = Math.max(a.x, b.x);
+        const laserY = (a.y + b.y) * 0.5;
+        if (this.player.x >= minX && this.player.x <= maxX) {
+          if (this.player.dashTimer > 0 && Math.abs(this.player.y - laserY) <= 18 + PLAYER_HITBOX_R) {
+            if (!this.dashedTollGroups.has(groupId)) {
+              a.tollDashed = true;
+              b.tollDashed = true;
+              this.dashedTollGroups.add(groupId);
+              const pts = this.addScore(GATE_DASH_SCORE);
+              this.audio.playSfx('wipe');
+              this.addPopup(
+                this.player.x,
+                this.player.y - 28,
+                getDict(this.lang).v20.gateDashPopup,
+                PALETTE.ink,
+                PALETTE.iceCyan,
+                1.15,
+                1.45,
+              );
+              this.addScoreFloat(this.player.x, this.player.y - 52, `+${pts}`, PALETTE.archYellow, 1.2);
+            }
+          } else if (
+            this.player.iframeTimer <= 0 &&
+            Math.abs(this.player.y - laserY) <= 10 + PLAYER_HITBOX_R
+          ) {
+            this.hurtPlayer(false);
+          }
+        }
       }
     }
   }
@@ -2414,6 +2738,10 @@ export class UmiusiEngine {
         },
         onStageClear: () => {
           this.finishStageClear();
+        },
+        onHeatwavePulse: () => {
+          this.heatwaveActive = true;
+          this.heatwaveTimer = 5.0;
         },
       },
     );
@@ -2741,7 +3069,7 @@ export class UmiusiEngine {
       this.rankLevel = clamp(this.rankLevel + (e.isMidBoss ? 0.08 : 0.008), 0, 1);
     }
 
-    // Maniac DIP revenge bullets from medium/large foes (safe distance > 110px)
+    // Revenge bullets: Loop 2 point-blank sealing vs Loop 1 Maniac DIP
     const tuning = this.getEffectiveTuning();
     const isRevengeEligible =
       e.isMidBoss ||
@@ -2749,8 +3077,45 @@ export class UmiusiEngine {
       e.kind === 'fryer' ||
       e.kind === 'cheese-guard' ||
       e.kind === 'elite-slug' ||
-      e.kind === 'flare-mirror';
-    if (
+      e.kind === 'flare-mirror' ||
+      e.kind === 'delivery-van' ||
+      e.kind === 'toll-barrier';
+    if (this.currentLoop === 2 && !fromIpo && !this.attractDemo && isRevengeEligible) {
+      const revengeCount = shouldFireLoop2Revenge({
+        loop: 2,
+        difficulty: this.dip.difficulty,
+        enemyX: e.x,
+        enemyY: e.y,
+        nearestPlayerX: this.player.x,
+        nearestPlayerY: this.player.y,
+        isEligibleEnemy: isRevengeEligible,
+        fromIpo,
+      });
+      if (revengeCount === 0) {
+        this.addPopup(
+          e.x,
+          e.y - 20,
+          getDict(this.lang).v20.revengeSealed,
+          PALETTE.ink,
+          PALETTE.iceCyan,
+          0.9,
+          1.1,
+        );
+      } else {
+        const aim = Math.atan2(this.player.y - e.y, this.player.x - e.x);
+        const offsets = revengeCount === 3 ? [-0.18, 0, 0.18] : [0];
+        for (const off of offsets) {
+          this.spawnEnemyBullet(
+            'orb-orange',
+            e.x,
+            e.y,
+            Math.cos(aim + off) * 155,
+            Math.sin(aim + off) * 155,
+            5,
+          );
+        }
+      }
+    } else if (
       !fromIpo &&
       !this.attractDemo &&
       tuning.revengeBullets &&
@@ -2859,14 +3224,27 @@ export class UmiusiEngine {
     const b = this.boss;
     if (!b || b.defeatedTimer > 0) return;
     b.hp = 0;
-    b.defeatedTimer = 2.4;
-    this.bossSlowmoTimer = 0.9;
+    const isTlb = b.kind === 'tlb-fortress';
+    if (isTlb) {
+      this.tlbDefeated = true;
+      b.defeatedTimer = 3.2;
+      this.bossSlowmoTimer = 3.2;
+    } else {
+      b.defeatedTimer = 2.4;
+      this.bossSlowmoTimer = 0.9;
+    }
     this.screenFlash = 0.72;
     b.laserState = 'idle';
     this.hitstopTimer = 0.1;
     this.shakeMag = 15;
     this.clearEnemyBulletsToFries(b.x, b.y, 1000, true);
-    const bossPts = b.stageIndex === 2 ? 25000 : 12000;
+    const bossPts = isTlb
+      ? 50000
+      : b.kind === 'drive-thru-boss'
+        ? 30000
+        : b.stageIndex === 2
+          ? 25000
+          : 12000;
     this.addScore(bossPts);
     this.addScoreFloat(b.x, b.y - 30, `+${bossPts}`, PALETTE.archYellow, 1.45);
     this.enemiesListed += 1;
@@ -2884,7 +3262,8 @@ export class UmiusiEngine {
 
     if (this.mode === 'boss_rush') {
       if (this.player.ice < this.player.maxIce) this.player.ice += 1;
-      if (this.bossRushStep >= BOSS_RUSH_ENCOUNTERS.length - 1) {
+      const encounters = this.getBossRushEncounters();
+      if (this.bossRushStep >= encounters.length - 1) {
         this.enterEndState(true);
       } else {
         this.startBossRushEncounter(this.bossRushStep + 1);
@@ -2919,7 +3298,7 @@ export class UmiusiEngine {
     }
 
     const stageBonus = 5000;
-    const archBonus = this.stageArches * 1000;
+    const archBonus = this.stageArches * (this.currentLoop === 2 ? LOOP2_ARCH_TALLY_BONUS : 1000);
     const iceBonus = this.player.ice * 1500;
     const noMissBonus = this.stageNoMiss ? 10000 : 0;
     const totalBonus = stageBonus + archBonus + iceBonus + noMissBonus;
@@ -2954,7 +3333,52 @@ export class UmiusiEngine {
 
   private advanceAfterStageClear(): void {
     this.tally = null;
-    if (this.mode === 'campaign' && this.stageIndex >= STAGES.length - 1) {
+    if (this.mode === 'campaign') {
+      if (this.currentLoop === 1) {
+        if (this.stageIndex >= 2) {
+          if (
+            qualifiesForLoop2({
+              mode: this.mode,
+              difficulty: this.dip.difficulty,
+              continuesUsed: this.continuesUsed,
+              arches: this.arches,
+              policy: this.loop2Policy,
+            })
+          ) {
+            this.currentLoop = 2;
+            this.loopReached = 2;
+            this.loop2ContinuesUsed = 0;
+            this.loop2IntroBanner = true;
+            this.beginReturnStage(0);
+          } else {
+            this.enterEndState(true);
+          }
+          return;
+        }
+        this.beginStage(this.stageIndex + 1);
+        return;
+      }
+
+      // Loop 2 Return Cruise progression
+      if (this.returnStageIndex < 2) {
+        this.beginReturnStage((this.returnStageIndex + 1) as 0 | 1 | 2);
+        return;
+      }
+      if (this.returnStageIndex === 2) {
+        if (
+          qualifiesForTlb({
+            loop2ContinuesUsed: this.loop2ContinuesUsed,
+            arches: this.arches,
+            policy: this.loop2Policy,
+          })
+        ) {
+          this.beginReturnStage(3);
+        } else {
+          this.tlbDefeated = false;
+          this.enterEndState(true);
+        }
+        return;
+      }
       this.enterEndState(true);
       return;
     }
@@ -2979,7 +3403,9 @@ export class UmiusiEngine {
     }
     if (this.boss && !this.boss.entering && this.boss.defeatedTimer <= 0 && this.boss.phaseShiftTimer <= 0) {
       const isEmperor = this.boss.kind === 'emperor-boss';
-      if (isEmperor) {
+      const isTlb = this.boss.kind === 'tlb-fortress';
+      const isDriveThru = this.boss.kind === 'drive-thru-boss';
+      if (isEmperor || isTlb || isDriveThru) {
         for (const pt of this.boss.parts) {
           if (!pt.alive) continue;
           pt.hitFlash = 0.28;
@@ -2991,7 +3417,13 @@ export class UmiusiEngine {
           }
         }
       }
-      const burst = isEmperor ? 650 : this.boss.kind === 'burger-boss' ? 550 : 450;
+      const burst = isTlb
+        ? 700
+        : isEmperor || isDriveThru
+          ? 650
+          : this.boss.kind === 'burger-boss'
+            ? 550
+            : 450;
       const floor = nextBossPhaseFloor(this.boss);
       this.boss.hp = Math.max(floor, this.boss.hp - burst);
       this.boss.hitFlash = 0.28;
@@ -3004,7 +3436,13 @@ export class UmiusiEngine {
   private applyIpoDamageTick(dt: number): void {
     if (this.boss && !this.boss.entering && this.boss.defeatedTimer <= 0 && this.boss.phaseShiftTimer <= 0) {
       const dps =
-        this.boss.kind === 'emperor-boss' ? 180 : this.boss.kind === 'burger-boss' ? 120 : 100;
+        this.boss.kind === 'tlb-fortress'
+          ? 200
+          : this.boss.kind === 'emperor-boss' || this.boss.kind === 'drive-thru-boss'
+            ? 180
+            : this.boss.kind === 'burger-boss'
+              ? 120
+              : 100;
       const floor = nextBossPhaseFloor(this.boss);
       this.boss.hp = Math.max(floor, this.boss.hp - dps * dt);
       if (this.boss.hp <= 0) this.triggerBossDefeated();
@@ -3013,8 +3451,17 @@ export class UmiusiEngine {
 
   private onGraze(bx: number, by: number): void {
     const ch = getChassisSpec(this.player.chassis);
+    const expressMult =
+      this.stageIndex === 3 &&
+      this.laneSignal.phase === 'active' &&
+      this.laneSignal.kind === 'express' &&
+      isInsideLane(this.player.x, this.laneSignal.lane)
+        ? 1.25
+        : 1;
     const modMult =
-      (this.hasDailyMod('solar_flare') ? 1.5 : 1) * (this.hasDailyMod('turbo_fizz') ? 1.5 : 1);
+      (this.hasDailyMod('solar_flare') ? 1.5 : 1) *
+      (this.hasDailyMod('turbo_fizz') ? 1.5 : 1) *
+      expressMult;
     this.player.fizz = clamp(this.player.fizz + FIZZ_GRAZE_GAIN * ch.grazeFizzMult * modMult, 0, FIZZ_MAX);
     if (this.player.fizz >= FIZZ_MAX) {
       if (!this.player.overfizzActive) {
@@ -3131,11 +3578,17 @@ export class UmiusiEngine {
 
   private updatePickups(dt: number, globalMagnet: boolean): void {
     const p = this.player;
+    const expressFryMagnet =
+      this.stageIndex === 3 &&
+      this.laneSignal.phase === 'active' &&
+      this.laneSignal.kind === 'express' &&
+      isInsideLane(p.x, this.laneSignal.lane);
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const pk = this.pickups[i];
       pk.age += dt;
       const d2 = distSq(pk.x, pk.y, p.x, p.y);
-      if (globalMagnet || d2 < BASE_MAGNET_R * BASE_MAGNET_R) pk.magnetized = true;
+      const magnetR = pk.kind === 'fries' && expressFryMagnet ? 190 : BASE_MAGNET_R;
+      if (globalMagnet || d2 < magnetR * magnetR) pk.magnetized = true;
 
       if (pk.magnetized) {
         const dx = p.x - pk.x;
@@ -3488,10 +3941,12 @@ export class UmiusiEngine {
     const victory = this.state === 'victory';
     const stageReached =
       this.mode === 'endless'
-        ? this.endlessLoop * 3 + this.stageIndex + 1
+        ? this.endlessLoop * STAGES.length + this.stageIndex + 1
         : this.mode === 'boss_rush'
           ? this.bossRushStep + 1
-          : this.stageIndex + 1;
+          : this.currentLoop === 2
+            ? 3 + this.returnStageIndex + 1
+            : this.stageIndex + 1;
     return computeFinalRank({
       mode: this.mode,
       victory,
@@ -3506,14 +3961,27 @@ export class UmiusiEngine {
       ly: this.getCurrentLy(),
       continuesUsed: this.continuesUsed,
       playTimeSec: this.playTimeSec,
+      loopReached: this.loopReached,
+      tlbDefeated: this.tlbDefeated,
     });
   }
 
   private getCurrentLy(): number {
+    if (this.currentLoop === 2) {
+      const sector = RETURN_SECTORS[this.returnStageIndex];
+      const stageProgress = clamp(this.stageTime / sector.durationSec, 0, 1);
+      return computeReturnLy(this.returnStageIndex, stageProgress);
+    }
+    if (this.tlbActive && this.mode === 'practice') {
+      const sector = RETURN_SECTORS[3];
+      const stageProgress = clamp(this.stageTime / sector.durationSec, 0, 1);
+      return computeReturnLy(3, stageProgress);
+    }
     const cfg = STAGES[this.stageIndex];
+    const encounters = this.getBossRushEncounters();
     const stageProgress =
       this.mode === 'boss_rush'
-        ? clamp(this.bossRushStep / BOSS_RUSH_ENCOUNTERS.length, 0, 1)
+        ? clamp(this.bossRushStep / encounters.length, 0, 1)
         : this.mode === 'caravan'
           ? clamp(1 - this.caravanTimeLeft / CARAVAN_DURATION_SEC, 0, 1)
           : clamp(this.stageTime / cfg.durationSec, 0, 1);
@@ -3523,7 +3991,11 @@ export class UmiusiEngine {
 
   private draw(): void {
     const dict = getDict(this.lang);
-    const stageCopy = dict.stages[this.stageIndex];
+    const stageCopy =
+      this.currentLoop === 2 || this.tlbActive
+        ? dict.v20.returnStages[this.returnStageIndex]
+        : dict.stages[Math.min(3, this.stageIndex)];
+    const encounters = this.getBossRushEncounters();
     const sx = (this.fxRng.next() - 0.5) * this.shakeMag * 1.8;
     const sy = (this.fxRng.next() - 0.5) * this.shakeMag * 1.8;
     const showArcadeHud =
@@ -3536,6 +4008,13 @@ export class UmiusiEngine {
     this.renderer.render(this.ctx, {
       time: this.time,
       stageIndex: this.stageIndex,
+      loop: this.currentLoop,
+      returnStageIndex: this.returnStageIndex,
+      tlbActive: this.tlbActive,
+      laneSignal: this.stageIndex === 3 ? this.laneSignal : null,
+      laneExpressText: dict.v20.laneExpress,
+      laneConvoyText: dict.v20.laneConvoy,
+      returnBadge: dict.v20.returnBadge,
       heatwaveIntensity: this.heatwaveActive ? 0.5 + 0.5 * Math.sin(this.time * 5) : 0,
       shakeX: sx,
       shakeY: sy,
@@ -3547,7 +4026,7 @@ export class UmiusiEngine {
       alwaysShowHitbox: this.dip.alwaysHitbox,
       gameMode: this.mode,
       bossRushStep: this.bossRushStep,
-      bossRushTotal: BOSS_RUSH_ENCOUNTERS.length,
+      bossRushTotal: encounters.length,
       runElapsedMs: this.runElapsedMs,
       caravanTimeLeft: this.caravanTimeLeft,
       dailyDate: this.dailyConfig.dateKey,
@@ -3573,9 +4052,15 @@ export class UmiusiEngine {
       extendBannerTimer: this.extendBannerTimer,
       extendText: dict.arcade.extendBanner,
       warningActive: this.state === 'warning',
-      warningTitle: dict.arcade.warningTitle,
+      warningTitle:
+        (this.tlbActive && this.state === 'warning') || this.pendingBossKind === 'tlb-fortress'
+          ? dict.v20.trueWarningTitle
+          : dict.arcade.warningTitle,
       warningSub: dict.arcade.warningSub,
-      warningBossName: stageCopy.bossName,
+      warningBossName:
+        (this.tlbActive && this.state === 'warning') || this.pendingBossKind === 'tlb-fortress'
+          ? dict.v20.returnStages[3].bossName
+          : stageCopy.bossName,
       warningArmorLabel: dict.arcade.armorLabel,
       warningBossArmor: this.warningBossArmor,
       demoBannerText: dict.arcade.demoPlay,
@@ -3604,13 +4089,32 @@ export class UmiusiEngine {
   private emitHud(): void {
     const cfg = STAGES[this.stageIndex];
     const dict = getDict(this.lang);
-    const stageCopy = dict.stages[this.stageIndex];
+    const stageCopy =
+      this.currentLoop === 2 || this.tlbActive
+        ? dict.v20.returnStages[this.returnStageIndex]
+        : dict.stages[this.stageIndex];
+    const encounters = this.getBossRushEncounters();
+    const durationSec =
+      this.currentLoop === 2
+        ? RETURN_SECTORS[this.returnStageIndex].durationSec
+        : this.tlbActive
+          ? RETURN_SECTORS[3].durationSec
+          : cfg.durationSec;
     const stageProgress =
       this.mode === 'boss_rush'
-        ? clamp(this.bossRushStep / BOSS_RUSH_ENCOUNTERS.length, 0, 1)
+        ? clamp(this.bossRushStep / encounters.length, 0, 1)
         : this.mode === 'caravan'
           ? clamp(1 - this.caravanTimeLeft / CARAVAN_DURATION_SEC, 0, 1)
-          : clamp(this.stageTime / cfg.durationSec, 0, 1);
+          : clamp(this.stageTime / durationSec, 0, 1);
+    const victory = this.state === 'victory';
+    const allClearBadge: HudSnapshot['allClearBadge'] =
+      victory && this.tlbDefeated
+        ? '2-ALL★'
+        : victory && this.loopReached === 2
+          ? '2-ALL'
+          : victory && this.mode === 'campaign'
+            ? '1-ALL'
+            : '';
 
     this.onHud({
       state: this.state,
@@ -3627,11 +4131,16 @@ export class UmiusiEngine {
       touchDetected: this.touchDetected,
       keyBindings: { ...this.keyBindings },
       playTimeSec: this.playTimeSec,
-      stageReached: this.mode === 'boss_rush' ? this.bossRushStep + 1 : this.stageIndex + 1,
+      stageReached:
+        this.mode === 'boss_rush'
+          ? this.bossRushStep + 1
+          : this.currentLoop === 2
+            ? 3 + this.returnStageIndex + 1
+            : this.stageIndex + 1,
       dip: { ...this.dip },
       rankLevel: this.rankLevel,
       bossRushStep: this.bossRushStep,
-      bossRushTotal: BOSS_RUSH_ENCOUNTERS.length,
+      bossRushTotal: encounters.length,
       runElapsedMs: this.runElapsedMs,
       caravanTimeLeft: this.caravanTimeLeft,
       practiceConfig: { ...this.practiceConfig, crew: [...this.practiceConfig.crew] },
@@ -3656,6 +4165,16 @@ export class UmiusiEngine {
       endlessLoop: this.endlessLoop,
       stageProgress,
       ly: this.getCurrentLy(),
+      loop: this.currentLoop,
+      loopReached: this.loopReached,
+      returnStageIndex: this.returnStageIndex,
+      loop2Policy: this.loop2Policy,
+      tlbActive: this.tlbActive,
+      tlbDefeated: this.tlbDefeated,
+      bossRushEx: this.bossRushEx,
+      allClearBadge,
+      laneSignal: this.stageIndex === 3 ? { ...this.laneSignal } : null,
+      loop2IntroBanner: this.loop2IntroBanner,
 
       score: this.score,
       hiScore: this.hiScore,

@@ -273,8 +273,10 @@ export class PixelSpriteBank {
   public readonly colaIce: [PixelSprite, PixelSprite, PixelSprite];
   public readonly colaIceZero: [PixelSprite, PixelSprite, PixelSprite];
   public readonly colaIceLemon: [PixelSprite, PixelSprite, PixelSprite];
+  public readonly colaIceBerry: [PixelSprite, PixelSprite, PixelSprite];
   public readonly flame: [PixelSprite, PixelSprite];
   public readonly umiusi: [PixelSprite, PixelSprite];
+  public readonly p2Slug: [PixelSprite, PixelSprite];
 
   public readonly pigeon: [PixelSprite, PixelSprite];
   public readonly jellyfish: [PixelSprite, PixelSprite];
@@ -301,6 +303,12 @@ export class PixelSpriteBank {
   public readonly eliteWingsFlash: PixelSprite;
   public readonly flareMirror: [PixelSprite, PixelSprite];
   public readonly flareMirrorFlash: [PixelSprite, PixelSprite];
+  public readonly orderDrone: [PixelSprite, PixelSprite];
+  public readonly orderDroneFlash: [PixelSprite, PixelSprite];
+  public readonly deliveryVan: [PixelSprite, PixelSprite];
+  public readonly deliveryVanFlash: [PixelSprite, PixelSprite];
+  public readonly tollBarrier: [PixelSprite, PixelSprite];
+  public readonly tollBarrierFlash: [PixelSprite, PixelSprite];
 
   public readonly haulerBoss: PixelSprite;
   public readonly haulerBossFlash: PixelSprite;
@@ -313,6 +321,15 @@ export class PixelSpriteBank {
   public readonly archTowerAlive: PixelSprite;
   public readonly archTowerAliveFlash: PixelSprite;
   public readonly archTowerRuined: PixelSprite;
+  public readonly driveThruBoss: PixelSprite;
+  public readonly driveThruBossFlash: PixelSprite;
+  public readonly driveThruHorn: PixelSprite;
+  public readonly driveThruHornFlash: PixelSprite;
+  public readonly tlbFortress: PixelSprite;
+  public readonly tlbFortressFlash: PixelSprite;
+  public readonly tlbModule: PixelSprite;
+  public readonly tlbModuleFlash: PixelSprite;
+  public readonly tlbModuleRuined: PixelSprite;
 
   public readonly bSalt: PixelSprite;
   public readonly bFeather: PixelSprite;
@@ -352,8 +369,14 @@ export class PixelSpriteBank {
       this.bakeColaIce(1, 'lemon'),
       this.bakeColaIce(2, 'lemon'),
     ];
+    this.colaIceBerry = [
+      this.bakeColaIce(0, 'berry'),
+      this.bakeColaIce(1, 'berry'),
+      this.bakeColaIce(2, 'berry'),
+    ];
     this.flame = [this.bakeFlame(0), this.bakeFlame(1)];
     this.umiusi = [this.bakeUmiusi(0), this.bakeUmiusi(1)];
+    this.p2Slug = [this.bakeP2Slug(0), this.bakeP2Slug(1)];
 
     this.pigeon = [this.bakePigeon(0), this.bakePigeon(1)];
     this.jellyfish = [this.bakeJellyfish(0), this.bakeJellyfish(1)];
@@ -382,6 +405,12 @@ export class PixelSpriteBank {
     this.eliteWingsFlash = this.bakeEliteWings(true);
     this.flareMirror = [this.bakeFlareMirror(0, false), this.bakeFlareMirror(1, false)];
     this.flareMirrorFlash = [this.bakeFlareMirror(0, true), this.bakeFlareMirror(1, true)];
+    this.orderDrone = [this.bakeOrderDrone(0, false), this.bakeOrderDrone(1, false)];
+    this.orderDroneFlash = [this.bakeOrderDrone(0, true), this.bakeOrderDrone(1, true)];
+    this.deliveryVan = [this.bakeDeliveryVan(0, false), this.bakeDeliveryVan(1, false)];
+    this.deliveryVanFlash = [this.bakeDeliveryVan(0, true), this.bakeDeliveryVan(1, true)];
+    this.tollBarrier = [this.bakeTollBarrier(0, false), this.bakeTollBarrier(1, false)];
+    this.tollBarrierFlash = [this.bakeTollBarrier(0, true), this.bakeTollBarrier(1, true)];
 
     this.haulerBoss = this.bakeHaulerBoss(false);
     this.haulerBossFlash = this.bakeHaulerBoss(true);
@@ -394,6 +423,15 @@ export class PixelSpriteBank {
     this.archTowerAlive = this.bakeArchTowerAlive(false);
     this.archTowerAliveFlash = this.bakeArchTowerAlive(true);
     this.archTowerRuined = this.bakeArchTowerRuined();
+    this.driveThruBoss = this.bakeDriveThruBoss(false);
+    this.driveThruBossFlash = this.bakeDriveThruBoss(true);
+    this.driveThruHorn = this.bakeDriveThruHorn(false);
+    this.driveThruHornFlash = this.bakeDriveThruHorn(true);
+    this.tlbFortress = this.bakeTlbFortress(false);
+    this.tlbFortressFlash = this.bakeTlbFortress(true);
+    this.tlbModule = this.bakeTlbModule(false);
+    this.tlbModuleFlash = this.bakeTlbModule(true);
+    this.tlbModuleRuined = this.bakeTlbModuleRuined();
 
     this.bSalt = this.bakeSaltBullet();
     this.bFeather = this.bakeFeatherBullet();
@@ -423,14 +461,19 @@ export class PixelSpriteBank {
     this.pkPower = this.bakePkPower();
   }
 
-  private bakeColaIce(damage: number, flavor: 'classic' | 'zero' | 'lemon' = 'classic'): PixelSprite {
+  private bakeColaIce(
+    damage: number,
+    flavor: 'classic' | 'zero' | 'lemon' | 'berry' = 'classic',
+  ): PixelSprite {
     const b = new PixelBuf(32, 30);
     const pal =
       flavor === 'zero'
         ? { rimHi: '#E0FFFF', rimLo: '#32E6B7', c1: '#7589A6', c2: '#3E4B66', c3: '#22273D', c4: '#101221' }
         : flavor === 'lemon'
           ? { rimHi: '#FFFDE0', rimLo: '#63F2FF', c1: '#FFF380', c2: '#FFD13B', c3: '#E6A217', c4: '#996200' }
-          : { rimHi: '#C9FAFF', rimLo: '#63F2FF', c1: '#FFB85C', c2: '#E27C2D', c3: '#B84E16', c4: '#6E2808' };
+          : flavor === 'berry'
+            ? { rimHi: '#FFFFFF', rimLo: '#63F2FF', c1: '#FF9AC5', c2: '#FF66A6', c3: '#C4246A', c4: '#7A1240' }
+            : { rimHi: '#C9FAFF', rimLo: '#63F2FF', c1: '#FFB85C', c2: '#E27C2D', c3: '#B84E16', c4: '#6E2808' };
     // Faceted 16-bit crystal cola ice block
     b.ellipse(16, 15, 13, 12, (x, y, nx, ny) => {
       if (Math.abs(nx) + Math.abs(ny) > 1.48) return null;
@@ -560,6 +603,66 @@ export class PixelSpriteBank {
       '.kpkbbbrckcrbbbkpK..'.replace('K', 'k'),
       '..kpkkrpcrcpcrkpk...',
       '...krkpkkrkpkkrk....',
+      '....kkk..kk..kkk....',
+    ];
+    return bakeMatrix(frame === 0 ? f0 : f1, p);
+  }
+
+  private bakeP2Slug(frame: number): PixelSprite {
+    const p: Record<string, string> = {
+      k: OUTLINE,
+      r: '#FF66A6',
+      d: '#E8357C',
+      l: '#FF9AC5',
+      m: '#32E6B7',
+      M: '#A8FFE4',
+      c: '#63F2FF',
+      y: '#FFE359',
+      t: '#2BB39E',
+      g: '#D99414',
+      G: '#FFC928',
+      a: '#C9FAFF',
+      w: '#FFFFFF',
+      s: '#3B2C22',
+    };
+    const f0 = [
+      '....k..k....k..k....',
+      '...kmk..k..k..kmk...',
+      '...kMk..kkkk..kMk...',
+      '....ktkkGGGGkktk....',
+      '...kstGwaGGwaGtsk...',
+      '...kktGaaGGaaGtkk...',
+      '..kmkrrrlrrrlrrkmk..',
+      '.kMkrrmrrrrrrrdmkMk.',
+      '.kmkrryrrrlrrryrkmk.',
+      'kMkrrrlrryyrrrdrkMk.',
+      '.kmkrrrrrllrrrdrkmk.',
+      '.kmkrrrryyrrrrdrkmk.',
+      '..kmkrrrlrrryrrkmk..',
+      '.kMkrrrrrrrrrrdrkMk.',
+      '..kmkrrMckcrMrrkmk..',
+      '..kMkkMrcrcrMkkMk...',
+      '...kmkMkkrrkkMkmk...',
+      '....kkk..kk..kkk....',
+    ];
+    const f1 = [
+      '...k..k......k..k...',
+      '..kmk...k..k...kmk..',
+      '...kMk..kkkk..kMk...',
+      '....ktkkGGGGkktk....',
+      '...kstGwaGGwaGtsk...',
+      '...kktGaaGGaaGtkk...',
+      '..kmkrrrlrrrlrrkmk..',
+      '..kMkrlrrrrrrrdmkMk.',
+      '.kmkrryrrrlrrryrkmk.',
+      '.kmkrrlrryyrrrdrkmk.',
+      'kMkrrrrrrllrrrdrkMk.',
+      '.kmkrrrryyrrrrdrkmk.',
+      '..kmkrrrlrrryrrkmk..',
+      '..kmkrrrrrrrrrdrkmk.',
+      '.kMkrrrMckcrMrrkMk..',
+      '..kMkkMrcrcrMkkMk...',
+      '...kmkMkkrrkkMkmk...',
       '....kkk..kk..kkk....',
     ];
     return bakeMatrix(frame === 0 ? f0 : f1, p);
@@ -1011,6 +1114,115 @@ export class PixelSpriteBank {
     return b.toCanvas(flash);
   }
 
+  private bakeOrderDrone(frame: number, flash: boolean): PixelSprite {
+    const b = new PixelBuf(22, 20);
+    // Short side wing-fins
+    b.rect(1, 9, 4, 4, '#5F6C82');
+    b.rect(17, 9, 4, 4, '#5F6C82');
+    b.rect(2, 9, 3, 1, '#DCE6F2');
+    b.rect(17, 9, 3, 1, '#DCE6F2');
+    b.set(1, 10, '#E8353E');
+    b.set(20, 10, '#E8353E');
+    // Tiny crimson roof bulb & stalk
+    b.rect(10, 4, 2, 2, '#5F6C82');
+    b.rect(9, 2, 4, 2, frame === 0 ? '#E8353E' : '#FF6870');
+    b.set(10, 2, frame === 0 ? '#FFFFFF' : '#FFC928');
+    // Metallic slate chassis
+    b.ditherRect(5, 5, 12, 12, '#9BA8BC', '#5F6C82', 0.75);
+    b.rect(5, 5, 12, 2, '#DCE6F2');
+    b.rect(5, 15, 12, 2, '#3C4659');
+    b.rect(5, 13, 12, 2, '#E8353E');
+    // Glowing cyan speaker grille/screen (pulses frame 0/1)
+    b.rect(7, 7, 8, 6, frame === 0 ? '#3388FF' : '#63F2FF');
+    b.rect(8, 8, 6, 4, frame === 0 ? '#63F2FF' : '#C9FAFF');
+    for (let gy = 8; gy <= 11; gy += 2) {
+      b.rect(8, gy + (frame === 1 ? 1 : 0), 6, 1, frame === 0 ? '#1B4AA6' : '#3388FF');
+    }
+    b.set(8, 8, '#FFFFFF');
+    if (frame === 1) b.rect(10, 9, 2, 2, '#FFFFFF');
+    // Bottom hover thruster glow
+    b.rect(8, 17, 6, 1, frame === 0 ? '#63F2FF' : '#FFC928');
+    b.outline();
+    return b.toCanvas(flash);
+  }
+
+  private bakeDeliveryVan(frame: number, flash: boolean): PixelSprite {
+    const b = new PixelBuf(26, 28);
+    // Side armored fender pods
+    b.rect(3, 10, 3, 10, '#A81C24');
+    b.rect(20, 10, 3, 10, '#A81C24');
+    b.rect(3, 10, 2, 5, '#E8353E');
+    b.rect(21, 10, 2, 5, '#E8353E');
+    // Twin rear thruster nozzles & animated exhaust
+    b.rect(7, 22, 4, 2, '#4A3F5C');
+    b.rect(15, 22, 4, 2, '#4A3F5C');
+    b.rect(8, 22, 2, 1, '#9BA8BC');
+    b.rect(16, 22, 2, 1, '#9BA8BC');
+    const flameH = frame === 0 ? 3 : 2;
+    b.rect(8, 24, 2, flameH, frame === 0 ? '#FF7D2E' : '#FFC928');
+    b.rect(16, 24, 2, flameH, frame === 0 ? '#FF7D2E' : '#FFC928');
+    if (frame === 0) {
+      b.set(8, 24, '#FFF6D6');
+      b.set(16, 24, '#FFF6D6');
+    } else {
+      b.set(9, 24, '#63F2FF');
+      b.set(17, 24, '#63F2FF');
+    }
+    // Sleek crimson/cream armored saucer-van hull (top-down vertical view)
+    b.ellipse(13, 13, 8.5, 9.5, (x, y, _nx, ny) => {
+      if (ny > 0.72) return '#A81C24';
+      if (x < 9 && y < 14) return '#FF6870';
+      return x > 16 ? '#A81C24' : '#E8353E';
+    });
+    // Cream retro cargo roof panel
+    b.rect(7, 10, 12, 10, '#F4ECD8');
+    b.rect(7, 10, 12, 1, '#FFFFFF');
+    b.rect(7, 19, 12, 1, '#DFD2B8');
+    // Tinted dark cockpit visor
+    b.rect(8, 6, 10, 3, '#22273D');
+    b.rect(9, 7, 8, 2, '#3E4B66');
+    b.rect(9, 7, 3, 1, '#63F2FF');
+    b.set(10, 7, '#FFFFFF');
+    // Miniature SINGLE golden arch roof beacon
+    drawArchIntoBuf(b, 13, 11, 4, 5, 1.6, 10, 4);
+    b.outline();
+    return b.toCanvas(flash);
+  }
+
+  private bakeTollBarrier(frame: number, flash: boolean): PixelSprite {
+    const b = new PixelBuf(24, 18);
+    // Tiny top dome beacon
+    b.rect(10, 2, 4, 3, frame === 0 ? '#FFC928' : '#FFFFFF');
+    b.set(10, 2, '#FFF6D6');
+    b.set(13, 3, '#E8353E');
+    // Side emitter fins
+    b.rect(2, 8, 3, 4, '#E8353E');
+    b.rect(19, 8, 3, 4, '#E8353E');
+    b.set(2, 9, frame === 0 ? '#FFC928' : '#FF66A6');
+    b.set(21, 9, frame === 0 ? '#FFC928' : '#FF66A6');
+    // Pylon emitter housing
+    b.ditherRect(5, 5, 14, 7, '#9BA8BC', '#5F6C82', 0.5);
+    b.rect(5, 5, 14, 2, '#E8353E');
+    b.rect(6, 5, 12, 1, '#FF6870');
+    // Glowing magenta/gold laser lens node (pulses frame 0/1)
+    b.circle(12, 9, 3, '#C4246A');
+    b.circle(12, 9, 2, frame === 0 ? '#FF66A6' : '#FFC928');
+    b.set(12, 9, frame === 0 ? '#FFC928' : '#FFFFFF');
+    b.set(11, 8, '#FFFFFF');
+    // Striped hazard base
+    for (let y = 12; y <= 15; y++) {
+      for (let x = 3; x <= 20; x++) {
+        if (y === 12) {
+          b.set(x, y, '#A81C24');
+        } else {
+          b.set(x, y, ((x + y) & 2) === 0 ? '#FFC928' : '#292235');
+        }
+      }
+    }
+    b.outline();
+    return b.toCanvas(flash);
+  }
+
   private bakeHaulerBoss(flash: boolean): PixelSprite {
     const b = new PixelBuf(70, 50);
     // Big golden arch atop tugboat
@@ -1138,6 +1350,186 @@ export class PixelSpriteBank {
     b.rect(16, 6, 4, 3, '#292235');
     b.set(12, 9, '#FF7D2E');
     b.set(14, 11, '#FFC928');
+    b.outline();
+    return b.toCanvas();
+  }
+
+  private bakeDriveThruBoss(flash: boolean): PixelSprite {
+    const b = new PixelBuf(88, 58);
+    // Twin thruster exhaust ports
+    for (const tx of [17, 61]) {
+      b.rect(tx, 48, 10, 6, '#4A3F5C');
+      b.rect(tx + 1, 48, 8, 2, '#9BA8BC');
+      b.rect(tx + 2, 52, 6, 2, '#FF7D2E');
+      b.rect(tx + 3, 52, 4, 1, '#FFC928');
+    }
+    // Wide crimson/cream retro-diner fuselage
+    for (let y = 20; y <= 48; y++) {
+      const taper = y < 25 ? (25 - y) * 2 : y > 43 ? (y - 43) * 2 : 0;
+      const lx = 5 + taper;
+      const rx = 82 - taper;
+      for (let x = lx; x <= rx; x++) {
+        if (y <= 21) b.set(x, y, '#FF6B73');
+        else if (y >= 46) b.set(x, y, '#A81C24');
+        else b.set(x, y, (x + y) % 2 === 0 ? '#E8353E' : '#C9252E');
+      }
+    }
+    // Cream retro side panels with gold rivets
+    b.rect(10, 30, 10, 12, '#F4ECD8');
+    b.rect(68, 30, 10, 12, '#F4ECD8');
+    b.rect(10, 30, 10, 1, '#FFFFFF');
+    b.rect(68, 30, 10, 1, '#FFFFFF');
+    b.rect(10, 40, 10, 2, '#DFD2B8');
+    b.rect(68, 40, 10, 2, '#DFD2B8');
+    for (const rx of [12, 17, 70, 75]) {
+      b.set(rx, 32, '#FFC928');
+      b.set(rx, 38, '#FFC928');
+    }
+    // Proud SINGLE parabolic golden arch sign mounted on top
+    drawArchIntoBuf(b, 44, 2, 17, 17, 4.2, 38, 7);
+    // Striped diner awning rim above window
+    for (let x = 18; x <= 69; x++) {
+      const stripe = Math.floor((x - 18) / 4) % 2 === 0;
+      for (let y = 24; y <= 27; y++) {
+        b.set(x, y, y === 27 ? '#FFC928' : stripe ? '#F4ECD8' : '#E8353E');
+      }
+    }
+    // Glowing cyan drive-thru order window frame
+    b.rect(21, 28, 46, 18, '#5F6C82');
+    b.rect(22, 28, 44, 16, '#1B4AA6');
+    b.ditherRect(23, 29, 42, 14, '#3388FF', '#1B4AA6', 0.5);
+    for (let sy = 30; sy <= 42; sy += 3) {
+      b.rect(23, sy, 42, 1, '#63F2FF');
+    }
+    // Plump armless olive-green Land Slug manager inside order window
+    drawLandSlugIntoBuf(b, 44, 38, 8, 5, false);
+    // Tiny retro headset (earpiece + thin mic boom, strictly no arms)
+    b.rect(34, 34, 3, 5, '#5F6C82');
+    b.rect(35, 35, 2, 3, '#FFC928');
+    b.set(37, 39, '#DCE6F2');
+    b.rect(38, 40, 3, 1, '#DCE6F2');
+    b.set(41, 40, '#FFC928');
+    // Window counter ledge & glass reflection
+    b.rect(21, 44, 46, 2, '#F4ECD8');
+    b.rect(21, 44, 46, 1, '#FFFFFF');
+    b.rect(25, 30, 5, 1, '#FFFFFF');
+    b.set(24, 31, '#C9FAFF');
+    b.outline();
+    return b.toCanvas(flash ? 'boss' : false);
+  }
+
+  private bakeDriveThruHorn(flash: boolean): PixelSprite {
+    const b = new PixelBuf(28, 26);
+    // Rear crimson/slate mounting bracket
+    b.rect(7, 2, 14, 5, '#A81C24');
+    b.rect(8, 3, 12, 3, '#E8353E');
+    b.set(9, 4, '#FFC928');
+    b.set(18, 4, '#FFC928');
+    // Angled slate-and-crimson retro speaker horn
+    b.ellipse(14, 14, 10, 8, (_x, y, nx, ny) => {
+      const dist = Math.sqrt(nx * nx + ny * ny);
+      if (dist > 0.86) return y < 14 ? '#E8353E' : '#A81C24';
+      if (dist > 0.68) return '#FFC928';
+      if (dist > 0.5) return y < 14 ? '#9BA8BC' : '#5F6C82';
+      return '#3C4659';
+    });
+    // Concentric golden ring + glowing cyan core
+    b.circle(14, 15, 4.5, '#FFC928');
+    b.circle(14, 15, 3.2, '#3388FF');
+    b.circle(14, 15, 2, '#63F2FF');
+    b.rect(13, 14, 2, 1, '#FFFFFF');
+    b.outline();
+    return b.toCanvas(flash ? 'boss' : false);
+  }
+
+  private bakeTlbFortress(flash: boolean): PixelSprite {
+    const b = new PixelBuf(104, 68);
+    // Twin dorsal radar spires
+    for (const sx of [14, 83]) {
+      b.rect(sx, 15, 7, 9, '#3E4B66');
+      b.rect(sx + 1, 13, 5, 3, '#FFC928');
+      b.rect(sx + 2, 11, 3, 2, '#63F2FF');
+    }
+    // Imposing crimson/gold/indigo command bastion hull
+    for (let y = 21; y <= 60; y++) {
+      const taper = y < 28 ? (28 - y) * 1.6 : y > 50 ? (y - 50) * 2.2 : 0;
+      const lx = Math.round(4 + taper);
+      const rx = Math.round(99 - taper);
+      for (let x = lx; x <= rx; x++) {
+        const edge = x < lx + 4 || x > rx - 4 || y > 56;
+        if (edge) {
+          b.set(x, y, (x + y) % 2 === 0 ? '#3E4B66' : '#22273D');
+        } else if (y < 25) {
+          b.set(x, y, '#FFC928');
+        } else {
+          b.set(x, y, (x + y) % 2 === 0 ? '#E8353E' : '#A81C24');
+        }
+      }
+    }
+    // Stepped indigo wing armor & gold rib plating
+    b.rect(10, 29, 14, 22, '#22273D');
+    b.rect(80, 29, 14, 22, '#22273D');
+    b.rect(12, 31, 10, 18, '#3E4B66');
+    b.rect(82, 31, 10, 18, '#3E4B66');
+    b.rect(14, 34, 6, 4, '#63F2FF');
+    b.rect(84, 34, 6, 4, '#63F2FF');
+    for (const rx of [25, 77]) {
+      b.rect(rx, 26, 2, 30, '#FFC928');
+    }
+    // Command throne backdrop inside giant arch opening
+    b.ellipse(52, 23, 22, 16, (_x, y) => (y < 20 ? '#22193D' : '#3B245E'));
+    // GIANT SINGLE parabolic golden arch crowning the fortress
+    drawArchIntoBuf(b, 52, 2, 25, 34, 5.5, 56, 8);
+    // Smug armless olive-green Chairman Land Slug in crimson-gold helmet & cape
+    drawLandSlugIntoBuf(b, 52, 25, 8, 6, true);
+    // Lower Omega plasma core maw & thruster ports
+    b.rect(22, 57, 12, 6, '#3E4B66');
+    b.rect(70, 57, 12, 6, '#3E4B66');
+    b.rect(24, 60, 8, 3, '#FF7D2E');
+    b.rect(72, 60, 8, 3, '#FF7D2E');
+    b.rect(43, 46, 18, 16, '#22273D');
+    b.rect(45, 48, 14, 12, '#FFC928');
+    b.rect(47, 50, 10, 9, '#3388FF');
+    b.rect(49, 52, 6, 6, '#63F2FF');
+    b.rect(50, 53, 4, 2, '#FFFFFF');
+    b.outline();
+    return b.toCanvas(flash ? 'boss' : false);
+  }
+
+  private bakeTlbModule(flash: boolean): PixelSprite {
+    const b = new PixelBuf(26, 26);
+    // Crane gantry struts
+    b.rect(4, 5, 4, 16, '#3E4B66');
+    b.rect(18, 5, 4, 16, '#3E4B66');
+    b.rect(4, 5, 4, 2, '#9BA8BC');
+    b.rect(18, 5, 4, 2, '#9BA8BC');
+    // Armored crimson/indigo reactor housing
+    b.ditherRect(6, 7, 14, 15, '#A81C24', '#7D1219', 0.5);
+    b.rect(6, 10, 14, 10, '#22273D');
+    b.rect(7, 11, 12, 8, '#3E4B66');
+    // Single tiny golden arch badge
+    drawArchIntoBuf(b, 13, 2, 4, 5, 1.5, 10, 4);
+    // Glowing cyan/gold reactor core
+    b.circle(13, 16, 4.2, '#FFC928');
+    b.circle(13, 16, 3, '#3388FF');
+    b.circle(13, 16, 1.8, '#63F2FF');
+    b.set(12, 15, '#FFFFFF');
+    b.outline();
+    return b.toCanvas(flash ? 'boss' : false);
+  }
+
+  private bakeTlbModuleRuined(): PixelSprite {
+    const b = new PixelBuf(26, 22);
+    // Scorched ruined hull & broken crane stubs
+    b.rect(4, 11, 18, 8, '#292235');
+    b.rect(5, 12, 16, 6, '#3A3148');
+    b.rect(5, 7, 4, 5, '#292235');
+    b.rect(17, 8, 4, 4, '#292235');
+    b.rect(9, 13, 8, 4, '#1D1829');
+    b.rect(7, 15, 3, 2, '#7D1219');
+    b.set(11, 14, '#FF7D2E');
+    b.set(14, 15, '#FFC928');
+    b.set(13, 12, '#FF7D2E');
     b.outline();
     return b.toCanvas();
   }

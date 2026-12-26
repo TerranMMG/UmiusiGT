@@ -40,6 +40,7 @@ export interface BossStepCallbacks {
   speak: (key: DialogueKey, duration?: number) => void;
   onLaserHitTarget: (targetIndex: number, target: BossTarget) => void;
   onStageClear: () => void;
+  onHeatwavePulse?: () => void;
 }
 
 export interface BossHitCallbacks {
@@ -75,7 +76,25 @@ export function nextBossPhaseFloor(b: BossState): number {
   if (b.totalPhases === 2 && b.phase === 1) return Math.ceil(b.maxHp * 0.5);
   if (b.totalPhases === 3 && b.phase === 1) return Math.ceil(b.maxHp * 0.66);
   if (b.totalPhases === 3 && b.phase === 2) return Math.ceil(b.maxHp * 0.33);
+  if (b.totalPhases === 4 && b.phase === 1) return Math.ceil(b.maxHp * 0.75);
+  if (b.totalPhases === 4 && b.phase === 2) return Math.ceil(b.maxHp * 0.5);
+  if (b.totalPhases === 4 && b.phase === 3) return Math.ceil(b.maxHp * 0.22);
   return 0;
+}
+
+const LANE_CENTERS = [90, 270, 450] as const;
+
+function snapToLaneCenter(x: number): number {
+  let best: number = LANE_CENTERS[1];
+  let bestDist = Infinity;
+  for (const cx of LANE_CENTERS) {
+    const d = Math.abs(x - cx);
+    if (d < bestDist) {
+      bestDist = d;
+      best = cx;
+    }
+  }
+  return best;
 }
 
 /**
@@ -125,6 +144,11 @@ export function updateBossState(
   if (b.kind === 'emperor-boss') {
     b.x = GAME_W / 2 + Math.sin(b.age * (0.95 + b.phase * 0.25)) * 144;
     b.y = b.targetY + Math.sin(b.age * 1.65) * 20;
+  } else if (b.kind === 'tlb-fortress') {
+    b.x = GAME_W / 2 + Math.sin(b.age * (0.85 + b.phase * 0.22)) * 138;
+    b.y = b.targetY + Math.sin(b.age * 1.45) * 16;
+  } else if (b.kind === 'drive-thru-boss') {
+    b.x = GAME_W / 2 + Math.sin(b.age * (0.9 + b.phase * 0.25)) * 150;
   } else {
     b.x = GAME_W / 2 + Math.sin(b.age * (0.82 + b.phase * 0.24)) * 130;
   }
@@ -159,6 +183,35 @@ export function updateBossState(
       cb.playSfx('ipo');
       cb.speak('s3_boss_p3', 4.2);
     }
+  } else if (b.totalPhases === 4) {
+    if (b.phase === 1 && ratio <= 0.75) {
+      b.phase = 2;
+      b.hp = Math.ceil(b.maxHp * 0.75);
+      b.phaseShiftTimer = 0.95;
+      cb.clearEnemyBulletsToFries(b.x, b.y, 900, true);
+      cb.setShakeMag(9);
+      cb.setScreenFlash(0.4);
+      cb.playSfx('bonk');
+      cb.addPowPopup(b.x, b.y);
+    } else if (b.phase === 2 && ratio <= 0.5) {
+      b.phase = 3;
+      b.hp = Math.ceil(b.maxHp * 0.5);
+      b.phaseShiftTimer = 0.95;
+      cb.clearEnemyBulletsToFries(b.x, b.y, 900, true);
+      cb.setShakeMag(10);
+      cb.setScreenFlash(0.45);
+      cb.playSfx('bonk');
+      cb.addPowPopup(b.x, b.y);
+    } else if (b.phase === 3 && ratio <= 0.22) {
+      b.phase = 4;
+      b.hp = Math.ceil(b.maxHp * 0.22);
+      b.phaseShiftTimer = 1.05;
+      cb.clearEnemyBulletsToFries(b.x, b.y, 900, true);
+      cb.setShakeMag(12);
+      cb.setScreenFlash(0.55);
+      cb.playSfx('ipo');
+      cb.speak('tlb_p4', 4.5);
+    }
   }
 
   for (const pt of b.parts) {
@@ -168,14 +221,35 @@ export function updateBossState(
     pt.fireTimer -= dt;
     if (pt.fireTimer <= 0) {
       const isEmperor = b.kind === 'emperor-boss';
-      pt.fireTimer = isEmperor ? (b.phase >= 2 ? 1.05 : 1.35) : 1.2;
+      const isTlb = b.kind === 'tlb-fortress';
+      const isDriveThru = b.kind === 'drive-thru-boss';
+      pt.fireTimer = isTlb
+        ? b.phase >= 3
+          ? 0.98
+          : 1.25
+        : isDriveThru
+          ? b.phase >= 2
+            ? 1.05
+            : 1.32
+          : isEmperor
+            ? b.phase >= 2
+              ? 1.05
+              : 1.35
+            : 1.2;
       const tx = b.x + pt.offsetX;
       const ty = b.y + pt.offsetY;
       const target = pickNearestTarget(tx, ty, targets);
       if (target) {
         const a = Math.atan2(target.y - ty, target.x - tx);
-        const speed = isEmperor ? 240 : 230;
-        const style = isEmperor ? 'orb-red' : 'orb-orange';
+        const speed = isTlb ? 248 : isDriveThru ? 236 : isEmperor ? 240 : 230;
+        const style: BulletStyle =
+          isTlb && pt.id === 'tlb-core'
+            ? 'ketchup'
+            : isDriveThru
+              ? 'cone-shot'
+              : isEmperor || isTlb
+                ? 'orb-red'
+                : 'orb-orange';
         for (const d of [-0.24, 0, 0.24]) {
           cb.spawnBullet(style, tx, ty + 10, Math.cos(a + d) * speed, Math.sin(a + d) * speed, 6);
         }
@@ -187,15 +261,17 @@ export function updateBossState(
     b.laserTimer -= dt;
     if (b.laserTimer <= 0) {
       b.laserState = 'fire';
-      b.laserTimer = b.kind === 'emperor-boss' ? 1.15 : 1.05;
+      b.laserTimer = b.kind === 'emperor-boss' || b.kind === 'tlb-fortress' ? 1.15 : 1.05;
       cb.playSfx('bonk');
     }
   } else if (b.laserState === 'fire') {
     b.laserTimer -= dt;
-    const trackRate = b.kind === 'emperor-boss' ? 0.85 : 0.78;
-    const laserTarget = pickNearestTarget(b.laserX, b.y, targets);
-    if (laserTarget) {
-      b.laserX += (laserTarget.x - b.laserX) * Math.min(1, dt * trackRate);
+    if (b.kind !== 'tlb-fortress' && b.kind !== 'drive-thru-boss') {
+      const trackRate = b.kind === 'emperor-boss' ? 0.85 : 0.78;
+      const laserTarget = pickNearestTarget(b.laserX, b.y, targets);
+      if (laserTarget) {
+        b.laserX += (laserTarget.x - b.laserX) * Math.min(1, dt * trackRate);
+      }
     }
     for (let ti = 0; ti < targets.length; ti++) {
       const t = targets[ti];
@@ -272,11 +348,144 @@ export function updateBossState(
           for (let i = -3; i <= 3; i++) {
             cb.spawnBullet('ketchup', b.x + i * 16, b.y + 22, i * 40, 255, 6);
           }
-          if (b.burstIndex % 2 === 1) {
+        if (b.burstIndex % 2 === 1) {
             for (let i = 0; i < 10; i++) {
               const a = b.age * 1.6 + (i / 10) * Math.PI * 2;
               cb.spawnBullet('orb-orange', b.x, b.y + 12, Math.cos(a) * 185, Math.sin(a) * 185, 6);
             }
+          }
+        }
+      }
+    } else if (b.kind === 'drive-thru-boss') {
+      if (b.phase === 1) {
+        b.patternTimer = 0.88;
+        for (let i = -2; i <= 2; i++) {
+          cb.spawnBullet(
+            'cone-shot',
+            b.x,
+            b.y + 22,
+            Math.cos(aim + i * 0.18) * 255,
+            Math.sin(aim + i * 0.18) * 255,
+            6,
+          );
+        }
+        if (b.burstIndex % 3 === 0 && b.laserState === 'idle') {
+          b.laserState = 'warn';
+          b.laserTimer = 0.68;
+          b.laserX = aimTarget ? snapToLaneCenter(aimTarget.x) : LANE_CENTERS[b.burstIndex % 3];
+        }
+      } else {
+        b.patternTimer = 0.72;
+        cb.spawnBullet('arch-boom', b.x - 48, b.y + 10, -82, 225, 11);
+        cb.spawnBullet('arch-boom', b.x + 48, b.y + 10, 82, 225, 11);
+        const count = 14;
+        const baseA = b.burstIndex * 0.25;
+        for (let i = 0; i < count; i++) {
+          const a = baseA + (i / count) * Math.PI * 2;
+          cb.spawnBullet('orb-orange', b.x, b.y + 10, Math.cos(a) * 215, Math.sin(a) * 215, 6);
+        }
+        if (b.burstIndex % 2 === 0) {
+          for (const d of [-0.2, 0, 0.2]) {
+            cb.spawnBullet(
+              'ketchup',
+              b.x,
+              b.y + 24,
+              Math.cos(aim + d) * 280,
+              Math.sin(aim + d) * 280,
+              6,
+            );
+          }
+        }
+      }
+    } else if (b.kind === 'tlb-fortress') {
+      if (b.phase === 1) {
+        // Phase 1: Grand Opening — twin arch-boom pendulum + double-spiral red/orange rings
+        b.patternTimer = 0.72;
+        const swing = Math.sin(b.age * 2.2) * 38;
+        cb.spawnBullet('arch-boom', b.x - 56, b.y + 12, -88 + swing, 225, 11);
+        cb.spawnBullet('arch-boom', b.x + 56, b.y + 12, 88 + swing, 225, 11);
+        const count = 12;
+        for (let i = 0; i < count; i++) {
+          const a1 = b.age * 1.9 + (i / count) * Math.PI * 2;
+          const a2 = -b.age * 1.5 + (i / count) * Math.PI * 2;
+          cb.spawnBullet('orb-red', b.x, b.y + 8, Math.cos(a1) * 215, Math.sin(a1) * 215, 6);
+          if (i % 2 === 0) {
+            cb.spawnBullet('orb-orange', b.x, b.y + 8, Math.cos(a2) * 180, Math.sin(a2) * 180, 6);
+          }
+        }
+      } else if (b.phase === 2) {
+        // Phase 2: Rush-Hour Drive-Thru — alternating lane warning lasers + aimed ketchup volleys
+        b.patternTimer = 0.68;
+        if (b.burstIndex % 3 === 0 && b.laserState === 'idle') {
+          b.laserState = 'warn';
+          b.laserTimer = 0.64;
+          b.laserX = LANE_CENTERS[(Math.floor(b.burstIndex / 3) + (aimTarget && aimTarget.x < 180 ? 0 : 1)) % 3];
+        }
+        for (let i = -2; i <= 2; i++) {
+          cb.spawnBullet(
+            'ketchup',
+            b.x,
+            b.y + 22,
+            Math.cos(aim + i * 0.17) * 278,
+            Math.sin(aim + i * 0.17) * 278,
+            6,
+          );
+        }
+        if (b.burstIndex % 2 === 1) {
+          for (let i = 0; i < 10; i++) {
+            const a = b.age * 1.7 + (i / 10) * Math.PI * 2;
+            cb.spawnBullet('cheese-ring', b.x, b.y + 10, Math.cos(a) * 195, Math.sin(a) * 195, 6);
+          }
+        }
+      } else if (b.phase === 3) {
+        // Phase 3: Hostile Takeover Overdrive — counter-rotating petal rings + periodic heatwave pulse
+        b.patternTimer = 0.56;
+        if (b.burstIndex % 6 === 1) {
+          cb.onHeatwavePulse?.();
+        }
+        for (let i = 0; i < 10; i++) {
+          const a = b.age * 2.4 + (i / 10) * Math.PI * 2;
+          cb.spawnBullet('orb-orange', b.x, b.y + 8, Math.cos(a) * 235, Math.sin(a) * 235, 6);
+        }
+        for (let i = 0; i < 8; i++) {
+          const a = -b.age * 2.1 + (i / 8) * Math.PI * 2;
+          cb.spawnBullet('cone-shot', b.x, b.y + 8, Math.cos(a) * 195, Math.sin(a) * 195, 6);
+        }
+        if (b.burstIndex % 4 === 0 && b.laserState === 'idle') {
+          b.laserState = 'warn';
+          b.laserTimer = 0.62;
+          b.laserX = aimTarget ? snapToLaneCenter(aimTarget.x) : LANE_CENTERS[1];
+        }
+      } else {
+        // Phase 4: Final Listing Bell — dense grazeable golden-spiral + bell-ring waves
+        b.patternTimer = 0.4;
+        const petals = 12;
+        for (let i = 0; i < petals; i++) {
+          const a = b.age * 2.8 + (i / petals) * Math.PI * 2;
+          cb.spawnBullet(
+            i % 2 === 0 ? 'cone-shot' : 'orb-orange',
+            b.x,
+            b.y + 6,
+            Math.cos(a) * 245,
+            Math.sin(a) * 245,
+            6,
+          );
+        }
+        if (b.burstIndex % 3 === 0) {
+          for (const vx of [-128, -46, 46, 128]) {
+            cb.spawnBullet('arch-boom', b.x + (vx < 0 ? -56 : 56), b.y + 10, vx, 238, 11);
+          }
+        }
+        if (b.burstIndex % 5 === 0) {
+          for (let i = -3; i <= 3; i++) {
+            cb.spawnBullet(
+              'ketchup',
+              b.x,
+              b.y + 20,
+              Math.cos(aim + i * 0.16) * 285,
+              Math.sin(aim + i * 0.16) * 285,
+              6,
+            );
           }
         }
       }
@@ -430,16 +639,23 @@ export function resolveBulletHitBoss(
       return true;
     }
     const aliveTurrets = b.parts.filter((pt) => pt.alive).length;
+    const tlbOuterAlive =
+      b.kind === 'tlb-fortress' &&
+      b.parts.some((pt) => pt.alive && (pt.id === 'tlb-l' || pt.id === 'tlb-r'));
     const dmgMult =
-      b.kind === 'burger-boss' && aliveTurrets > 0
-        ? 0.55
-        : b.kind === 'emperor-boss'
-          ? aliveTurrets === 2
+      b.kind === 'tlb-fortress' && tlbOuterAlive
+        ? 0.5
+        : b.kind === 'drive-thru-boss' && aliveTurrets > 0
+          ? 0.65
+          : b.kind === 'burger-boss' && aliveTurrets > 0
             ? 0.55
-            : aliveTurrets === 1
-              ? 0.78
-              : 1
-          : 1;
+            : b.kind === 'emperor-boss'
+              ? aliveTurrets === 2
+                ? 0.55
+                : aliveTurrets === 1
+                  ? 0.78
+                  : 1
+              : 1;
     const dmg = computeVenomDamage(bullet.damage, b.venomTimer);
     if (bullet.appliesVenom) {
       const fresh = b.venomTimer <= 0;

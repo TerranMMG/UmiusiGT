@@ -22,13 +22,18 @@ export const ALL_DAILY_MODIFIERS: readonly DailyModifierId[] = [
 export interface DailyConfig {
   dateKey: string;
   seed: number;
-  stageIndex: 0 | 1 | 2;
+  stageIndex: 0 | 1 | 2 | 3;
   bossKind: BossKind;
   modifiers: [DailyModifierId, DailyModifierId];
   durationSec: number;
 }
 
-const BOSS_OPTIONS: readonly BossKind[] = ['hauler-boss', 'burger-boss', 'emperor-boss'];
+const BOSS_OPTIONS: readonly BossKind[] = [
+  'hauler-boss',
+  'burger-boss',
+  'emperor-boss',
+  'drive-thru-boss',
+];
 
 /**
  * Generates a 100% deterministic Daily Grand Tour config for a UTC date key (`YYYY-MM-DD`).
@@ -36,7 +41,7 @@ const BOSS_OPTIONS: readonly BossKind[] = ['hauler-boss', 'burger-boss', 'empero
 export function getDailyConfig(dateKey: string = getUtcDateKey()): DailyConfig {
   const seed = dateToSeed(dateKey);
   const rng = createRng(seed);
-  const stageIndex = rng.int(0, 2) as 0 | 1 | 2;
+  const stageIndex = rng.int(0, 3) as 0 | 1 | 2 | 3;
   const bossKind = rng.pick(BOSS_OPTIONS);
 
   const pool = [...ALL_DAILY_MODIFIERS];
