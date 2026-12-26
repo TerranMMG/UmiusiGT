@@ -14,6 +14,7 @@ import {
   IJKL_P2_KEY_BINDINGS,
   KEY_ACTION_ORDER,
   type KeyAction,
+  type KeyBindings,
   formatKeyCode,
   loadLeaderboard,
   qualifiesForBoard,
@@ -126,6 +127,10 @@ function speakerIconSvg(muted: boolean): string {
   return `<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="#32E6B7"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.2a9.5 9.5 0 0 1 0 13.6"/></svg>`;
 }
 
+function lockIconSvg(): string {
+  return `<svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2" fill="currentColor" fill-opacity="0.22"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`;
+}
+
 function singleArchIconSvg(size = 34): string {
   return `<svg width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true">
     <path d="M10 38 C10 10, 38 10, 38 38" fill="none" stroke="#130D24" stroke-width="11.5" stroke-linecap="round"/>
@@ -207,6 +212,7 @@ export class ArcadeApp {
     }
   >();
   private lastMutedIcon: boolean | null = null;
+  private lastCtrlBtnSig = '';
   private lastStageBarPct = '';
   private lastHeatBarPct = '';
   private lastFizzBarPct = '';
@@ -1186,7 +1192,7 @@ export class ArcadeApp {
       this.engine.setLang(this.latestHud.lang === 'zh' ? 'en' : 'zh');
     });
     this.q('#btn-ctrl').addEventListener('click', () => {
-      if (!this.latestHud) return;
+      if (!this.latestHud || this.latestHud.controlModeLocked) return;
       this.engine.setControlMode(this.latestHud.controlMode === 'keyboard' ? 'mouse' : 'keyboard');
     });
     this.q('#btn-crt').addEventListener('click', () => {
@@ -1235,32 +1241,14 @@ export class ArcadeApp {
       if (this.latestHud) this.renderOptionsModal(this.latestHud);
     });
     this.q('#btn-preset-wasd').addEventListener('click', () => {
-      this.bindingAction = null;
-      this.keyConflictMsg = null;
-      window.clearTimeout(this.keyConflictTimer);
-      this.keyConflictTimer = 0;
-      this.engine.setCapturingKey(false);
-      this.engine.audio.playSfx('ui');
-      if (this.optionsKeyTab === 'p2') {
-        this.engine.setP2KeyBindings({ ...DEFAULT_P2_KEY_BINDINGS });
-      } else {
-        this.engine.setKeyBindings({ ...DEFAULT_KEY_BINDINGS });
-      }
-      if (this.latestHud) this.renderKeybindGrid(this.latestHud);
+      this.applyKeyPreset(
+        this.optionsKeyTab === 'p2' ? DEFAULT_P2_KEY_BINDINGS : DEFAULT_KEY_BINDINGS,
+      );
     });
     this.q('#btn-preset-arcade').addEventListener('click', () => {
-      this.bindingAction = null;
-      this.keyConflictMsg = null;
-      window.clearTimeout(this.keyConflictTimer);
-      this.keyConflictTimer = 0;
-      this.engine.setCapturingKey(false);
-      this.engine.audio.playSfx('ui');
-      if (this.optionsKeyTab === 'p2') {
-        this.engine.setP2KeyBindings({ ...IJKL_P2_KEY_BINDINGS });
-      } else {
-        this.engine.setKeyBindings({ ...ARCADE_KEY_BINDINGS });
-      }
-      if (this.latestHud) this.renderKeybindGrid(this.latestHud);
+      this.applyKeyPreset(
+        this.optionsKeyTab === 'p2' ? IJKL_P2_KEY_BINDINGS : ARCADE_KEY_BINDINGS,
+      );
     });
 
     // Touch Action Dock buttons (pointer events avoid 300ms click delay)
@@ -1709,7 +1697,19 @@ export class ArcadeApp {
     this.setText('#ui-brand-title', dict.brand.title);
     this.setText('#ui-brand-sub', h.lang === 'zh' ? dict.brand.zhSub : dict.brand.enSub);
     this.setText('#btn-lang', dict.nav.langToggle);
-    this.setText('#btn-ctrl', h.controlMode === 'keyboard' ? dict.nav.kbMode : dict.nav.mouseMode);
+    const ctrlSig = `${h.lang}:${h.controlMode}:${h.controlModeLocked ? 1 : 0}`;
+    if (this.lastCtrlBtnSig !== ctrlSig) {
+      this.lastCtrlBtnSig = ctrlSig;
+      const ctrlBtn = this.q<HTMLButtonElement>('#btn-ctrl');
+      ctrlBtn.disabled = h.controlModeLocked;
+      ctrlBtn.classList.toggle('locked-2p', h.controlModeLocked);
+      ctrlBtn.title = h.controlModeLocked ? dict.v20.ctrlLocked2pHint : '';
+      if (h.controlModeLocked) {
+        ctrlBtn.innerHTML = `${lockIconSvg()}<span>${dict.nav.kbMode}</span>`;
+      } else {
+        ctrlBtn.textContent = h.controlMode === 'keyboard' ? dict.nav.kbMode : dict.nav.mouseMode;
+      }
+    }
     this.setText('#btn-crt', dict.nav.crt);
     this.q('#btn-crt').classList.toggle('active', h.crt);
     this.setText('#btn-opt', dict.nav.options);
@@ -1998,14 +1998,15 @@ export class ArcadeApp {
       }
     }
 
-    const bindKeySig = `${h.lang}:${h.coopActive ? 2 : 1}:${h.mode}:${Object.values(h.keyBindings).join(',')}:${Object.values(h.p2KeyBindings).join(',')}`;
+    const showCoopControls = h.coopActive || (h.state === 'title' && h.preferredPlayers === 2);
+    const bindKeySig = `${h.lang}:${showCoopControls ? 2 : 1}:${h.mode}:${Object.values(h.keyBindings).join(',')}:${Object.values(h.p2KeyBindings).join(',')}`;
     if (this.lastControlsLang !== bindKeySig) {
       this.lastControlsLang = bindKeySig;
       this.q('#ui-controls-heading').textContent = dict.hud.controlsTitle;
       const kb = h.keyBindings;
       const kb2 = h.p2KeyBindings;
       const ctrlList = this.q('#ui-controls-list');
-      if (!h.coopActive) {
+      if (!showCoopControls) {
         const ctrlRows = [
           {
             key: `${formatKeyCode(kb.up)}/${formatKeyCode(kb.left)}/${formatKeyCode(kb.down)}/${formatKeyCode(kb.right)}`,
@@ -3052,6 +3053,39 @@ export class ArcadeApp {
       : dict.options.presetArcade;
     this.q('#btn-opt-close').textContent = dict.overlays.closeBtn;
     this.renderKeybindGrid(h);
+  }
+
+  private applyKeyPreset(preset: KeyBindings): void {
+    this.bindingAction = null;
+    window.clearTimeout(this.keyConflictTimer);
+    this.keyConflictTimer = 0;
+    this.keyConflictMsg = null;
+    this.engine.setCapturingKey(false);
+    this.engine.audio.playSfx('ui');
+
+    const isP2 = this.optionsKeyTab === 'p2';
+    const nextBindings = { ...preset };
+    if (this.latestHud) {
+      const otherBindings = isP2 ? this.latestHud.keyBindings : this.latestHud.p2KeyBindings;
+      const conflicts = isP2
+        ? findBindingConflicts(otherBindings, nextBindings)
+        : findBindingConflicts(nextBindings, otherBindings);
+      if (conflicts.length > 0) {
+        this.keyConflictMsg = getDict(this.latestHud.lang).v20.keyConflictHint;
+        this.keyConflictTimer = window.setTimeout(() => {
+          this.keyConflictMsg = null;
+          this.keyConflictTimer = 0;
+          if (this.latestHud) this.renderKeybindGrid(this.latestHud);
+        }, 2800);
+      }
+    }
+
+    if (isP2) {
+      this.engine.setP2KeyBindings(nextBindings);
+    } else {
+      this.engine.setKeyBindings(nextBindings);
+    }
+    if (this.latestHud) this.renderKeybindGrid(this.latestHud);
   }
 
   private renderKeybindGrid(h: HudSnapshot): void {

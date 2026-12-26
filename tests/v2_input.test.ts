@@ -5,13 +5,17 @@ import { type GamepadLike, sampleDualGamepads } from '../src/game/input/gamepad.
 import {
   findBindingConflicts,
   isActionHeld,
+  isControlModeLockedToKeyboard,
   matchesPlayerAction,
+  resolveEffectiveControlMode,
   sanitizeTwoPlayerBindings,
 } from '../src/game/input/inputManager.ts';
 import {
+  ARCADE_KEY_BINDINGS,
   DEFAULT_CREW_LOADOUT,
   DEFAULT_KEY_BINDINGS,
   DEFAULT_P2_KEY_BINDINGS,
+  IJKL_P2_KEY_BINDINGS,
   KEY_ACTION_ORDER,
   VALID_CREW_IDS,
   formatKeyCode,
@@ -393,4 +397,90 @@ test('formatKeyCode formats Numpad keys concisely', () => {
   assert.equal(formatKeyCode('NumpadMultiply'), 'Num*');
   assert.equal(formatKeyCode('NumpadDivide'), 'Num/');
   assert.equal(formatKeyCode('NumpadDecimal'), 'Num.');
+});
+
+test('isControlModeLockedToKeyboard and resolveEffectiveControlMode enforce 2P keyboard lock', () => {
+  // 1P Title: unlocked, preserves saved mode
+  assert.equal(isControlModeLockedToKeyboard(false, 1, 'title'), false);
+  assert.equal(resolveEffectiveControlMode('mouse', false, 1, 'title'), 'mouse');
+  assert.equal(resolveEffectiveControlMode('keyboard', false, 1, 'title'), 'keyboard');
+
+  // 2P selected on Title: locked to keyboard even when savedMode is 'mouse'
+  assert.equal(isControlModeLockedToKeyboard(false, 2, 'title'), true);
+  assert.equal(resolveEffectiveControlMode('mouse', false, 2, 'title'), 'keyboard');
+  assert.equal(resolveEffectiveControlMode('keyboard', false, 2, 'title'), 'keyboard');
+
+  // Active 2P run across all in-run states: locked to keyboard even if preferredPlayers === 1 (mid-run drop-in)
+  const activeRunStates = [
+    'playing',
+    'warning',
+    'paused',
+    'cutin',
+    'stage_intro',
+    'stage_clear',
+    'continue',
+    'victory',
+    'gameover',
+  ] as const;
+  for (const state of activeRunStates) {
+    assert.equal(isControlModeLockedToKeyboard(true, 1, state), true, `expected lock for state=${state} (pref=1)`);
+    assert.equal(isControlModeLockedToKeyboard(true, 2, state), true, `expected lock for state=${state} (pref=2)`);
+    assert.equal(resolveEffectiveControlMode('mouse', true, 1, state), 'keyboard', `expected keyboard for state=${state} (pref=1)`);
+    assert.equal(resolveEffectiveControlMode('mouse', true, 2, state), 'keyboard', `expected keyboard for state=${state} (pref=2)`);
+    assert.equal(resolveEffectiveControlMode('keyboard', true, 1, state), 'keyboard', `expected keyboard for state=${state} (pref=1)`);
+  }
+
+  // 1P-only mode (coopActive=false even if preferredPlayers=2): unlocked, preserves saved mode
+  assert.equal(isControlModeLockedToKeyboard(false, 2, 'playing'), false);
+  assert.equal(resolveEffectiveControlMode('mouse', false, 2, 'playing'), 'mouse');
+  assert.equal(resolveEffectiveControlMode('keyboard', false, 2, 'playing'), 'keyboard');
+
+  // Returning to 1P Title: unlocked, restores saved 'mouse' mode
+  assert.equal(isControlModeLockedToKeyboard(false, 1, 'title'), false);
+  assert.equal(resolveEffectiveControlMode('mouse', false, 1, 'title'), 'mouse');
+});
+
+test('all 4 P1/P2 preset combinations resolve conflicts cleanly', () => {
+  // WASD + Arrows+JKL: 0 conflicts
+  assert.deepEqual(findBindingConflicts(DEFAULT_KEY_BINDINGS, DEFAULT_P2_KEY_BINDINGS), []);
+
+  // WASD + IJKL: 0 conflicts
+  assert.deepEqual(findBindingConflicts(DEFAULT_KEY_BINDINGS, IJKL_P2_KEY_BINDINGS), []);
+
+  // Arcade + IJKL: 0 conflicts
+  assert.deepEqual(findBindingConflicts(ARCADE_KEY_BINDINGS, IJKL_P2_KEY_BINDINGS), []);
+
+  // Arcade + Arrows+JKL: arrow key conflicts
+  const arcadeArrowConflicts = findBindingConflicts(ARCADE_KEY_BINDINGS, DEFAULT_P2_KEY_BINDINGS);
+  assert.ok(arcadeArrowConflicts.length > 0);
+  assert.deepEqual(arcadeArrowConflicts, [
+    { action1: 'up', action2: 'up', code: 'ArrowUp' },
+    { action1: 'down', action2: 'down', code: 'ArrowDown' },
+    { action1: 'left', action2: 'left', code: 'ArrowLeft' },
+    { action1: 'right', action2: 'right', code: 'ArrowRight' },
+  ]);
+
+  const sanitized = sanitizeTwoPlayerBindings(ARCADE_KEY_BINDINGS, DEFAULT_P2_KEY_BINDINGS);
+  // P1 ARCADE_KEY_BINDINGS preserved verbatim
+  assert.deepEqual(sanitized.p1, ARCADE_KEY_BINDINGS);
+  // Zero conflicts remain
+  assert.deepEqual(findBindingConflicts(sanitized.p1, sanitized.p2), []);
+  // 18 distinct keys across P1 and P2
+  const p1Vals = Object.values(sanitized.p1);
+  const p2Vals = Object.values(sanitized.p2);
+  assert.equal(new Set(p1Vals).size, KEY_ACTION_ORDER.length);
+  assert.equal(new Set(p2Vals).size, KEY_ACTION_ORDER.length);
+  assert.equal(new Set([...p1Vals, ...p2Vals]).size, 18);
+  // P2 movement reassigned cleanly to WASD while keeping non-conflicting P2 actions
+  assert.deepEqual(sanitized.p2, {
+    up: 'KeyW',
+    down: 'KeyS',
+    left: 'KeyA',
+    right: 'KeyD',
+    focus: 'KeyL',
+    formation: 'KeyU',
+    dash: 'KeyJ',
+    super: 'KeyK',
+    pause: 'Escape',
+  });
 });

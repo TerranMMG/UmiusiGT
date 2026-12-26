@@ -2,10 +2,12 @@ import {
   DEFAULT_KEY_BINDINGS,
   DEFAULT_P2_KEY_BINDINGS,
   KEY_ACTION_ORDER,
+  type ControlMode,
   type KeyAction,
   type KeyBindings,
   sanitizeKeyBindings,
 } from '../storage.ts';
+import type { GameState } from '../types.ts';
 
 export const P1_SECONDARY_ALIASES: Readonly<Record<KeyAction, readonly string[]>> = {
   up: ['ArrowUp'],
@@ -160,4 +162,31 @@ export function sanitizeTwoPlayerBindings(
   }
 
   return { p1: cleanP1, p2: cleanP2 };
+}
+
+/**
+ * Returns true when control mode must be locked to keyboard/gamepad
+ * (during active 2P co-op, or on the title screen with 2P selected).
+ */
+export function isControlModeLockedToKeyboard(
+  coopActive: boolean,
+  preferredPlayers: 1 | 2,
+  state: GameState,
+): boolean {
+  return coopActive || (state === 'title' && preferredPlayers === 2);
+}
+
+/**
+ * Resolves the active control mode, forcing `'keyboard'` whenever
+ * the 2P keyboard/gamepad lock is engaged.
+ */
+export function resolveEffectiveControlMode(
+  savedMode: ControlMode,
+  coopActive: boolean,
+  preferredPlayers: 1 | 2,
+  state: GameState,
+): ControlMode {
+  return isControlModeLockedToKeyboard(coopActive, preferredPlayers, state)
+    ? 'keyboard'
+    : savedMode;
 }

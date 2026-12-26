@@ -404,6 +404,7 @@ export interface HudSnapshot {
   mode: GameMode;
   lang: Lang;
   controlMode: ControlMode;
+  controlModeLocked: boolean;
   crt: boolean;
   muted: boolean;
   volume: number;

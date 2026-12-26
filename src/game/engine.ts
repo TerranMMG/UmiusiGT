@@ -37,7 +37,9 @@ import {
 import { DualGamepadPoller, type GamepadSample, createEmptyGamepadSample } from './input/gamepad.ts';
 import {
   isActionHeld as isActionHeldHelper,
+  isControlModeLockedToKeyboard,
   matchesPlayerAction,
+  resolveEffectiveControlMode,
   sanitizeTwoPlayerBindings,
 } from './input/inputManager.ts';
 import { ComicRenderer } from './render/sprites.ts';
@@ -82,7 +84,6 @@ import {
   getDailyConfig,
 } from './systems/daily.ts';
 import {
-  COOP_CAPSULE_STEER_SPEED,
   COOP_CROSSFIRE_SCORE_MULT,
   COOP_HP_SCALE,
   COOP_QUICK_RESCUE_BONUS,
@@ -653,6 +654,7 @@ export class UmiusiEngine {
 
     if (
       this.state === 'playing' ||
+      this.state === 'paused' ||
       this.state === 'warning' ||
       this.state === 'stage_intro' ||
       this.state === 'cutin' ||
@@ -674,6 +676,7 @@ export class UmiusiEngine {
         (code === 'Space' || code === 'Enter') &&
         (e.target as HTMLElement | null)?.tagName === 'BUTTON'
       ) {
+        e.preventDefault();
         (e.target as HTMLElement).blur();
       }
     }
@@ -788,11 +791,12 @@ export class UmiusiEngine {
       }
       return;
     }
+    if (this.state === 'title' && !this.attractDemo) this.attractIdleTimer = 0;
+    if (this.coopActive) return;
     const pt = this.mapClientToLogical(e.clientX, e.clientY);
     this.pointerX = pt.x;
     this.pointerY = pt.y;
     this.pointerActive = true;
-    if (this.state === 'title' && !this.attractDemo) this.attractIdleTimer = 0;
   };
 
   private handlePointerDown = (e: PointerEvent): void => {
@@ -827,6 +831,7 @@ export class UmiusiEngine {
       return;
     }
     if (this.state !== 'playing' && this.state !== 'warning') return;
+    if (this.coopActive) return;
     if (e.button === 2) {
       e.preventDefault();
       this.tryFizzDash();
@@ -885,16 +890,19 @@ export class UmiusiEngine {
 
   public setLeaderboardOpen(open: boolean): void {
     this.leaderboardOpen = open;
+    if (open) this.keys.clear();
     this.attractIdleTimer = 0;
   }
 
   public setModalOpen(open: boolean): void {
     this.modalOpen = open;
+    if (open) this.keys.clear();
     this.attractIdleTimer = 0;
   }
 
   public setCapturingKey(capturing: boolean): void {
     this.capturingKey = capturing;
+    if (capturing) this.keys.clear();
   }
 
   public setMenuNavHandler(
@@ -988,6 +996,7 @@ export class UmiusiEngine {
       if (this.credits <= 0) this.credits = 1;
       this.credits = Math.max(0, this.credits - 1);
       this.coopActive = true;
+      this.pointerActive = false;
       const p1 = this.players[0];
       let p2X = clamp(p1.x + 84, 60, GAME_W - 60);
       if (Math.abs(p1.x - p2X) < 64) {
@@ -1286,6 +1295,8 @@ export class UmiusiEngine {
     this.medalStep = 0;
     this.arches = 0;
     this.coopActive = false;
+    this.keys.clear();
+    this.pointerActive = false;
     this.stageRescueCounts = [0, 0];
     this.tetherActive = false;
     this.tagSuperActive = false;
@@ -1360,6 +1371,8 @@ export class UmiusiEngine {
       this.activeReplayTick = null;
       this.tally = null;
       this.coopActive = false;
+    this.keys.clear();
+    this.pointerActive = false;
       this.stageRescueCounts = [0, 0];
       this.tetherActive = false;
       this.tagSuperActive = false;
@@ -1488,6 +1501,8 @@ export class UmiusiEngine {
     }
     this.mode = mode;
     this.coopActive = Boolean(opts?.coop);
+    this.keys.clear();
+    this.pointerActive = false;
     this.stageRescueCounts = [0, 0];
     this.tetherActive = false;
     this.tagSuperActive = false;
@@ -1865,6 +1880,7 @@ export class UmiusiEngine {
     }
     if (this.state === 'playing' || this.state === 'warning') {
       this.state = 'paused';
+      this.keys.clear();
       this.audio.playSfx('ui');
       this.emitHud();
     } else if (this.state === 'paused') {
@@ -2006,6 +2022,8 @@ export class UmiusiEngine {
     this.activeReplayTick = null;
     this.tally = null;
     this.coopActive = false;
+    this.keys.clear();
+    this.pointerActive = false;
     this.stageRescueCounts = [0, 0];
     this.tetherActive = false;
     this.tagSuperActive = false;
@@ -2036,7 +2054,12 @@ export class UmiusiEngine {
     this.emitHud();
   }
 
+  private isControlModeLocked(): boolean {
+    return isControlModeLockedToKeyboard(this.coopActive, this.preferredPlayers, this.state);
+  }
+
   public setControlMode(mode: ControlMode): void {
+    if (this.isControlModeLocked()) return;
     this.controlMode = mode;
     saveSettings({ controlMode: mode });
     if (this.state === 'title' && !this.attractDemo) this.attractIdleTimer = 0;
@@ -2872,22 +2895,6 @@ export class UmiusiEngine {
               ix = pad.moveX;
               iy = pad.moveY;
             }
-            if (
-              idx === 0 &&
-              this.controlMode === 'mouse' &&
-              this.pointerActive &&
-              ix === 0 &&
-              iy === 0
-            ) {
-              const dx = this.pointerX - p.x;
-              const dy = this.pointerY - p.y;
-              const d = Math.hypot(dx, dy);
-              if (d > 4) {
-                const scale = dt > 0 ? Math.min(1, d / (COOP_CAPSULE_STEER_SPEED * dt)) : 1;
-                ix = (dx / d) * scale;
-                iy = (dy / d) * scale;
-              }
-            }
           }
           const partner = this.players[idx === 0 ? 1 : 0] ?? null;
           const nextPos = stepCryoBubbleMovement(p, partner, ix, iy, dt, {
@@ -3034,7 +3041,7 @@ export class UmiusiEngine {
         p.x += p.vx * dt;
         p.y += p.vy * dt;
         p.bank += (ix - p.bank) * Math.min(1, dt * 12);
-      } else if (idx === 0 && this.controlMode === 'mouse' && this.pointerActive) {
+      } else if (idx === 0 && !this.coopActive && this.controlMode === 'mouse' && this.pointerActive) {
         const dx = this.pointerX - p.x;
         const dy = this.pointerY - p.y;
         const d = Math.hypot(dx, dy);
@@ -3077,6 +3084,7 @@ export class UmiusiEngine {
       const usePtr = Boolean(
         p1 &&
           p1.alive &&
+          !this.coopActive &&
           ((this.controlMode === 'mouse' && this.pointerActive) || this.touchedThisTick),
       );
       const tick: ReplayTickInput = usePtr
@@ -5167,11 +5175,19 @@ export class UmiusiEngine {
             ? '1-ALL'
             : '';
 
+    const controlModeLocked = this.isControlModeLocked();
+
     this.onHud({
       state: this.state,
       mode: this.mode,
       lang: this.lang,
-      controlMode: this.controlMode,
+      controlMode: resolveEffectiveControlMode(
+        this.controlMode,
+        this.coopActive,
+        this.preferredPlayers,
+        this.state,
+      ),
+      controlModeLocked,
       crt: this.crt,
       muted: this.audio.isMuted(),
       volume: this.audio.getVolume(),

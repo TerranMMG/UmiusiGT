@@ -166,6 +166,22 @@ input {
 
 #btn-ctrl {
   min-width: 78px;
+  gap: 4px;
+}
+
+#btn-ctrl svg {
+  flex-shrink: 0;
+}
+
+#btn-ctrl.locked-2p:disabled {
+  opacity: 0.9;
+  border-color: #d96b7c;
+  color: #f8d4dc;
+  cursor: not-allowed;
+  background: linear-gradient(180deg, #3a2335 0%, #241624 100%);
+  box-shadow:
+    inset 1px 1px 0 rgba(255, 170, 186, 0.18),
+    0 1px 0 #090612;
 }
 
 #btn-crt {

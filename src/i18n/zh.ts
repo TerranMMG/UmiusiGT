@@ -497,6 +497,7 @@ export const ZH_DICT: I18nDict = {
     keyConflictHint: '⚠ 该键已被另一位玩家占用，已自动改配空闲键',
     coopControlsTip: '冲刺穿泡=瞬救 · 贴近=牵引充能 · 双满气=合体大招',
     coopDropInTip: '局内按 [2] 或 2P 参战可随时加入',
+    ctrlLocked2pHint: '2P 双打模式已锁定键盘 / 手柄操控',
     coinDeckBtn: '投币 +1 [5]',
     coopTipRescue: '救援：冲刺瞬救 / 贴近充能',
     coopTipTagSuper: '合体：双人满气发动大招',

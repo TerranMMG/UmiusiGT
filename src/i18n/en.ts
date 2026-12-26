@@ -497,6 +497,7 @@ export const EN_DICT: I18nDict = {
     keyConflictHint: '⚠ Key used by other player — auto-assigned free key',
     coopControlsTip: 'Dash Bubble=Instant · Hold=Tow · Both 100%=Tag Super',
     coopDropInTip: 'Press [2] or 2P START to drop in',
+    ctrlLocked2pHint: '2P Co-op locked to Keyboard / Gamepad',
     coinDeckBtn: 'COIN +1 [5]',
     coopTipRescue: 'Rescue: Dash / Hold Bubble',
     coopTipTagSuper: 'Tag Super: Both 100% Fizz',
