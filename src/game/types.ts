@@ -500,6 +500,10 @@ export interface HudSnapshot {
 
   coopActive: boolean;
   playersCount: 1 | 2;
+  preferredPlayers: 1 | 2;
+  p1Alive: boolean;
+  p1DownTimer: number;
+  p1RescueProgress: number;
   p1Score: number;
   p2Score: number;
   p2: PlayerHudSummary | null;

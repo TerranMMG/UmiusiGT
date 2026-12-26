@@ -82,6 +82,18 @@ export const DEFAULT_P2_KEY_BINDINGS: KeyBindings = {
   pause: 'Escape',
 };
 
+export const IJKL_P2_KEY_BINDINGS: KeyBindings = {
+  up: 'KeyI',
+  down: 'KeyK',
+  left: 'KeyJ',
+  right: 'KeyL',
+  focus: 'KeyU',
+  formation: 'KeyO',
+  dash: 'KeyN',
+  super: 'KeyM',
+  pause: 'Escape',
+};
+
 export const ARCADE_KEY_BINDINGS: KeyBindings = {
   up: 'ArrowUp',
   down: 'ArrowDown',
@@ -304,8 +316,9 @@ export function formatKeyCode(code: string): string {
     case 'ArrowRight':
       return '→';
     case 'ShiftLeft':
-    case 'ShiftRight':
       return 'Shift';
+    case 'ShiftRight':
+      return 'RShift';
     case 'ControlLeft':
     case 'ControlRight':
       return 'Ctrl';

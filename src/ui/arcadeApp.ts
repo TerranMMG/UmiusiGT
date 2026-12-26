@@ -6,10 +6,12 @@ import {
   downloadReceiptPng,
   type ReceiptData,
 } from '../game/render/receiptCard.ts';
+import { findBindingConflicts } from '../game/input/inputManager.ts';
 import {
   ARCADE_KEY_BINDINGS,
   DEFAULT_KEY_BINDINGS,
   DEFAULT_P2_KEY_BINDINGS,
+  IJKL_P2_KEY_BINDINGS,
   KEY_ACTION_ORDER,
   type KeyAction,
   formatKeyCode,
@@ -163,6 +165,8 @@ export class ArcadeApp {
   };
   private bindingAction: KeyAction | null = null;
   private optionsKeyTab: 'p1' | 'p2' = 'p1';
+  private keyConflictMsg: string | null = null;
+  private keyConflictTimer = 0;
   private receiptToastTimer = 0;
   private lastBindLang = '';
   private lastJukeboxLang = '';
@@ -305,14 +309,27 @@ export class ArcadeApp {
     this.modesOpen = false;
     this.receiptOpen = false;
     this.bindingAction = null;
+    this.keyConflictMsg = null;
+    window.clearTimeout(this.keyConflictTimer);
+    this.keyConflictTimer = 0;
     this.engine.setCapturingKey(false);
     this.syncModalState();
   }
 
-  private launchMode(mode: 'campaign' | 'endless' | 'boss_rush' | 'caravan' | 'daily'): void {
+  private launchMode(
+    mode: 'campaign' | 'endless' | 'boss_rush' | 'caravan' | 'daily',
+    opts?: { bossRushEx?: boolean },
+  ): void {
     this.scoreSavedForRun = false;
     this.closeAllModals();
-    this.engine.startGame(mode);
+    if (
+      this.latestHud?.preferredPlayers === 2 &&
+      (mode === 'campaign' || mode === 'endless' || mode === 'boss_rush')
+    ) {
+      this.engine.startCoopGame(mode, undefined, opts);
+    } else {
+      this.engine.startGame(mode, undefined, opts);
+    }
   }
 
   private handleGamepadMenuNav(dir: 'up' | 'down' | 'left' | 'right' | 'confirm'): void {
@@ -482,9 +499,16 @@ export class ArcadeApp {
                 </div>
                 <div class="title-actions">
                   <div class="blink-push" id="ui-push-start">PUSH 1P START</div>
+                  <div class="player-toggle-bar title-player-bar" id="grp-title-players">
+                    <button class="arcade-seg-btn active" id="btn-title-1p" type="button">1P</button>
+                    <button class="arcade-seg-btn" id="btn-title-2p" type="button">2P</button>
+                  </div>
                   <button class="arcade-btn primary title-hero-btn" id="btn-start-campaign" type="button">
                     <span class="title-btn-label" id="ui-btn-campaign-label"></span>
-                    <span class="chassis-chip classic" id="ui-active-chassis-badge"></span>
+                    <span class="title-chassis-chips">
+                      <span class="chassis-chip classic" id="ui-active-chassis-badge"></span>
+                      <span class="chassis-chip classic hidden" id="ui-active-p2-chassis-badge"></span>
+                    </span>
                   </button>
                   <button class="arcade-btn secondary title-modes-btn" id="btn-open-modes" type="button">
                     <span class="title-btn-label" id="ui-btn-modes-label"></span>
@@ -524,6 +548,7 @@ export class ArcadeApp {
               <!-- Pause Overlay -->
               <div class="overlay-layer hidden" id="ov-pause">
                 <div class="modal-card">
+                  <span class="stamp-badge coop-stamp hidden" id="ui-pause-coop">2P CO-OP</span>
                   <h2 class="modal-title" id="ui-pause-title"></h2>
                   <div class="btn-row">
                     <button class="arcade-btn primary" id="btn-resume" type="button"></button>
@@ -590,6 +615,16 @@ export class ArcadeApp {
                             <span class="end-stat-val" id="val-end-arches">0</span>
                           </div>
                         </div>
+                      </div>
+                    </div>
+                    <div class="end-coop-split hidden" id="ui-end-coop-split">
+                      <div class="end-coop-box p1">
+                        <span class="end-coop-tag" id="lbl-end-p1">1P</span>
+                        <span class="end-coop-val" id="val-end-p1-score">0</span>
+                      </div>
+                      <div class="end-coop-box p2">
+                        <span class="end-coop-tag" id="lbl-end-p2">2P</span>
+                        <span class="end-coop-val" id="val-end-p2-score">0</span>
                       </div>
                     </div>
                     <div class="wheel-entry hidden" id="ui-wheel-box">
@@ -727,11 +762,18 @@ export class ArcadeApp {
               <div class="overlay-layer hidden" id="ov-modes">
                 <div class="modal-card modes-card">
                   <h2 class="modal-title" id="ui-modes-title">MODES</h2>
+                  <div class="player-toggle-bar" id="grp-modes-players">
+                    <button class="arcade-seg-btn active" id="btn-modes-1p" type="button">1P</button>
+                    <button class="arcade-seg-btn" id="btn-modes-2p" type="button">2P</button>
+                  </div>
                   <div class="opt-section-label" id="lbl-modes-chassis">CHASSIS</div>
                   <div class="chassis-bar hangar" id="grp-chassis"></div>
                   <div class="chassis-perk hangar" id="ui-chassis-perk"></div>
-                  <div class="opt-section-label p2-chassis-label" id="lbl-modes-p2chassis">2P CHASSIS</div>
-                  <div class="chassis-bar hangar compact" id="grp-p2-chassis"></div>
+                  <div class="modes-p2-wrap hidden" id="ui-modes-p2-wrap">
+                    <div class="opt-section-label p2-chassis-label" id="lbl-modes-p2chassis">2P CHASSIS</div>
+                    <div class="chassis-bar hangar compact" id="grp-p2-chassis"></div>
+                    <div class="chassis-perk hangar p2-chassis-perk" id="ui-p2-chassis-perk"></div>
+                  </div>
                   <div class="opt-section-label squad-label-row">
                     <span id="lbl-modes-squad">SQUAD LOADOUT</span>
                     <span class="squad-meta-badges">
@@ -749,20 +791,20 @@ export class ArcadeApp {
                     <div class="daily-banner-top">
                       <span class="daily-banner-title" id="ui-daily-btn-title">DAILY GT</span>
                       <span class="daily-play-pill" id="ui-daily-btn-go">PLAY ▶</span>
+                      <span class="solo-badge hidden" id="ui-daily-solo-badge"></span>
                     </div>
                     <div class="daily-mods-row" id="ui-daily-mods"></div>
                   </button>
                   <div class="opt-section-label" id="lbl-modes-special">ARCADE MODES</div>
                   <div class="modes-grid">
                     <button class="arcade-btn secondary compact" id="btn-start-endless" type="button"></button>
-                    <button class="arcade-btn mint compact" id="btn-start-caravan" type="button"></button>
+                    <button class="arcade-btn mint compact" id="btn-start-caravan" type="button"><span id="ui-caravan-label"></span><span class="solo-badge hidden" id="ui-caravan-solo-badge"></span></button>
                     <button class="arcade-btn warn compact" id="btn-start-bossrush" type="button"></button>
                     <button class="arcade-btn danger compact" id="btn-start-bossrush-ex" type="button"></button>
                     <button class="arcade-btn ghost compact span-2" id="btn-open-practice" type="button"></button>
                   </div>
-                  <div class="modal-footer-row modes-footer triple">
+                  <div class="modal-footer-row modes-footer">
                     <button class="arcade-btn primary compact" id="btn-modes-campaign" type="button"></button>
-                    <button class="arcade-btn daily compact" id="btn-modes-coop" type="button"></button>
                     <button class="arcade-btn ghost compact" id="btn-modes-close" type="button"></button>
                   </div>
                 </div>
@@ -772,6 +814,14 @@ export class ArcadeApp {
               <div class="overlay-layer hidden" id="ov-practice">
                 <div class="modal-card practice-card">
                   <h2 class="modal-title" id="ui-prc-title">PRACTICE</h2>
+                  <div class="player-toggle-bar" id="grp-prc-players">
+                    <button class="arcade-seg-btn active" id="btn-prc-1p" type="button">1P</button>
+                    <button class="arcade-seg-btn" id="btn-prc-2p" type="button">2P</button>
+                  </div>
+                  <div class="modes-p2-wrap hidden" id="ui-prc-p2-wrap">
+                    <div class="opt-section-label p2-chassis-label" id="lbl-prc-p2chassis">2P CHASSIS</div>
+                    <div class="chassis-bar hangar compact" id="grp-prc-p2-chassis"></div>
+                  </div>
                   <div class="opt-section-label" id="lbl-prc-stage">SECTOR</div>
                   <div class="practice-grid cols-5" id="grp-prc-stage"></div>
                   <div class="opt-section-label" id="lbl-prc-entry">ENTRY</div>
@@ -988,7 +1038,7 @@ export class ArcadeApp {
     const loadoutOrder = buildActiveCrewOrder(h.crewLoadout);
     if (h.mode !== 'practice') return loadoutOrder;
     const merged: CrewId[] = [];
-    for (const cid of h.crew) {
+    for (const cid of [...h.crew, ...(h.p2?.crew ?? [])]) {
       if (!merged.includes(cid)) merged.push(cid);
       if (merged.length === 4) return merged;
     }
@@ -1114,6 +1164,9 @@ export class ArcadeApp {
       if (this.optionsKeyTab === 'p1') return;
       this.optionsKeyTab = 'p1';
       this.bindingAction = null;
+      this.keyConflictMsg = null;
+      window.clearTimeout(this.keyConflictTimer);
+      this.keyConflictTimer = 0;
       this.engine.setCapturingKey(false);
       this.lastBindLang = '';
       this.engine.audio.playSfx('ui');
@@ -1123,6 +1176,9 @@ export class ArcadeApp {
       if (this.optionsKeyTab === 'p2') return;
       this.optionsKeyTab = 'p2';
       this.bindingAction = null;
+      this.keyConflictMsg = null;
+      window.clearTimeout(this.keyConflictTimer);
+      this.keyConflictTimer = 0;
       this.engine.setCapturingKey(false);
       this.lastBindLang = '';
       this.engine.audio.playSfx('ui');
@@ -1130,6 +1186,9 @@ export class ArcadeApp {
     });
     this.q('#btn-preset-wasd').addEventListener('click', () => {
       this.bindingAction = null;
+      this.keyConflictMsg = null;
+      window.clearTimeout(this.keyConflictTimer);
+      this.keyConflictTimer = 0;
       this.engine.setCapturingKey(false);
       this.engine.audio.playSfx('ui');
       if (this.optionsKeyTab === 'p2') {
@@ -1140,11 +1199,17 @@ export class ArcadeApp {
       if (this.latestHud) this.renderKeybindGrid(this.latestHud);
     });
     this.q('#btn-preset-arcade').addEventListener('click', () => {
-      if (this.optionsKeyTab === 'p2') return;
       this.bindingAction = null;
+      this.keyConflictMsg = null;
+      window.clearTimeout(this.keyConflictTimer);
+      this.keyConflictTimer = 0;
       this.engine.setCapturingKey(false);
       this.engine.audio.playSfx('ui');
-      this.engine.setKeyBindings({ ...ARCADE_KEY_BINDINGS });
+      if (this.optionsKeyTab === 'p2') {
+        this.engine.setP2KeyBindings({ ...IJKL_P2_KEY_BINDINGS });
+      } else {
+        this.engine.setKeyBindings({ ...ARCADE_KEY_BINDINGS });
+      }
       if (this.latestHud) this.renderKeybindGrid(this.latestHud);
     });
 
@@ -1256,23 +1321,34 @@ export class ArcadeApp {
     this.q('#btn-deck-start').addEventListener('click', () => this.handleDeckStart());
     this.q('#btn-deck-start-2p').addEventListener('click', () => this.handleDeckStart2P());
 
+    this.q('#btn-title-1p').addEventListener('click', () => {
+      this.engine.audio.playSfx('ui');
+      this.engine.setPreferredPlayers(1);
+    });
+    this.q('#btn-title-2p').addEventListener('click', () => {
+      this.engine.audio.playSfx('ui');
+      this.engine.setPreferredPlayers(2);
+    });
     this.q('#btn-start-campaign').addEventListener('click', () => this.launchMode('campaign'));
     this.q('#btn-open-modes').addEventListener('click', () => this.openModesModal());
-    this.q('#btn-modes-campaign').addEventListener('click', () => this.launchMode('campaign'));
-    this.q('#btn-modes-coop').addEventListener('click', () => {
-      this.scoreSavedForRun = false;
-      this.closeAllModals();
-      this.engine.startCoopGame('campaign');
+    this.q('#btn-modes-1p').addEventListener('click', () => {
+      this.engine.audio.playSfx('ui');
+      this.lastModesSig = '';
+      this.engine.setPreferredPlayers(1);
     });
+    this.q('#btn-modes-2p').addEventListener('click', () => {
+      this.engine.audio.playSfx('ui');
+      this.lastModesSig = '';
+      this.engine.setPreferredPlayers(2);
+    });
+    this.q('#btn-modes-campaign').addEventListener('click', () => this.launchMode('campaign'));
     this.q('#btn-modes-close').addEventListener('click', () => this.closeModesModal());
     this.q('#btn-start-daily').addEventListener('click', () => this.launchMode('daily'));
     this.q('#btn-start-endless').addEventListener('click', () => this.launchMode('endless'));
     this.q('#btn-start-bossrush').addEventListener('click', () => this.launchMode('boss_rush'));
-    this.q('#btn-start-bossrush-ex').addEventListener('click', () => {
-      this.scoreSavedForRun = false;
-      this.closeAllModals();
-      this.engine.startGame('boss_rush', undefined, { bossRushEx: true });
-    });
+    this.q('#btn-start-bossrush-ex').addEventListener('click', () =>
+      this.launchMode('boss_rush', { bossRushEx: true }),
+    );
     this.q('#btn-start-caravan').addEventListener('click', () => this.launchMode('caravan'));
     this.q('#btn-open-practice').addEventListener('click', () => this.openPracticeModal());
     this.q('#btn-open-gallery').addEventListener('click', () => this.openGalleryModal());
@@ -1334,6 +1410,14 @@ export class ArcadeApp {
     this.q('#btn-jbx-close').addEventListener('click', () => this.closeJukeboxModal());
 
     // Practice Launcher controls
+    this.q('#btn-prc-1p').addEventListener('click', () => {
+      this.engine.audio.playSfx('ui');
+      this.engine.setPreferredPlayers(1);
+    });
+    this.q('#btn-prc-2p').addEventListener('click', () => {
+      this.engine.audio.playSfx('ui');
+      this.engine.setPreferredPlayers(2);
+    });
     this.q('#btn-prc-full').addEventListener('click', () => {
       this.practiceDraft.startAtBoss = false;
       this.engine.audio.playSfx('ui');
@@ -1347,8 +1431,13 @@ export class ArcadeApp {
     this.q('#btn-prc-launch').addEventListener('click', () => {
       this.scoreSavedForRun = false;
       const cfg = { ...this.practiceDraft, crew: [...this.practiceDraft.crew] };
+      const is2p = this.latestHud?.preferredPlayers === 2;
       this.closeAllModals();
-      this.engine.startGame('practice', cfg);
+      if (is2p) {
+        this.engine.startCoopGame('practice', cfg);
+      } else {
+        this.engine.startGame('practice', cfg);
+      }
     });
     this.q('#btn-prc-close').addEventListener('click', () => {
       this.practiceOpen = false;
@@ -1457,6 +1546,25 @@ export class ArcadeApp {
         const currentBindings =
           this.optionsKeyTab === 'p2' ? this.latestHud.p2KeyBindings : this.latestHud.keyBindings;
         const nextBindings = rebindKeyAction(currentBindings, this.bindingAction, e.code);
+        const otherBindings =
+          this.optionsKeyTab === 'p2' ? this.latestHud.keyBindings : this.latestHud.p2KeyBindings;
+        const conflicts =
+          this.optionsKeyTab === 'p2'
+            ? findBindingConflicts(otherBindings, nextBindings)
+            : findBindingConflicts(nextBindings, otherBindings);
+        if (conflicts.length > 0) {
+          this.keyConflictMsg = getDict(this.latestHud.lang).v20.keyConflictHint;
+          window.clearTimeout(this.keyConflictTimer);
+          this.keyConflictTimer = window.setTimeout(() => {
+            this.keyConflictMsg = null;
+            this.keyConflictTimer = 0;
+            if (this.latestHud) this.renderKeybindGrid(this.latestHud);
+          }, 2800);
+        } else {
+          this.keyConflictMsg = null;
+          window.clearTimeout(this.keyConflictTimer);
+          this.keyConflictTimer = 0;
+        }
         this.bindingAction = null;
         this.engine.setCapturingKey(false);
         this.engine.audio.playSfx('ui');
@@ -1570,10 +1678,30 @@ export class ArcadeApp {
     const dipBtn = this.q('#btn-dip-screw');
     const dipTitle = `${dict.v12.serviceBtn} [F2]`;
     if (dipBtn.title !== dipTitle) dipBtn.title = dipTitle;
-    const btn2p = this.q('#btn-deck-start-2p');
-    const btn2pTxt = dict.v20.start2pBtn || '2P START';
+    const btn1p = this.q<HTMLButtonElement>('#btn-deck-start');
+    const p1DownInRun = h.coopActive && !h.p1Alive && (h.state === 'playing' || h.state === 'warning');
+    const btn1pTxt = p1DownInRun ? dict.v20.revive1pBtn : '1P START';
+    if (btn1p.textContent !== btn1pTxt) btn1p.textContent = btn1pTxt;
+    btn1p.classList.toggle('revive-pulse', p1DownInRun);
+    const btn2p = this.q<HTMLButtonElement>('#btn-deck-start-2p');
+    const soloLockedRun =
+      ((h.mode === 'daily' || h.mode === 'caravan') && h.state !== 'title') || h.replayPlaying;
+    const p2DownInRun = Boolean(
+      h.coopActive && h.p2 && !h.p2.alive && (h.state === 'playing' || h.state === 'warning'),
+    );
+    const p2AliveInRun = Boolean(h.coopActive && h.p2?.alive);
+    btn2p.disabled = soloLockedRun;
+    btn2p.classList.toggle('solo-disabled', soloLockedRun);
+    btn2p.classList.toggle('revive-pulse', p2DownInRun && !soloLockedRun);
+    btn2p.classList.toggle('active', p2AliveInRun && !soloLockedRun);
+    const btn2pTxt = soloLockedRun
+      ? dict.v20.soloOnlyBadge
+      : p2DownInRun
+        ? dict.v20.revive2pBtn
+        : p2AliveInRun
+          ? dict.v20.coopActiveBtn
+          : dict.v20.start2pBtn || '2P START';
     if (btn2p.textContent !== btn2pTxt) btn2p.textContent = btn2pTxt;
-    btn2p.classList.toggle('active', h.coopActive);
 
     // Left Cockpit Stickers
     const isReturn = h.loop === 2;
@@ -1600,15 +1728,17 @@ export class ArcadeApp {
     this.q('#ui-stage-bar').style.width = `${Math.round(h.stageProgress * 100)}%`;
 
     const isCoopDual = Boolean(h.coopActive && h.p2);
+    const formatDownOrPct = (progress: number): string =>
+      progress > 0.02 ? `${Math.round(Math.min(1, progress) * 100)}%` : dict.v20.statusDown;
     this.setText('#ui-ice-heading', dict.hud.ice);
     this.setText(
       '#ui-ice-num',
       isCoopDual && h.p2
-        ? `${h.ice}/${h.maxIce} · ${h.p2.alive ? `${h.p2.ice}/${h.p2.maxIce}` : 'DOWN'}`
+        ? `${h.p1Alive ? `${h.ice}/${h.maxIce}` : formatDownOrPct(h.p1RescueProgress)} · ${h.p2.alive ? `${h.p2.ice}/${h.p2.maxIce}` : formatDownOrPct(h.p2.rescueProgress)}`
         : `${h.ice} / ${h.maxIce}`,
     );
     for (let idx = 0; idx < this.iceCubes.length; idx++) {
-      this.iceCubes[idx].classList.toggle('filled', idx < h.ice);
+      this.iceCubes[idx].classList.toggle('filled', h.p1Alive && idx < h.ice);
     }
     this.q('#ui-p1-ice-tag').classList.toggle('hidden', !isCoopDual);
     this.q('#ui-p2-ice-wrap').classList.toggle('hidden', !isCoopDual);
@@ -1616,29 +1746,57 @@ export class ArcadeApp {
       for (let idx = 0; idx < this.p2IceCubes.length; idx++) {
         this.p2IceCubes[idx].classList.toggle('filled', h.p2.alive && idx < h.p2.ice);
       }
-      this.setText('#ui-p2-ice-num', h.p2.alive ? `${h.p2.ice}/${h.p2.maxIce}` : 'DOWN');
+      this.setText(
+        '#ui-p2-ice-num',
+        h.p2.alive ? `${h.p2.ice}/${h.p2.maxIce}` : formatDownOrPct(h.p2.rescueProgress),
+      );
     }
 
+    const maxHeat = Math.max(h.p1Alive ? h.heat : 0, isCoopDual && h.p2?.alive ? h.p2.heat : 0);
     this.setText('#ui-heat-label', dict.hud.heat);
-    this.setText('#ui-heat-state', h.heatwaveActive || h.heat > 50 ? dict.hud.heatWarn : dict.hud.coolOk);
-    this.q('#ui-thermal-row').classList.toggle('warn', h.heatwaveActive || h.heat > 50);
-    this.q('#ui-heat-bar').style.width = `${Math.round(h.heat)}%`;
+    this.setText(
+      '#ui-heat-state',
+      h.heatwaveActive || maxHeat > 50 ? dict.hud.heatWarn : dict.hud.coolOk,
+    );
+    this.q('#ui-thermal-row').classList.toggle('warn', h.heatwaveActive || maxHeat > 50);
+    this.q('#ui-heat-bar').style.width = `${Math.round(maxHeat)}%`;
 
     this.setText('#ui-fizz-heading', dict.hud.fizz);
-    this.setText('#ui-fizz-pct', `${Math.round(h.fizz)}%`);
-    this.q('#ui-fizz-bar').style.width = `${Math.round(h.fizz)}%`;
+    this.setText(
+      '#ui-fizz-pct',
+      h.p1Alive ? `${Math.round(h.fizz)}%` : formatDownOrPct(h.p1RescueProgress),
+    );
+    this.q('#ui-fizz-bar').style.width = `${
+      h.p1Alive ? Math.round(h.fizz) : Math.round(Math.min(1, h.p1RescueProgress) * 100)
+    }%`;
     this.q('#ui-p1-fizz-tag').classList.toggle('hidden', !isCoopDual);
     this.q('#ui-p2-fizz-wrap').classList.toggle('hidden', !isCoopDual);
     if (isCoopDual && h.p2) {
-      this.q('#ui-p2-fizz-bar').style.width = `${h.p2.alive ? Math.round(h.p2.fizz) : 0}%`;
-      this.setText('#ui-p2-fizz-pct', h.p2.alive ? `${Math.round(h.p2.fizz)}%` : 'DOWN');
+      this.q('#ui-p2-fizz-bar').style.width = `${
+        h.p2.alive ? Math.round(h.p2.fizz) : Math.round(Math.min(1, h.p2.rescueProgress) * 100)
+      }%`;
+      this.setText(
+        '#ui-p2-fizz-pct',
+        h.p2.alive ? `${Math.round(h.p2.fizz)}%` : formatDownOrPct(h.p2.rescueProgress),
+      );
     }
-    this.setText('#ui-dash-hint', dict.hud.pressDash);
-    this.setText('#ui-ipo-hint', dict.hud.pressIpo);
+    this.setText(
+      '#ui-dash-hint',
+      isCoopDual
+        ? `1P:${formatKeyCode(h.keyBindings.dash)} 2P:${formatKeyCode(h.p2KeyBindings.dash)}`
+        : `${formatKeyCode(h.keyBindings.dash)} ${dict.options.touchDash}`,
+    );
+    this.setText(
+      '#ui-ipo-hint',
+      isCoopDual
+        ? `1P:${formatKeyCode(h.keyBindings.super)} 2P:${formatKeyCode(h.p2KeyBindings.super)}`
+        : `${formatKeyCode(h.keyBindings.super)} ${h.lang === 'zh' ? '大招' : 'SUPER'}`,
+    );
     const ipoBtn = this.q<HTMLButtonElement>('#btn-ipo');
     const tagReady = Boolean(isCoopDual && h.tagSuperReady);
     ipoBtn.classList.toggle('tag-ready', tagReady);
     ipoBtn.disabled =
+      !h.p1Alive ||
       (!tagReady && h.fizz < 100) ||
       (h.state !== 'playing' && h.state !== 'warning') ||
       h.attractDemo;
@@ -1652,7 +1810,12 @@ export class ArcadeApp {
     // Crew Deck
     this.setText('#ui-crew-heading', dict.hud.crewDeck);
     const pill = this.q('#ui-formation-pill');
-    const pillTxt = h.formation === 'wide' ? dict.hud.wide : dict.hud.focus;
+    const pillTxt =
+      isCoopDual && h.p2
+        ? `1P:${h.formation === 'wide' ? dict.hud.wide : dict.hud.focus} · 2P:${h.p2.formation === 'wide' ? dict.hud.wide : dict.hud.focus}`
+        : h.formation === 'wide'
+          ? dict.hud.wide
+          : dict.hud.focus;
     if (pill.textContent !== pillTxt) pill.textContent = pillTxt;
     pill.classList.toggle('focus', h.formation === 'focus');
 
@@ -1684,28 +1847,66 @@ export class ArcadeApp {
       }
     }
 
-    const bindKeySig = `${h.lang}:${Object.values(h.keyBindings).join(',')}`;
+    const bindKeySig = `${h.lang}:${h.coopActive ? 2 : 1}:${h.mode}:${Object.values(h.keyBindings).join(',')}:${Object.values(h.p2KeyBindings).join(',')}`;
     if (this.lastControlsLang !== bindKeySig) {
       this.lastControlsLang = bindKeySig;
       this.q('#ui-controls-heading').textContent = dict.hud.controlsTitle;
       const kb = h.keyBindings;
-      const ctrlRows = [
-        {
-          key: `${formatKeyCode(kb.up)}/${formatKeyCode(kb.left)}/${formatKeyCode(kb.down)}/${formatKeyCode(kb.right)}`,
-          desc: dict.controls[0]?.desc ?? 'Move',
-        },
-        { key: formatKeyCode(kb.focus), desc: dict.controls[1]?.desc ?? 'Focus' },
-        { key: formatKeyCode(kb.formation), desc: dict.controls[2]?.desc ?? 'Formation' },
-        { key: formatKeyCode(kb.dash), desc: dict.controls[3]?.desc ?? 'Dash' },
-        { key: formatKeyCode(kb.super), desc: dict.controls[4]?.desc ?? 'Super' },
-        { key: formatKeyCode(kb.pause), desc: dict.controls[5]?.desc ?? 'Pause' },
-      ];
+      const kb2 = h.p2KeyBindings;
       const ctrlList = this.q('#ui-controls-list');
-      ctrlList.innerHTML = ctrlRows
-        .map(
-          (c) => `<div class="control-row"><span class="kbd-badge">${c.key}</span><span>${c.desc}</span></div>`,
-        )
-        .join('');
+      if (!h.coopActive) {
+        const ctrlRows = [
+          {
+            key: `${formatKeyCode(kb.up)}/${formatKeyCode(kb.left)}/${formatKeyCode(kb.down)}/${formatKeyCode(kb.right)}`,
+            desc: dict.controls[0]?.desc ?? 'Move',
+          },
+          { key: formatKeyCode(kb.focus), desc: dict.controls[1]?.desc ?? 'Focus' },
+          { key: formatKeyCode(kb.formation), desc: dict.controls[2]?.desc ?? 'Formation' },
+          { key: formatKeyCode(kb.dash), desc: dict.controls[3]?.desc ?? 'Dash' },
+          { key: formatKeyCode(kb.super), desc: dict.controls[4]?.desc ?? 'Super' },
+          { key: formatKeyCode(kb.pause), desc: dict.controls[5]?.desc ?? 'Pause' },
+        ];
+        const showDropInTip = h.mode !== 'daily' && h.mode !== 'caravan';
+        ctrlList.innerHTML =
+          ctrlRows
+            .map(
+              (c) => `<div class="control-row"><span class="kbd-badge">${c.key}</span><span>${c.desc}</span></div>`,
+            )
+            .join('') +
+          (showDropInTip ? `<div class="control-tip-row">${dict.v20.coopDropInTip}</div>` : '');
+      } else {
+        const actLabel = h.lang === 'zh' ? '操作' : 'ACT';
+        const actMove = h.lang === 'zh' ? '移动' : 'Move';
+        const actFocus = dict.options.touchFocus;
+        const actForm = dict.options.touchForm;
+        const actDash = dict.options.touchDash;
+        const actSuper = h.lang === 'zh' ? '大招' : 'Super';
+        const coopRows = [
+          {
+            act: actMove,
+            p1: `${formatKeyCode(kb.up)}/${formatKeyCode(kb.left)}/${formatKeyCode(kb.down)}/${formatKeyCode(kb.right)}`,
+            p2: `${formatKeyCode(kb2.up)}/${formatKeyCode(kb2.left)}/${formatKeyCode(kb2.down)}/${formatKeyCode(kb2.right)}`,
+          },
+          { act: actFocus, p1: formatKeyCode(kb.focus), p2: formatKeyCode(kb2.focus) },
+          { act: actForm, p1: formatKeyCode(kb.formation), p2: formatKeyCode(kb2.formation) },
+          { act: actDash, p1: formatKeyCode(kb.dash), p2: formatKeyCode(kb2.dash) },
+          { act: actSuper, p1: formatKeyCode(kb.super), p2: formatKeyCode(kb2.super) },
+        ];
+        ctrlList.innerHTML = `
+          <div class="controls-coop-grid">
+            <span class="coop-grid-hdr">${actLabel}</span>
+            <span class="coop-grid-hdr p1">1P</span>
+            <span class="coop-grid-hdr p2">2P</span>
+            ${coopRows
+              .map(
+                (r) =>
+                  `<span class="coop-grid-act">${r.act}</span><span class="kbd-badge">${r.p1}</span><span class="kbd-badge p2">${r.p2}</span>`,
+              )
+              .join('')}
+          </div>
+          <div class="control-tip-row">${dict.v20.coopControlsTip}</div>
+        `;
+      }
     }
 
     // Right Bay: Comms CRT & Arches / Medal / Oscilloscope
@@ -1730,7 +1931,12 @@ export class ArcadeApp {
     this.setText('#ui-comms-text', h.dialogue ? h.dialogue.text : dict.brand.tagline);
 
     this.setText('#ui-arches-heading', dict.hud.arches);
-    this.setText('#ui-weapon-lv', `${dict.hud.weaponLv} ${h.weaponLv}`);
+    this.setText(
+      '#ui-weapon-lv',
+      isCoopDual && h.p2
+        ? `1P LV.${h.weaponLv} · 2P LV.${h.p2.weaponLv}`
+        : `${dict.hud.weaponLv} ${h.weaponLv}`,
+    );
     this.setText('#ui-arches-val', String(h.arches));
     this.setText('#ui-medal-label', dict.hud.fryMedal);
     const medalVal = MEDAL_VALUES[h.medalStep] ?? 5000;
@@ -1757,11 +1963,28 @@ export class ArcadeApp {
     );
     this.q('#ui-title-sub').textContent = h.lang === 'zh' ? dict.brand.zhSub : dict.brand.enSub;
     this.q('#ui-title-tagline').textContent = dict.brand.tagline;
-    this.q('#ui-push-start').textContent = dict.arcade.pushStart;
-    this.q('#ui-btn-campaign-label').textContent = dict.title.startCampaign;
+    const isTitle2p = h.preferredPlayers === 2;
+    const title1pBtn = this.q('#btn-title-1p');
+    const title2pBtn = this.q('#btn-title-2p');
+    title1pBtn.textContent = dict.v20.players1p;
+    title2pBtn.textContent = dict.v20.players2p;
+    title1pBtn.classList.toggle('active', !isTitle2p);
+    title2pBtn.classList.toggle('active', isTitle2p);
+    this.q('#ui-push-start').textContent = isTitle2p ? dict.v20.pushStartCoop : dict.arcade.pushStart;
+    this.q('#ui-btn-campaign-label').textContent = isTitle2p
+      ? dict.v20.titleStartCoop
+      : dict.title.startCampaign;
+    this.q('#btn-start-campaign').classList.toggle('coop-selected', isTitle2p);
     const badgeEl = this.q('#ui-active-chassis-badge');
     badgeEl.textContent = dict.v15.chassisNames[h.chassis];
     badgeEl.className = `chassis-chip ${h.chassis}`;
+    const p2BadgeEl = this.q('#ui-active-p2-chassis-badge');
+    if (isTitle2p) {
+      p2BadgeEl.textContent = dict.v15.chassisNames[h.p2Chassis];
+      p2BadgeEl.className = `chassis-chip ${h.p2Chassis}`;
+    } else {
+      p2BadgeEl.className = `chassis-chip ${h.p2Chassis} hidden`;
+    }
     const dailyCfg = getDailyConfig();
     this.q('#ui-btn-modes-label').textContent = dict.title.modesBtn;
     this.q('#ui-modes-daily-chip').textContent = `${dict.v15.modeDaily} ${dailyCfg.dateKey.slice(5)}`;
@@ -1823,6 +2046,9 @@ export class ArcadeApp {
       'hidden',
       h.state !== 'paused' || h.attractDemo || h.replayPlaying,
     );
+    const pauseCoopBadge = this.q('#ui-pause-coop');
+    pauseCoopBadge.classList.toggle('hidden', !h.coopActive);
+    if (h.coopActive) pauseCoopBadge.textContent = dict.v20.players2p;
     this.q('#ui-pause-title').textContent = dict.overlays.pausedTitle;
     this.q('#btn-resume').textContent = dict.overlays.resumeBtn;
     this.q('#btn-restart').textContent = dict.overlays.restartBtn;
@@ -1832,7 +2058,7 @@ export class ArcadeApp {
     this.q('#ov-continue').classList.toggle('hidden', h.state !== 'continue');
     this.q('#ui-cont-title').textContent = dict.overlays.continueTitle;
     this.q('#ui-cont-timer').textContent = String(h.continueTimer);
-    this.q('#ui-cont-prompt').textContent = `${dict.overlays.continuePrompt} (${h.continuesLeft})`;
+    this.q('#ui-cont-prompt').textContent = `${h.coopActive ? dict.v20.continuePromptCoop : dict.overlays.continuePrompt} (${h.continuesLeft})`;
     this.q('#btn-continue-yes').textContent = dict.overlays.continueBtn;
     this.q('#btn-continue-no').textContent = dict.overlays.giveUpBtn;
 
@@ -1911,6 +2137,14 @@ export class ArcadeApp {
       rankStamp.className = `rank-stamp sm grade-${h.rank.toLowerCase()}${h.rank === 'SSS' ? ' is-sss' : ''}`;
       rankStamp.textContent = h.rank;
       this.q('#val-end-rank-title').textContent = dict.ranks[h.rank];
+      const coopSplitEl = this.q('#ui-end-coop-split');
+      coopSplitEl.classList.toggle('hidden', !h.coopActive);
+      if (h.coopActive) {
+        this.q('#lbl-end-p1').textContent = `1P · ${dict.v15.chassisNames[h.chassis]}`;
+        this.q('#val-end-p1-score').textContent = h.p1Score.toLocaleString();
+        this.q('#lbl-end-p2').textContent = `2P · ${dict.v15.chassisNames[h.p2Chassis]}`;
+        this.q('#val-end-p2-score').textContent = h.p2Score.toLocaleString();
+      }
       const clearTimeMs = h.mode === 'boss_rush' && win ? h.runElapsedMs : undefined;
       const canSave =
         h.mode !== 'practice' &&
@@ -1918,7 +2152,9 @@ export class ArcadeApp {
         qualifiesForBoard(resolveBoardMode(h), h.score, clearTimeMs);
       this.q('#ui-wheel-box').classList.toggle('hidden', !canSave);
       if (canSave) {
-        this.q('#ui-wheel-title').textContent = dict.arcade.nameEntryTitle;
+        this.q('#ui-wheel-title').textContent = h.coopActive
+          ? dict.v20.nameEntryCoopTitle
+          : dict.arcade.nameEntryTitle;
         this.q('#ui-wheel-hint').textContent = dict.arcade.nameEntryHint;
         this.q('#btn-save-score').textContent = dict.arcade.confirmBtn;
         this.refreshWheelDisplay();
@@ -1984,6 +2220,9 @@ export class ArcadeApp {
   private closeOptionsModal(): void {
     this.optionsOpen = false;
     this.bindingAction = null;
+    this.keyConflictMsg = null;
+    window.clearTimeout(this.keyConflictTimer);
+    this.keyConflictTimer = 0;
     this.engine.setCapturingKey(false);
     this.syncModalState();
     this.engine.audio.playSfx('ui');
@@ -2101,6 +2340,10 @@ export class ArcadeApp {
   private handleDeckStart(): void {
     const h = this.latestHud;
     if (!h) return;
+    if (h.coopActive && !h.p1Alive && (h.state === 'playing' || h.state === 'warning')) {
+      this.engine.revivePlayerWithCredit(0);
+      return;
+    }
     if (h.attractDemo || h.replayPlaying) {
       this.closeAllModals();
       this.engine.returnToTitle();
@@ -2162,10 +2405,17 @@ export class ArcadeApp {
     const initials = this.wheelIndices.map((i) => WHEEL_CHARS[i]).join('');
     const clearTimeMs =
       h.mode === 'boss_rush' && h.state === 'victory' ? h.runElapsedMs : undefined;
-    const activeCrew =
-      h.mode === 'practice' && h.crew.length > 0
-        ? h.crew
-        : buildActiveCrewOrder(h.crewLoadout);
+    let activeCrew: CrewId[];
+    if (h.mode === 'practice') {
+      const merged: CrewId[] = [];
+      for (const cid of [...h.crew, ...(h.p2?.crew ?? [])]) {
+        if (!merged.includes(cid)) merged.push(cid);
+        if (merged.length === 4) break;
+      }
+      activeCrew = merged.length > 0 ? merged : buildActiveCrewOrder(h.crewLoadout);
+    } else {
+      activeCrew = buildActiveCrewOrder(h.crewLoadout);
+    }
     return {
       lang: h.lang,
       mode: h.mode,
@@ -2321,13 +2571,23 @@ export class ArcadeApp {
 
   private renderModesModal(h: HudSnapshot): void {
     const dailyCfg = getDailyConfig();
-    const sig = `${h.lang}:${h.chassis}:${h.p2Chassis}:${h.crewLoadout.join(',')}:${dailyCfg.dateKey}`;
+    const sig = `${h.lang}:${h.preferredPlayers}:${h.chassis}:${h.p2Chassis}:${h.crewLoadout.join(',')}:${dailyCfg.dateKey}`;
     if (this.lastModesSig === sig) return;
     this.lastModesSig = sig;
 
     const dict = getDict(h.lang);
+    const is2p = h.preferredPlayers === 2;
     this.q('#ui-modes-title').textContent = dict.title.modesTitle;
-    this.q('#lbl-modes-chassis').textContent = dict.title.chassisHeading;
+    const modes1pBtn = this.q('#btn-modes-1p');
+    const modes2pBtn = this.q('#btn-modes-2p');
+    modes1pBtn.textContent = dict.v20.players1p;
+    modes2pBtn.textContent = dict.v20.players2p;
+    modes1pBtn.classList.toggle('active', !is2p);
+    modes2pBtn.classList.toggle('active', is2p);
+    this.q('#ui-modes-p2-wrap').classList.toggle('hidden', !is2p);
+    this.q('#lbl-modes-chassis').textContent = is2p
+      ? dict.v20.p1ChassisHeading
+      : dict.title.chassisHeading;
     this.q('#lbl-modes-p2chassis').textContent = dict.v20.p2ChassisHeading;
     this.q('#lbl-modes-squad').textContent = dict.v20.squadHeading;
     this.q('#ui-squad-pigeon-lock').textContent = `🔒 ${dict.v20.squadLockedPigeon}`;
@@ -2336,17 +2596,32 @@ export class ArcadeApp {
     this.q('#lbl-modes-daily').textContent = dict.title.dailyHeading;
     this.q('#lbl-modes-special').textContent = dict.title.specialModesHeading;
     this.q('#ui-daily-btn-title').textContent = `${dict.v15.modeDailyFull} · ${dailyCfg.dateKey.slice(5)}`;
-    this.q('#ui-daily-btn-go').textContent = dict.title.playGo;
+    const dailyGo = this.q('#ui-daily-btn-go');
+    dailyGo.textContent = dict.title.playGo;
+    dailyGo.classList.toggle('hidden', is2p);
+    const dailySoloBadge = this.q('#ui-daily-solo-badge');
+    dailySoloBadge.textContent = dict.v20.soloOnlyBadge;
+    dailySoloBadge.classList.toggle('hidden', !is2p);
+    const dailyBtn = this.q<HTMLButtonElement>('#btn-start-daily');
+    dailyBtn.disabled = is2p;
+    dailyBtn.classList.toggle('solo-only-locked', is2p);
     this.q('#ui-daily-mods').innerHTML = dailyCfg.modifiers
       .map((m) => `<span class="daily-mod-pill">★ ${dict.v15.dailyModifiers[m]}</span>`)
       .join('');
     this.q('#btn-start-endless').textContent = dict.title.startEndless;
     this.q('#btn-start-bossrush').textContent = dict.v12.modeBossRush;
     this.q('#btn-start-bossrush-ex').textContent = dict.v20.modeBossRushEx;
-    this.q('#btn-start-caravan').textContent = dict.v12.modeCaravan;
+    const caravanBtn = this.q<HTMLButtonElement>('#btn-start-caravan');
+    caravanBtn.disabled = is2p;
+    caravanBtn.classList.toggle('solo-only-locked', is2p);
+    this.q('#ui-caravan-label').textContent = dict.v12.modeCaravan;
+    const caravanSoloBadge = this.q('#ui-caravan-solo-badge');
+    caravanSoloBadge.textContent = dict.v20.soloOnlyBadge;
+    caravanSoloBadge.classList.toggle('hidden', !is2p);
     this.q('#btn-open-practice').textContent = dict.v12.modePractice;
-    this.q('#btn-modes-campaign').textContent = dict.title.startCampaign;
-    this.q('#btn-modes-coop').textContent = dict.v20.coopTab;
+    const campaignBtn = this.q('#btn-modes-campaign');
+    campaignBtn.textContent = is2p ? dict.v20.titleStartCoop : dict.title.startCampaign;
+    campaignBtn.className = `arcade-btn ${is2p ? 'daily' : 'primary'} compact`;
     this.q('#btn-modes-close').textContent = dict.overlays.closeBtn;
 
     const chGrp = this.q('#grp-chassis');
@@ -2375,6 +2650,7 @@ export class ArcadeApp {
         this.engine.setP2Chassis(btn.dataset.p2chassis as ChassisId);
       });
     });
+    this.q('#ui-p2-chassis-perk').textContent = dict.v15.chassisPerks[h.p2Chassis];
 
     const activePreset = detectCrewPreset(h.crewLoadout);
     const presetGrp = this.q('#grp-squad-presets');
@@ -2428,7 +2704,30 @@ export class ArcadeApp {
 
   private renderPracticeModal(h: HudSnapshot): void {
     const dict = getDict(h.lang);
+    const is2p = h.preferredPlayers === 2;
     this.q('#ui-prc-title').textContent = dict.v12.practiceTitle;
+    const prc1pBtn = this.q('#btn-prc-1p');
+    const prc2pBtn = this.q('#btn-prc-2p');
+    prc1pBtn.textContent = dict.v20.players1p;
+    prc2pBtn.textContent = dict.v20.players2p;
+    prc1pBtn.classList.toggle('active', !is2p);
+    prc2pBtn.classList.toggle('active', is2p);
+    this.q('#ui-prc-p2-wrap').classList.toggle('hidden', !is2p);
+    if (is2p) {
+      this.q('#lbl-prc-p2chassis').textContent = dict.v20.p2ChassisHeading;
+      const prcP2Grp = this.q('#grp-prc-p2-chassis');
+      prcP2Grp.innerHTML = CHASSIS_LIST.map(
+        (cid) =>
+          `<button class="chassis-pill ${cid}${h.p2Chassis === cid ? ' active' : ''}" data-prcp2chassis="${cid}" type="button">${dict.v15.chassisNames[cid]}</button>`,
+      ).join('');
+      prcP2Grp.querySelectorAll<HTMLButtonElement>('[data-prcp2chassis]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.engine.audio.playSfx('ui');
+          this.engine.setP2Chassis(btn.dataset.prcp2chassis as ChassisId);
+          if (this.latestHud) this.renderPracticeModal(this.latestHud);
+        });
+      });
+    }
     this.q('#lbl-prc-stage').textContent = dict.v12.practiceStage;
     this.q('#lbl-prc-entry').textContent = dict.v12.practiceEntry;
     this.q('#btn-prc-full').textContent = dict.v12.practiceFull;
@@ -2521,12 +2820,12 @@ export class ArcadeApp {
     this.q('#opt-tab-p2').classList.toggle('active', this.optionsKeyTab === 'p2');
     const isP2Tab = this.optionsKeyTab === 'p2';
     this.q('#btn-preset-wasd').textContent = isP2Tab
-      ? h.lang === 'zh'
-        ? '恢复 2P 默认键位'
-        : 'Reset 2P Default'
+      ? dict.v20.presetP2Arrows
       : dict.options.presetWasd;
-    this.q('#btn-preset-arcade').classList.toggle('hidden', isP2Tab);
-    this.q('#btn-preset-arcade').textContent = dict.options.presetArcade;
+    this.q('#btn-preset-arcade').classList.remove('hidden');
+    this.q('#btn-preset-arcade').textContent = isP2Tab
+      ? dict.v20.presetP2Ijkl
+      : dict.options.presetArcade;
     this.q('#btn-opt-close').textContent = dict.overlays.closeBtn;
     this.renderKeybindGrid(h);
   }
@@ -2534,8 +2833,17 @@ export class ArcadeApp {
   private renderKeybindGrid(h: HudSnapshot): void {
     const dict = getDict(h.lang);
     const prompt = this.q('#ui-keybind-prompt');
-    prompt.textContent = dict.options.pressKeyPrompt;
-    prompt.classList.toggle('hidden', this.bindingAction === null);
+    if (this.bindingAction !== null) {
+      prompt.textContent = dict.options.pressKeyPrompt;
+      prompt.classList.remove('hidden', 'conflict');
+    } else if (this.keyConflictMsg !== null) {
+      prompt.textContent = this.keyConflictMsg;
+      prompt.classList.remove('hidden');
+      prompt.classList.add('conflict');
+    } else {
+      prompt.classList.add('hidden');
+      prompt.classList.remove('conflict');
+    }
 
     const activeBindings = this.optionsKeyTab === 'p2' ? h.p2KeyBindings : h.keyBindings;
     const grid = this.q('#ui-keybind-grid');

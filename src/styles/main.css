@@ -769,6 +769,60 @@ input {
   box-shadow: inset 1px 1px 0 #453c66, 0 2px 0 #090612;
 }
 
+.controls-coop-grid {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: auto 1fr 1fr;
+  gap: 3px 4px;
+  align-items: center;
+}
+
+.coop-grid-hdr {
+  font-family: var(--font-mono), var(--font-body);
+  font-size: 8.5px;
+  font-weight: 900;
+  color: #4d425c;
+  letter-spacing: 0.04em;
+}
+
+.coop-grid-hdr.p1 {
+  color: #1589a3;
+}
+
+.coop-grid-hdr.p2 {
+  color: #b52463;
+}
+
+.coop-grid-act {
+  font-size: 9px;
+  font-weight: 800;
+  color: #2c2420;
+  white-space: nowrap;
+}
+
+.controls-coop-grid .kbd-badge {
+  font-size: 8px;
+  padding: 1px 3px;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.controls-coop-grid .kbd-badge.p2 {
+  color: #ff99c8;
+}
+
+.control-tip-row {
+  grid-column: 1 / -1;
+  margin-top: 2px;
+  padding-top: 4px;
+  border-top: 1.5px dashed rgba(19, 13, 36, 0.25);
+  font-size: 8.8px;
+  font-weight: 800;
+  line-height: 1.25;
+  color: #4d425c;
+}
+
 /* ---------- Center Column: Recessed Dark CRT Housing + Coin Deck ---------- */
 .crt-housing {
   background: linear-gradient(180deg, #272238 0%, #171424 100%);
@@ -998,6 +1052,12 @@ input {
   font-weight: 900;
   padding: 5px 8px;
   border-radius: 2px;
+}
+
+.keybind-hint.conflict {
+  border-color: var(--diner-red);
+  background: #2b0f1b;
+  color: #ffd37a;
 }
 
 .keybind-grid {
@@ -1334,6 +1394,35 @@ input {
     0 2px 0 #090612;
 }
 
+.start-2p-btn.solo-disabled {
+  opacity: 0.45;
+  filter: grayscale(0.6);
+  cursor: not-allowed;
+}
+
+.revive-pulse {
+  animation: revivePulse 0.85s ease-in-out infinite alternate;
+}
+
+@keyframes revivePulse {
+  from {
+    filter: brightness(1);
+    box-shadow:
+      inset 0 2px 0 rgba(255, 255, 255, 0.68),
+      0 0 8px rgba(255, 201, 40, 0.45),
+      0 3.5px 0 #704900,
+      0 5px 0 #090612;
+  }
+  to {
+    filter: brightness(1.12);
+    box-shadow:
+      inset 0 2px 0 rgba(255, 255, 255, 0.85),
+      0 0 18px rgba(255, 102, 166, 0.88),
+      0 3.5px 0 #7a1240,
+      0 5px 0 #090612;
+  }
+}
+
 /* ---------- Overlays inside CRT Playfield ---------- */
 .overlay-layer {
   position: absolute;
@@ -1653,6 +1742,31 @@ input {
   filter: grayscale(0.65);
 }
 
+.player-toggle-bar {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+.player-toggle-bar .arcade-seg-btn {
+  min-height: 26px;
+  padding: 3px 6px;
+  font-size: 10.5px;
+}
+
+.title-player-bar {
+  max-width: 304px;
+  width: 100%;
+}
+
+.title-chassis-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
 .title-hero-btn,
 .title-modes-btn {
   max-width: 304px;
@@ -1668,6 +1782,16 @@ input {
   line-height: 1.2;
   padding: 10px 13px;
   font-size: 14px;
+}
+
+.title-hero-btn.coop-selected {
+  background: linear-gradient(180deg, #ff99c8 0%, #f44f94 52%, #ffc928 100%);
+  border-color: var(--ink);
+  box-shadow:
+    inset 2px 2px 0 #ffd6eb,
+    inset -2px -2px 0 #a8205b,
+    0 0 12px rgba(255, 102, 166, 0.45),
+    0 3px 0 #090612;
 }
 
 .title-modes-btn {
@@ -2090,10 +2214,22 @@ input {
 /* ---------- v1.5 Chassis Selector, Hangar Modal, Daily GT, Gallery & Cabinet Themes ---------- */
 .modes-card {
   max-width: 446px;
-  max-height: calc(100% - 20px);
+  max-height: calc(100% - 16px);
   overflow-y: auto;
-  gap: 6px;
-  padding: 11px 12px;
+  gap: 5px;
+  padding: 10px 11px;
+}
+
+.modes-card .modal-title {
+  font-size: 15.5px;
+  padding: 4px 8px;
+}
+
+.modes-p2-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .chassis-bar {
@@ -2174,13 +2310,13 @@ input {
 .chassis-perk.hangar {
   max-width: none;
   width: 100%;
-  min-height: 28px;
+  min-height: 24px;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 5px 9px;
+  padding: 4px 8px;
   font-family: var(--font-mono), var(--font-body);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 800;
   line-height: 1.25;
   background: #130d24;
@@ -2189,6 +2325,12 @@ input {
   border-radius: 2px;
   box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.7);
   text-align: center;
+}
+
+.p2-chassis-perk {
+  min-height: 22px;
+  font-size: 9.5px;
+  padding: 3px 6px;
 }
 
 /* v2.0 Hangar 6-to-4 Squad Loadout & Practice Crew Cap */
@@ -2390,16 +2532,39 @@ input {
   color: var(--ink);
   border: 2.5px solid var(--ink);
   border-radius: 2px;
-  padding: 8px 10px;
+  padding: 6px 9px;
   box-shadow:
     inset 2px 2px 0 #ffc7e0,
     inset -2px -2px 0 #a8205b,
     0 3px 0 #090612;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   text-align: left;
   transition: transform 0.07s ease, box-shadow 0.07s ease, filter 0.1s ease;
+}
+
+.solo-only-locked {
+  opacity: 0.56;
+  filter: grayscale(0.55);
+  cursor: not-allowed;
+}
+
+.solo-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #130d24;
+  color: #ffc928;
+  border: 1.5px solid #090612;
+  border-radius: 2px;
+  padding: 1px 6px;
+  font-family: var(--font-mono), var(--font-body);
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 1.2;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .daily-banner-btn:hover {
@@ -2465,12 +2630,20 @@ input {
   width: 100%;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  gap: 5px;
 }
 
 .modes-grid .arcade-btn.compact {
-  padding: 8px 8px;
-  font-size: 11.5px;
+  min-height: 31px;
+  padding: 6px 8px;
+  font-size: 11px;
+}
+
+#btn-start-caravan {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
 }
 
 .modes-grid .arcade-btn.span-2 {
@@ -2520,10 +2693,7 @@ input {
 
 .modes-footer {
   margin-top: 2px;
-}
-
-.modes-footer.triple {
-  grid-template-columns: 1.15fr 1.1fr 0.85fr;
+  grid-template-columns: 1.45fr 0.75fr;
 }
 
 .opt-key-tabs {
@@ -3093,6 +3263,57 @@ input {
   line-height: 1.15;
 }
 
+.end-coop-split {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.end-coop-box {
+  background: #130d24;
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  padding: 4px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-family: var(--font-mono), var(--font-body);
+}
+
+.end-coop-box.p1 {
+  border-left: 4px solid var(--cyan);
+}
+
+.end-coop-box.p2 {
+  border-left: 4px solid var(--slug-coral);
+}
+
+.end-coop-tag {
+  font-size: 9.5px;
+  font-weight: 900;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.end-coop-box.p1 .end-coop-tag {
+  color: var(--cyan);
+}
+
+.end-coop-box.p2 .end-coop-tag {
+  color: var(--slug-coral);
+}
+
+.end-coop-val {
+  font-size: 13px;
+  font-weight: 900;
+  color: var(--arch-yellow);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
 .end-tools-row {
   width: 100%;
   display: grid;
@@ -3196,6 +3417,13 @@ input {
   font-weight: 900;
   transform: rotate(-3deg);
   background: #fff8e8;
+}
+
+.coop-stamp {
+  background: #130d24;
+  border-color: var(--slug-coral);
+  color: var(--cyan);
+  box-shadow: 0 0 0 1.5px var(--ink);
 }
 
 .modal-title {
@@ -3823,6 +4051,17 @@ input {
     min-height: 38px;
     padding: 8px 10px;
     font-size: 13px;
+  }
+
+  .player-toggle-bar .arcade-seg-btn {
+    min-height: 24px;
+    font-size: 9.5px;
+    padding: 2px 4px;
+  }
+
+  .end-coop-split {
+    grid-template-columns: 1fr;
+    gap: 4px;
   }
 
   .title-modes-btn {

@@ -17,6 +17,7 @@ import type {
 } from '../types.ts';
 import { PixelSpriteBank } from './pixelSprites.ts';
 import { getCrewOffsets } from '../systems/weapons.ts';
+import { COOP_RESCUE_RADIUS } from '../systems/coop.ts';
 
 const PIX_SCALE = 2;
 const PIX_W = GAME_W / PIX_SCALE; // 270
@@ -98,6 +99,8 @@ export interface RenderContextData {
   tagSuperActive?: boolean;
   tagSuperReady?: boolean;
   rescueHintText?: string;
+  rescueChargingLabel?: string;
+  coopQuickHint?: string;
   tetherLabelText?: string;
 }
 
@@ -501,7 +504,8 @@ export class ComicRenderer {
 
     for (const p of players) {
       if (!p.alive && data.coopActive) {
-        this.drawRescueBeacon(pctx, p, data.time);
+        const rescuer = players.find((o) => o.playerIndex !== p.playerIndex) ?? null;
+        this.drawRescueBeacon(pctx, p, rescuer, data.time);
       } else {
         this.drawPlayer(pctx, p, data.time, data.alwaysShowHitbox);
       }
@@ -544,7 +548,14 @@ export class ComicRenderer {
         if (p.alive) {
           this.drawCoopPlayerTag(ctx, p);
         } else {
-          this.drawRescueBeaconLabel(ctx, p, data.rescueHintText ?? 'RESCUE', data.time);
+          this.drawRescueBeaconLabel(
+            ctx,
+            p,
+            data.rescueHintText ?? 'DASH / HOLD',
+            data.rescueChargingLabel ?? 'RESCUING',
+            data.coopQuickHint ?? 'BONUS',
+            data.time,
+          );
         }
       }
     }
@@ -954,28 +965,112 @@ export class ComicRenderer {
     pctx.restore();
   }
 
-  private drawRescueBeacon(pctx: CanvasRenderingContext2D, p: PlayerState, time: number): void {
+  private drawRescueBeacon(
+    pctx: CanvasRenderingContext2D,
+    p: PlayerState,
+    rescuer: PlayerState | null,
+    time: number,
+  ): void {
     const x = px(p.x);
     const y = px(p.y);
     const tick = Math.floor(time * 14);
+    const frame = Math.floor(time * 8) & 1;
     const isP2 = p.playerIndex === 1;
-    const progress = Math.max(0, Math.min(1, p.rescueProgress / 0.6));
+    const progress = Math.max(0, Math.min(1, p.rescueProgress));
+    const isQuick = p.downTimer > 0;
+    const charging = progress > 0.01;
 
-    // Pulsing dashed cyan ring (46px logical / 23px pixel)
-    drawPxRing(pctx, x, y, 23, (tick & 1) === 0 ? '#63F2FF' : '#C9FAFF', true, tick);
+    // Outer proximity aura at px(COOP_RESCUE_RADIUS) (37px in 270×380 pixel buffer)
+    const outerCol = charging
+      ? (tick & 1) === 0
+        ? '#32E6B7'
+        : '#FFC928'
+      : isQuick
+        ? (tick & 1) === 0
+          ? '#FFC928'
+          : '#63F2FF'
+        : '#63F2FF';
+    drawPxRing(pctx, x, y, px(COOP_RESCUE_RADIUS), outerCol, true, tick);
 
-    // Ghost center marker
-    fillPxDisk(pctx, x, y, 6, '#130D24', true);
-    drawPxStar(pctx, x, y, 4, isP2 ? '#FF66A6' : '#63F2FF');
+    // Crackling ice-mint Cryo-Tow beam when living partner is within rescue radius
+    if (
+      rescuer &&
+      rescuer.alive &&
+      Math.hypot(rescuer.x - p.x, rescuer.y - p.y) <= COOP_RESCUE_RADIUS
+    ) {
+      const rx0 = px(rescuer.x);
+      const ry0 = px(rescuer.y);
+      const dx = x - rx0;
+      const dy = y - ry0;
+      const dist = Math.hypot(dx, dy);
+      if (dist >= 2) {
+        const nx = -dy / dist;
+        const ny = dx / dist;
+        const segs = 8;
+        const beamTick = Math.floor(time * 22);
+        pctx.save();
+        let prevX = rx0;
+        let prevY = ry0;
+        for (let i = 1; i <= segs; i++) {
+          const t = i / segs;
+          const jitter =
+            i === segs
+              ? 0
+              : Math.sin(time * 26 + i * 2.3) * 2.4 + ((i + beamTick) & 1 ? 1.1 : -1.1);
+          const curX = Math.round(rx0 + dx * t + nx * jitter);
+          const curY = Math.round(ry0 + dy * t + ny * jitter);
+          pctx.globalAlpha = 0.35;
+          drawPxLine(pctx, prevX, prevY, curX, curY, '#32E6B7', 3);
+          pctx.globalAlpha = 0.95;
+          const col = ((i + beamTick) & 1) === 0 ? '#32E6B7' : '#FFC928';
+          drawPxLine(pctx, prevX, prevY, curX, curY, col, 1);
+          prevX = curX;
+          prevY = curY;
+        }
+        pctx.restore();
+      }
+    }
 
-    // Filling rescue progress arc in bright mint-gold
-    if (progress > 0.01) {
+    // Inner Cryo-Bubble Capsule (radius 15 in pixel coords)
+    fillPxDisk(
+      pctx,
+      x,
+      y,
+      15,
+      isP2 ? 'rgba(255, 102, 166, 0.24)' : 'rgba(99, 242, 255, 0.24)',
+    );
+
+    // Bobbing dimmed mini slug sprite inside bubble
+    const bobY = Math.round(Math.sin(time * 5) * 1.5);
+    pctx.save();
+    pctx.globalAlpha = 0.65;
+    this.drawBlit(pctx, isP2 ? this.sprites.p2Slug[frame] : this.sprites.umiusi[frame], x, y + bobY);
+    pctx.restore();
+
+    // Crisp bubble rim + upper-left specular pixel highlight glint
+    drawPxRing(pctx, x, y, 15, isP2 ? '#FF99C8' : '#63F2FF', false);
+    pctx.fillStyle = '#FFFFFF';
+    const plotGlint = (gx: number, gy: number, gw: number, gh: number): void => {
+      if (gx + gw > 0 && gx < PIX_W && gy + gh > 0 && gy < PIX_H) {
+        const x0 = Math.max(0, gx);
+        const y0 = Math.max(0, gy);
+        const x1 = Math.min(PIX_W, gx + gw);
+        const y1 = Math.min(PIX_H, gy + gh);
+        if (x1 > x0 && y1 > y0) pctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+      }
+    };
+    plotGlint(x - 8, y - 7, 2, 2);
+    plotGlint(x - 6, y - 9, 3, 1);
+    plotGlint(x - 9, y - 5, 1, 2);
+
+    // Filling rescue progress arc at radius 18..19 in bright mint-gold
+    if (charging) {
       const steps = Math.max(6, Math.round(progress * 96));
       for (let i = 0; i <= steps; i++) {
         const a = -Math.PI / 2 + (i / 96) * Math.PI * 2;
         const col = (i & 3) < 2 ? '#32E6B7' : '#FFC928';
         pctx.fillStyle = col;
-        for (const rr of [19, 20]) {
+        for (const rr of [18, 19]) {
           const rx = Math.round(x + Math.cos(a) * rr);
           const ry = Math.round(y + Math.sin(a) * rr);
           if (rx >= 0 && rx < PIX_W && ry >= 0 && ry < PIX_H) {
@@ -1011,20 +1106,39 @@ export class ComicRenderer {
     ctx: CanvasRenderingContext2D,
     p: PlayerState,
     hintText: string,
+    chargingText: string,
+    quickHint: string,
     time: number,
   ): void {
     const isP2 = p.playerIndex === 1;
-    const sec = Math.max(0, Math.ceil(p.downTimer));
+    const tag = isP2 ? '2P' : '1P';
     const flash = (Math.floor(time * 8) & 1) === 0;
-    const x = Math.max(54, Math.min(GAME_W - 54, p.x));
-    const y = Math.max(52, p.y - 54);
-    const label = `${isP2 ? '2P' : '1P'} ${hintText} ${sec}s`;
+
+    let label: string;
+    let borderCol: string;
+    let textCol: string;
+    if (p.rescueProgress > 0.02) {
+      label = `${tag} ${chargingText} ${Math.round(Math.min(1, p.rescueProgress) * 100)}%`;
+      borderCol = '#32E6B7';
+      textCol = '#32E6B7';
+    } else if (p.downTimer > 0) {
+      label = `${tag} ${hintText} · ${quickHint} ${Math.max(1, Math.ceil(p.downTimer))}s`;
+      borderCol = flash ? PALETTE.archYellow : PALETTE.iceCyan;
+      textCol = flash ? PALETTE.archYellow : PALETTE.iceCyan;
+    } else {
+      label = `${tag} ${hintText}`;
+      borderCol = PALETTE.iceCyan;
+      textCol = PALETTE.iceCyan;
+    }
 
     ctx.save();
-    ctx.font = '900 11px "Arial Black", "PingFang SC", ui-monospace, monospace';
+    ctx.font = '900 10px "Arial Black", "PingFang SC", ui-monospace, monospace';
     const w = Math.max(84, ctx.measureText(label).width + 14);
+    const x = Math.max(w / 2 + 6, Math.min(GAME_W - w / 2 - 6, p.x));
+    const y = Math.max(52, p.y - 54);
+
     ctx.fillStyle = 'rgba(19, 13, 36, 0.92)';
-    ctx.strokeStyle = flash ? PALETTE.iceCyan : PALETTE.archYellow;
+    ctx.strokeStyle = borderCol;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.roundRect(x - w / 2, y - 10, w, 20, 4);
@@ -1032,7 +1146,7 @@ export class ComicRenderer {
     ctx.stroke();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = flash ? PALETTE.archYellow : PALETTE.iceCyan;
+    ctx.fillStyle = textCol;
     ctx.fillText(label, x, y + 0.5);
     ctx.restore();
   }
@@ -2039,37 +2153,49 @@ export class ComicRenderer {
         ctx.fillRect(fx, GAME_H - 19, fw, 9);
         const tagBlink = (Math.floor(data.time * 12) & 1) === 0;
         const fizzFull = pl.fizz >= 100;
-        ctx.fillStyle = !pl.alive
-          ? 'rgba(255, 77, 61, 0.35)'
-          : data.tagSuperReady
-            ? tagBlink
-              ? PALETTE.archYellow
-              : PALETTE.slugCoral
-            : pl.overfizzActive
+        const rescuing = !pl.alive && pl.rescueProgress > 0.02;
+        ctx.fillStyle = rescuing
+          ? '#32E6B7'
+          : !pl.alive
+            ? 'rgba(255, 77, 61, 0.35)'
+            : data.tagSuperReady
               ? tagBlink
                 ? PALETTE.archYellow
-                : accent
-              : fizzFull
+                : PALETTE.slugCoral
+              : pl.overfizzActive
                 ? tagBlink
                   ? PALETTE.archYellow
-                  : PALETTE.white
-                : accent;
+                  : accent
+                : fizzFull
+                  ? tagBlink
+                    ? PALETTE.archYellow
+                    : PALETTE.white
+                  : accent;
         if (pl.alive) {
           ctx.fillRect(fx, GAME_H - 19, fw * Math.min(1, pl.fizz / 100), 9);
+        } else if (rescuing) {
+          ctx.fillRect(fx, GAME_H - 19, fw * Math.min(1, pl.rescueProgress), 9);
         }
-        ctx.strokeStyle = data.tagSuperReady
-          ? PALETTE.archYellow
-          : pl.alive
-            ? PALETTE.cream
-            : PALETTE.dinerRed;
+        ctx.strokeStyle = rescuing
+          ? '#32E6B7'
+          : data.tagSuperReady
+            ? PALETTE.archYellow
+            : pl.alive
+              ? PALETTE.cream
+              : PALETTE.dinerRed;
         ctx.lineWidth = 1;
         ctx.strokeRect(fx, GAME_H - 19, fw, 9);
 
         ctx.textAlign = 'left';
         ctx.font = '900 9.5px ui-monospace, "SF Mono", "Menlo", monospace';
         if (!pl.alive) {
-          ctx.fillStyle = tagBlink ? PALETTE.dinerRed : '#FFA6A9';
-          ctx.fillText('DOWN', fx + fw + 4, GAME_H - 14);
+          if (rescuing) {
+            ctx.fillStyle = '#32E6B7';
+            ctx.fillText(`${Math.round(Math.min(1, pl.rescueProgress) * 100)}%`, fx + fw + 4, GAME_H - 14);
+          } else {
+            ctx.fillStyle = tagBlink ? PALETTE.dinerRed : '#FFA6A9';
+            ctx.fillText('DOWN', fx + fw + 4, GAME_H - 14);
+          }
         } else {
           ctx.fillStyle =
             data.tagSuperReady || fizzFull || pl.overfizzActive ? PALETTE.archYellow : PALETTE.cream;

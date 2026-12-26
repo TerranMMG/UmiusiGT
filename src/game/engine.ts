@@ -82,9 +82,12 @@ import {
   getDailyConfig,
 } from './systems/daily.ts';
 import {
+  COOP_CAPSULE_STEER_SPEED,
   COOP_CROSSFIRE_SCORE_MULT,
-  COOP_DOWN_TIMEOUT_SEC,
   COOP_HP_SCALE,
+  COOP_QUICK_RESCUE_BONUS,
+  COOP_QUICK_RESCUE_SEC,
+  COOP_RESCUE_CLEAR_RADIUS,
   COOP_TETHER_GRAZE_SHARE,
   TAG_SUPER_ACTIVE_TIME,
   TAG_SUPER_BOSS_MULT,
@@ -94,7 +97,8 @@ import {
   computeWeaponCatchUp,
   isFizzTetherActive,
   splitCoopCrew,
-  stepIceShareRescue,
+  stepCryoBubbleMovement,
+  stepCryoBubbleRescue,
 } from './systems/coop.ts';
 import {
   DEFAULT_DIP_SETTINGS,
@@ -377,6 +381,8 @@ export class UmiusiEngine {
     this.players[0] = p;
   }
   private coopActive = false;
+  private preferredPlayers: 1 | 2 = 1;
+  private stageRescueCounts: [number, number] = [0, 0];
   private unlockedCrew: CrewId[] = ['pigeon'];
   private tetherActive = false;
   private tagSuperActive = false;
@@ -620,7 +626,14 @@ export class UmiusiEngine {
     if (this.state === 'title') {
       if (this.modalOpen || this.leaderboardOpen || isPureModifierKey(e.key)) return;
       this.attractIdleTimer = 0;
-      if (code === 'Enter' || code === 'Space' || code === 'Digit1') {
+      if (code === 'Enter' || code === 'Space') {
+        e.preventDefault();
+        if (this.preferredPlayers === 2) {
+          this.startCoopGame('campaign');
+        } else {
+          this.startGame('campaign');
+        }
+      } else if (code === 'Digit1') {
         e.preventDefault();
         this.startGame('campaign');
       } else if (code === 'Digit2') {
@@ -661,6 +674,17 @@ export class UmiusiEngine {
 
     if (code === 'Digit2') {
       this.handle2PTrigger();
+      return;
+    }
+
+    if (
+      code === 'Digit1' &&
+      (this.state === 'playing' || this.state === 'warning') &&
+      this.coopActive &&
+      this.players[0] &&
+      !this.players[0].alive
+    ) {
+      this.revivePlayerWithCredit(0);
       return;
     }
 
@@ -890,6 +914,12 @@ export class UmiusiEngine {
       this.players[1].chassis = this.p2Chassis;
     }
     saveSettings({ p2Chassis: this.p2Chassis });
+    this.emitHud();
+  }
+
+  public setPreferredPlayers(count: 1 | 2): void {
+    this.preferredPlayers = count;
+    if (this.state === 'title' && !this.attractDemo) this.attractIdleTimer = 0;
     this.emitHud();
   }
 
@@ -1143,6 +1173,7 @@ export class UmiusiEngine {
     this.dashedTollGroups.clear();
     const isTwoPlayer = decoded.header.playerCount === 2;
     this.coopActive = isTwoPlayer;
+    this.stageRescueCounts = [0, 0];
     this.tetherActive = false;
     this.tagSuperActive = false;
     this.tagSuperGraceTimer = 0;
@@ -1229,6 +1260,7 @@ export class UmiusiEngine {
     this.medalStep = 0;
     this.arches = 0;
     this.coopActive = false;
+    this.stageRescueCounts = [0, 0];
     this.tetherActive = false;
     this.tagSuperActive = false;
     this.tagSuperGraceTimer = 0;
@@ -1302,6 +1334,7 @@ export class UmiusiEngine {
       this.activeReplayTick = null;
       this.tally = null;
       this.coopActive = false;
+      this.stageRescueCounts = [0, 0];
       this.tetherActive = false;
       this.tagSuperActive = false;
       this.tagSuperGraceTimer = 0;
@@ -1429,6 +1462,7 @@ export class UmiusiEngine {
     }
     this.mode = mode;
     this.coopActive = Boolean(opts?.coop);
+    this.stageRescueCounts = [0, 0];
     this.tetherActive = false;
     this.tagSuperActive = false;
     this.tagSuperGraceTimer = 0;
@@ -1638,6 +1672,7 @@ export class UmiusiEngine {
     }
     this.bossRushStep = stepIdx;
     this.bossRushDelay = 0;
+    this.stageRescueCounts = [0, 0];
     this.stageIndex = enc.stageIndex === 4 ? 3 : enc.stageIndex;
     this.tlbActive = enc.bossKind === 'tlb-fortress';
     if (this.tlbActive) this.returnStageIndex = 3;
@@ -1702,6 +1737,7 @@ export class UmiusiEngine {
     this.stageHits = 0;
     this.stageStartScore = this.score;
     this.stageContinuesUsed = 0;
+    this.stageRescueCounts = [0, 0];
     this.enemies = [];
     this.bullets = [];
     this.foams = [];
@@ -1747,6 +1783,7 @@ export class UmiusiEngine {
     this.stageHits = 0;
     this.stageStartScore = this.score;
     this.stageContinuesUsed = 0;
+    this.stageRescueCounts = [0, 0];
     this.enemies = [];
     this.bullets = [];
     this.foams = [];
@@ -1856,6 +1893,7 @@ export class UmiusiEngine {
     this.stageContinuesUsed += 1;
     if (this.currentLoop === 2) this.loop2ContinuesUsed += 1;
     if (this.credits > 0) this.credits -= 1;
+    this.stageRescueCounts = [0, 0];
     for (const p of this.players) {
       p.alive = true;
       p.ice = Math.min(p.maxIce, PLAYER_START_ICE);
@@ -1933,6 +1971,7 @@ export class UmiusiEngine {
     this.activeReplayTick = null;
     this.tally = null;
     this.coopActive = false;
+    this.stageRescueCounts = [0, 0];
     this.tetherActive = false;
     this.tagSuperActive = false;
     this.tagSuperGraceTimer = 0;
@@ -2195,7 +2234,11 @@ export class UmiusiEngine {
       if (!this.modalOpen && !this.leaderboardOpen) {
         if (pad0.confirmPressed) {
           this.audio.unlock();
-          this.startGame('campaign');
+          if (this.preferredPlayers === 2) {
+            this.startCoopGame('campaign');
+          } else {
+            this.startGame('campaign');
+          }
         } else if (pad1.confirmPressed) {
           this.audio.unlock();
           this.startCoopGame('campaign');
@@ -2234,6 +2277,17 @@ export class UmiusiEngine {
         else if (pad0.navRight) this.onMenuNav('right');
         else if (pad0.confirmPressed) this.onMenuNav('confirm');
       }
+      return;
+    }
+
+    if (
+      (this.state === 'playing' || this.state === 'warning') &&
+      this.coopActive &&
+      this.players[0] &&
+      !this.players[0].alive &&
+      (pad0.pausePressed || pad0.confirmPressed)
+    ) {
+      this.revivePlayerWithCredit(0);
       return;
     }
 
@@ -2625,27 +2679,64 @@ export class UmiusiEngine {
 
   private checkRescuePair(rescuer: PlayerState, downed: PlayerState, dt: number): void {
     if (downed.alive) return;
-    const res = stepIceShareRescue(rescuer, downed, dt);
+    const res = stepCryoBubbleRescue(rescuer, downed, dt, this.stageRescueCounts[downed.playerIndex]);
     downed.rescueProgress = res.progress;
     if (res.rescued) {
-      rescuer.ice = Math.max(1, rescuer.ice - 1);
+      if (res.fizzCost > 0) {
+        rescuer.fizz = Math.max(0, rescuer.fizz - res.fizzCost);
+        if (rescuer.fizz < FIZZ_MAX) {
+          rescuer.overfizzActive = false;
+          rescuer.overfizz = 0;
+        }
+      }
       downed.alive = true;
-      downed.ice = 1;
+      downed.ice = Math.max(1, Math.min(downed.maxIce, res.revivedIce));
+      downed.fizz = Math.max(downed.fizz, res.mode === 'dash' ? 35 : 25);
+      downed.heat = 0;
+      downed.overfizz = 0;
+      downed.overfizzActive = false;
+      this.overfizzIdleTimers[downed.playerIndex] = 0;
       downed.downTimer = 0;
       downed.rescueProgress = 0;
-      downed.iframeTimer = 2.5;
-      this.clearEnemyBulletsToFries(downed.x, downed.y, 110, false);
+      downed.iframeTimer = res.mode === 'dash' ? 2.8 : 2.2;
+
+      this.clearEnemyBulletsToFries(downed.x, downed.y, COOP_RESCUE_CLEAR_RADIUS, false);
+      if (res.mode === 'dash') {
+        this.clearEnemyBulletsToFries(rescuer.x, rescuer.y, 90, false);
+        rescuer.iframeTimer = Math.max(rescuer.iframeTimer, 0.8);
+      }
       this.compactBullets();
-      this.audio.playSfx('powerup');
+
+      this.stageRescueCounts[downed.playerIndex] += 1;
+      this.spawnExplosion(downed.x, downed.y, PALETTE.iceCyan, 14, false);
+      this.audio.playSfx(res.mode === 'dash' ? 'join_2p' : 'powerup');
+      this.rumble('light', rescuer.playerIndex);
+      this.rumble('medium', downed.playerIndex);
+      const dict = getDict(this.lang);
       this.addPopup(
         downed.x,
         downed.y - 28,
-        getDict(this.lang).v20.iceSharePopup,
+        res.mode === 'dash' ? dict.v20.dashRescuePopup : dict.v20.towRescuePopup,
         PALETTE.ink,
-        PALETTE.iceCyan,
-        1.1,
-        1.5,
+        res.mode === 'dash' ? PALETTE.archYellow : PALETTE.iceCyan,
+        1.15,
+        1.55,
       );
+      if (res.quickBonus) {
+        this.addScore(COOP_QUICK_RESCUE_BONUS, rescuer.playerIndex);
+        rescuer.fizz = clamp(rescuer.fizz + 20, 0, FIZZ_MAX);
+        downed.fizz = clamp(downed.fizz + 20, 0, FIZZ_MAX);
+        this.addPopup(
+          downed.x,
+          downed.y - 52,
+          dict.v20.quickRescuePopup,
+          PALETTE.ink,
+          PALETTE.gaugeMint,
+          0.96,
+          1.45,
+        );
+      }
+      this.multiplier = this.calcMultiplier(this.combo);
       this.speak('coop_rescue', 3.8);
       this.iceRescueCount += 1;
       this.checkTrophies();
@@ -2696,6 +2787,53 @@ export class UmiusiEngine {
       p.wobble = Math.max(0, p.wobble - dt * 3.5);
       if (!p.alive) {
         p.downTimer = Math.max(0, p.downTimer - dt);
+        if (this.coopActive) {
+          let ix = 0;
+          let iy = 0;
+          if (this.replayPlaying) {
+            const tickMask = idx === 0 ? (replayTick?.mask ?? 0) : (replayTick?.p2Mask ?? 0);
+            if (tickMask & INP_LEFT) ix -= 1;
+            if (tickMask & INP_RIGHT) ix += 1;
+            if (tickMask & INP_UP) iy -= 1;
+            if (tickMask & INP_DOWN) iy += 1;
+          } else if (!this.attractDemo) {
+            const bindings = idx === 0 ? this.keyBindings : this.p2KeyBindings;
+            const pad = this.lastPadSamples[idx];
+            if (isActionHeldHelper(this.keys, bindings, 'left', false)) ix -= 1;
+            if (isActionHeldHelper(this.keys, bindings, 'right', false)) ix += 1;
+            if (isActionHeldHelper(this.keys, bindings, 'up', false)) iy -= 1;
+            if (isActionHeldHelper(this.keys, bindings, 'down', false)) iy += 1;
+            if (ix === 0 && iy === 0 && pad.connected) {
+              ix = pad.moveX;
+              iy = pad.moveY;
+            }
+            if (
+              idx === 0 &&
+              this.controlMode === 'mouse' &&
+              this.pointerActive &&
+              ix === 0 &&
+              iy === 0
+            ) {
+              const dx = this.pointerX - p.x;
+              const dy = this.pointerY - p.y;
+              const d = Math.hypot(dx, dy);
+              if (d > 4) {
+                const scale = dt > 0 ? Math.min(1, d / (COOP_CAPSULE_STEER_SPEED * dt)) : 1;
+                ix = (dx / d) * scale;
+                iy = (dy / d) * scale;
+              }
+            }
+          }
+          const partner = this.players[idx === 0 ? 1 : 0] ?? null;
+          const nextPos = stepCryoBubbleMovement(p, partner, ix, iy, dt, {
+            minX: 34,
+            maxX: GAME_W - 34,
+            minY: 60,
+            maxY: GAME_H - 56,
+          });
+          p.x = nextPos.x;
+          p.y = nextPos.y;
+        }
         continue;
       }
 
@@ -3960,6 +4098,36 @@ export class UmiusiEngine {
     this.spawnPickup('soda', b.x + 36, b.y + 12, 500);
   }
 
+  private reviveDownedPartnersOnClear(): void {
+    if (!this.coopActive) return;
+    let revived = false;
+    for (const p of this.players) {
+      if (!p.alive) {
+        p.alive = true;
+        p.ice = Math.max(1, Math.min(p.maxIce, 2));
+        p.fizz = Math.max(p.fizz, 40);
+        p.heat = 0;
+        p.downTimer = 0;
+        p.rescueProgress = 0;
+        p.iframeTimer = 2.0;
+        revived = true;
+      }
+    }
+    if (revived) {
+      this.stageRescueCounts = [0, 0];
+      this.syncCoopCrewSplit();
+      this.addPopup(
+        GAME_W / 2,
+        GAME_H * 0.56,
+        getDict(this.lang).v20.stageRevivePopup,
+        PALETTE.ink,
+        PALETTE.iceCyan,
+        1.15,
+        1.6,
+      );
+    }
+  }
+
   private finishStageClear(): void {
     this.boss = null;
     this.audio.playSfx('clear');
@@ -3972,6 +4140,7 @@ export class UmiusiEngine {
       if (this.bossRushStep >= encounters.length - 1) {
         this.enterEndState(true);
       } else {
+        this.reviveDownedPartnersOnClear();
         this.startBossRushEncounter(this.bossRushStep + 1);
       }
       return;
@@ -4002,6 +4171,8 @@ export class UmiusiEngine {
     if (this.stageNoMiss) {
       this.checkTrophies({ stageNoMissClear: true, stageIndexCleared: this.stageIndex });
     }
+
+    this.reviveDownedPartnersOnClear();
 
     const stageBonus = 5000;
     const archBonus = this.stageArches * (this.currentLoop === 2 ? LOOP2_ARCH_TALLY_BONUS : 1000);
@@ -4282,7 +4453,7 @@ export class UmiusiEngine {
         this.coopActive &&
         this.players.some((other) => other.playerIndex !== p.playerIndex && other.alive);
       if (otherAlive) {
-        p.downTimer = COOP_DOWN_TIMEOUT_SEC;
+        p.downTimer = COOP_QUICK_RESCUE_SEC;
         p.rescueProgress = 0;
         this.syncCoopCrewSplit();
       } else if (this.continuesLeft > 0) {
@@ -4884,6 +5055,8 @@ export class UmiusiEngine {
         this.players[1].fizz >= 100,
       rescueHintText: dict.v20.rescueHint,
       tetherLabelText: dict.v20.tetherLabel,
+      rescueChargingLabel: dict.v20.rescueChargingLabel,
+      coopQuickHint: dict.v20.coopQuickHint,
     });
   }
 
@@ -5025,6 +5198,10 @@ export class UmiusiEngine {
 
       coopActive: this.coopActive,
       playersCount: this.coopActive ? 2 : 1,
+      preferredPlayers: this.preferredPlayers,
+      p1Alive: this.players[0]?.alive ?? true,
+      p1DownTimer: this.players[0]?.downTimer ?? 0,
+      p1RescueProgress: this.players[0]?.rescueProgress ?? 0,
       p1Score: this.players[0]?.personalScore ?? this.score,
       p2Score: this.players[1]?.personalScore ?? 0,
       p2:

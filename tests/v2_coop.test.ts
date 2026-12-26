@@ -2,23 +2,36 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  DEFAULT_KEY_BINDINGS,
+  IJKL_P2_KEY_BINDINGS,
+  formatKeyCode,
   loadLeaderboard,
   qualifiesForBoard,
   saveScore,
   type LeaderboardEntry,
 } from '../src/game/storage.ts';
+import { findBindingConflicts } from '../src/game/input/inputManager.ts';
 import {
+  COOP_CAPSULE_DRIFT_SPEED,
+  COOP_CAPSULE_STEER_SPEED,
+  COOP_DASH_RESCUE_RADIUS,
   COOP_HP_SCALE,
+  COOP_RESCUE_DECAY_RATE,
+  COOP_RESCUE_FATIGUE_MAX_SEC,
+  COOP_RESCUE_FATIGUE_STEP_SEC,
   COOP_RESCUE_HOLD_SEC,
-  COOP_RESCUE_MIN_ICE,
+  COOP_RESCUE_LOW_FIZZ_HOLD_SEC,
   COOP_RESCUE_RADIUS,
+  COOP_RESCUE_TOW_FIZZ_COST,
   COOP_TETHER_RADIUS,
   canTriggerTagSuper,
   computeCoopHpMult,
+  computeRescueHoldDuration,
   computeWeaponCatchUp,
   isFizzTetherActive,
   splitCoopCrew,
-  stepIceShareRescue,
+  stepCryoBubbleMovement,
+  stepCryoBubbleRescue,
 } from '../src/game/systems/coop.ts';
 
 function withMockLocalStorage<T>(fn: (store: Map<string, string>) => T): T {
@@ -197,81 +210,317 @@ test('computeWeaponCatchUp boosts the trailing weapon by 1 when gap is at least 
 });
 
 // ---------------------------------------------------------------------------
-// 5. stepIceShareRescue
+// 5. stepCryoBubbleMovement
 // ---------------------------------------------------------------------------
 
-test('stepIceShareRescue accumulates across ticks to completion at >= 0.6s', () => {
-  assert.equal(COOP_RESCUE_RADIUS, 46);
-  assert.equal(COOP_RESCUE_HOLD_SEC, 0.6);
-  assert.equal(COOP_RESCUE_MIN_ICE, 3);
+test('stepCryoBubbleMovement normalizes diagonal steering and moves at COOP_CAPSULE_STEER_SPEED', () => {
+  assert.equal(COOP_CAPSULE_STEER_SPEED, 96);
+  const bounds = { minX: 0, maxX: 400, minY: 0, maxY: 600 };
 
-  const rescuer = { x: 100, y: 100, ice: 3, alive: true };
-  const downed = { x: 146, y: 100, ice: 0, alive: false, rescueProgress: 0 };
+  // Cardinal right for 0.5s -> +48 px
+  const right = stepCryoBubbleMovement({ x: 100, y: 200 }, null, 1, 0, 0.5, bounds);
+  assert.ok(Math.abs(right.x - 148) < 1e-9);
+  assert.ok(Math.abs(right.y - 200) < 1e-9);
 
-  // 3 ticks of 0.2s -> 0.2, 0.4, 0.6 (rescued, reset progress to 0)
-  const step1 = stepIceShareRescue(rescuer, downed, 0.2);
-  assert.equal(step1.rescued, false);
-  assert.ok(Math.abs(step1.progress - 0.2) < 1e-9);
+  // Diagonal (1, 1) for 1.0s -> total displacement equals COOP_CAPSULE_STEER_SPEED (96)
+  const diag = stepCryoBubbleMovement({ x: 100, y: 200 }, null, 1, 1, 1.0, bounds);
+  const expected = 96 / Math.SQRT2;
+  assert.ok(Math.abs(diag.x - (100 + expected)) < 1e-9);
+  assert.ok(Math.abs(diag.y - (200 + expected)) < 1e-9);
+  assert.ok(Math.abs(Math.hypot(diag.x - 100, diag.y - 200) - COOP_CAPSULE_STEER_SPEED) < 1e-9);
 
-  downed.rescueProgress = step1.progress;
-  const step2 = stepIceShareRescue(rescuer, downed, 0.2);
-  assert.equal(step2.rescued, false);
-  assert.ok(Math.abs(step2.progress - 0.4) < 1e-9);
-
-  downed.rescueProgress = step2.progress;
-  const step3 = stepIceShareRescue(rescuer, downed, 0.2);
-  assert.equal(step3.rescued, true);
-  assert.equal(step3.progress, 0);
-
-  // Also completes if single tick overshoots 0.6
-  downed.rescueProgress = 0.5;
-  const overshoot = stepIceShareRescue(rescuer, downed, 0.25);
-  assert.equal(overshoot.rescued, true);
-  assert.equal(overshoot.progress, 0);
+  // Steering overrides idle drift toward rescuer
+  const override = stepCryoBubbleMovement(
+    { x: 100, y: 200 },
+    { x: 300, y: 200, alive: true },
+    -1,
+    0,
+    0.5,
+    bounds,
+  );
+  assert.ok(Math.abs(override.x - 52) < 1e-9);
+  assert.ok(Math.abs(override.y - 200) < 1e-9);
 });
 
-test('stepIceShareRescue fails and decays progress when ice < 3, distance > 46, rescuer downed, or target already alive', () => {
-  const baseDowned = { x: 100, y: 100, ice: 0, alive: false, rescueProgress: 0.4 };
+test('stepCryoBubbleMovement gently drifts toward alive rescuer and stops at distance 36', () => {
+  assert.equal(COOP_CAPSULE_DRIFT_SPEED, 24);
+  const bounds = { minX: 0, maxX: 400, minY: 0, maxY: 600 };
 
-  // Insufficient ice
-  const lowIce = stepIceShareRescue(
-    { x: 100, y: 100, ice: 2, alive: true },
-    baseDowned,
+  // Far from alive rescuer: drifts at 24 px/s
+  const moved = stepCryoBubbleMovement(
+    { x: 100, y: 200 },
+    { x: 200, y: 200, alive: true },
+    0,
+    0,
+    1.0,
+    bounds,
+  );
+  assert.ok(Math.abs(moved.x - 124) < 1e-9);
+  assert.ok(Math.abs(moved.y - 200) < 1e-9);
+
+  // Near distance 36: stops cleanly at exactly 36 px away without overshooting
+  const snap = stepCryoBubbleMovement(
+    { x: 150, y: 200 },
+    { x: 200, y: 200, alive: true },
+    0,
+    0,
+    2.0,
+    bounds,
+  );
+  assert.ok(Math.abs(snap.x - 164) < 1e-9);
+  assert.ok(Math.abs(snap.y - 200) < 1e-9);
+
+  // Already at or inside distance 36: stays put
+  const atStop = stepCryoBubbleMovement(
+    { x: 164, y: 200 },
+    { x: 200, y: 200, alive: true },
+    0,
+    0,
+    1.0,
+    bounds,
+  );
+  assert.deepEqual(atStop, { x: 164, y: 200 });
+
+  const insideStop = stepCryoBubbleMovement(
+    { x: 180, y: 200 },
+    { x: 200, y: 200, alive: true },
+    0,
+    0,
+    1.0,
+    bounds,
+  );
+  assert.deepEqual(insideStop, { x: 180, y: 200 });
+});
+
+test('stepCryoBubbleMovement stays put when idle with null or downed rescuer and clamps strictly to bounds', () => {
+  const bounds = { minX: 20, maxX: 380, minY: 40, maxY: 560 };
+
+  assert.deepEqual(
+    stepCryoBubbleMovement({ x: 150, y: 250 }, null, 0, 0, 1.0, bounds),
+    { x: 150, y: 250 },
+  );
+  assert.deepEqual(
+    stepCryoBubbleMovement({ x: 150, y: 250 }, { x: 300, y: 400, alive: false }, 0, 0, 1.0, bounds),
+    { x: 150, y: 250 },
+  );
+
+  // Clamps upper-left and lower-right strictly within bounds
+  assert.deepEqual(
+    stepCryoBubbleMovement({ x: 25, y: 45 }, null, -1, -1, 5.0, bounds),
+    { x: 20, y: 40 },
+  );
+  assert.deepEqual(
+    stepCryoBubbleMovement({ x: 375, y: 555 }, null, 1, 1, 5.0, bounds),
+    { x: 380, y: 560 },
+  );
+});
+
+// ---------------------------------------------------------------------------
+// 6. computeRescueHoldDuration
+// ---------------------------------------------------------------------------
+
+test('computeRescueHoldDuration scales by fizz threshold and caps fatigue accumulation', () => {
+  assert.equal(COOP_RESCUE_HOLD_SEC, 0.9);
+  assert.equal(COOP_RESCUE_LOW_FIZZ_HOLD_SEC, 1.5);
+  assert.equal(COOP_RESCUE_TOW_FIZZ_COST, 20);
+  assert.equal(COOP_RESCUE_FATIGUE_STEP_SEC, 0.35);
+  assert.equal(COOP_RESCUE_FATIGUE_MAX_SEC, 1.4);
+
+  // Base durations with zero prior rescues
+  assert.ok(Math.abs(computeRescueHoldDuration(20) - 0.9) < 1e-9);
+  assert.ok(Math.abs(computeRescueHoldDuration(100, 0) - 0.9) < 1e-9);
+  assert.ok(Math.abs(computeRescueHoldDuration(19.99, 0) - 1.5) < 1e-9);
+  assert.ok(Math.abs(computeRescueHoldDuration(0, 0) - 1.5) < 1e-9);
+
+  // Fatigue adds 0.35 per prior rescue, capped at 1.4 (4 rescues)
+  assert.ok(Math.abs(computeRescueHoldDuration(20, 1) - 1.25) < 1e-9);
+  assert.ok(Math.abs(computeRescueHoldDuration(20, 2) - 1.6) < 1e-9);
+  assert.ok(Math.abs(computeRescueHoldDuration(20, 4) - 2.3) < 1e-9);
+  assert.ok(Math.abs(computeRescueHoldDuration(20, 10) - 2.3) < 1e-9);
+
+  assert.ok(Math.abs(computeRescueHoldDuration(0, 1) - 1.85) < 1e-9);
+  assert.ok(Math.abs(computeRescueHoldDuration(0, 4) - 2.9) < 1e-9);
+  assert.ok(Math.abs(computeRescueHoldDuration(0, 9) - 2.9) < 1e-9);
+
+  // Negative prior rescues clamp to 0
+  assert.ok(Math.abs(computeRescueHoldDuration(20, -3) - 0.9) < 1e-9);
+});
+
+// ---------------------------------------------------------------------------
+// 7. stepCryoBubbleRescue
+// ---------------------------------------------------------------------------
+
+test('stepCryoBubbleRescue Path 1: Dash Rescue triggers instantly within 72px and not beyond', () => {
+  assert.equal(COOP_DASH_RESCUE_RADIUS, 72);
+  assert.equal(COOP_RESCUE_RADIUS, 74);
+
+  // Exact boundary (72px), quick bonus active, maxIce 4 -> revivedIce 2
+  const quick = stepCryoBubbleRescue(
+    { x: 172, y: 100, ice: 1, fizz: 0, alive: true, dashTimer: 0.15 },
+    { x: 100, y: 100, alive: false, rescueProgress: 0.25, maxIce: 4, downTimer: 5.0 },
+    0.016,
+  );
+  assert.deepEqual(quick, {
+    rescued: true,
+    mode: 'dash',
+    progress: 0,
+    charging: false,
+    fizzCost: 0,
+    revivedIce: 2,
+    quickBonus: true,
+  });
+
+  // downTimer === 0 -> still dash-rescuable with quickBonus: false; maxIce 1 -> revivedIce 1
+  const late = stepCryoBubbleRescue(
+    { x: 100, y: 100, ice: 1, fizz: 50, alive: true, dashTimer: 0.05 },
+    { x: 100, y: 100, alive: false, rescueProgress: 0, maxIce: 1, downTimer: 0 },
+    0.016,
+  );
+  assert.deepEqual(late, {
+    rescued: true,
+    mode: 'dash',
+    progress: 0,
+    charging: false,
+    fizzCost: 0,
+    revivedIce: 1,
+    quickBonus: false,
+  });
+
+  // dist = 73 (> 72 dash radius, <= 74 tow radius): does NOT dash rescue, starts tow charge
+  const justOutsideDash = stepCryoBubbleRescue(
+    { x: 173, y: 100, ice: 2, fizz: 20, alive: true, dashTimer: 0.2 },
+    { x: 100, y: 100, alive: false, rescueProgress: 0, maxIce: 4, downTimer: 4.0 },
     0.1,
   );
-  assert.equal(lowIce.rescued, false);
-  assert.ok(Math.abs(lowIce.progress - (0.4 - 0.1 * 1.2)) < 1e-9);
+  assert.equal(justOutsideDash.rescued, false);
+  assert.equal(justOutsideDash.mode, null);
+  assert.equal(justOutsideDash.charging, true);
+  assert.equal(justOutsideDash.fizzCost, 0);
+  assert.ok(Math.abs(justOutsideDash.progress - 0.1 / 0.9) < 1e-9);
 
-  // Out of radius (46.1 > 46)
-  const tooFar = stepIceShareRescue(
-    { x: 146.1, y: 100, ice: 5, alive: true },
-    baseDowned,
+  // dist = 75 (> 74): does NOT dash rescue and decays
+  const farDash = stepCryoBubbleRescue(
+    { x: 175, y: 100, ice: 2, fizz: 20, alive: true, dashTimer: 0.2 },
+    { x: 100, y: 100, alive: false, rescueProgress: 0.5, maxIce: 4, downTimer: 4.0 },
     0.1,
+  );
+  assert.equal(farDash.rescued, false);
+  assert.equal(farDash.mode, null);
+  assert.equal(farDash.charging, false);
+  assert.ok(Math.abs(farDash.progress - (0.5 - 0.1 * COOP_RESCUE_DECAY_RATE)) < 1e-9);
+});
+
+test('stepCryoBubbleRescue Path 2: Tow Rescue works at ice===1 and fizz===0 with fatigue scaling', () => {
+  // With fizz >= 20 and ice === 1 (Zero-Soda safe): finishes in 0.9s, costs 20 fizz, revives 1 ice
+  const rescuerFizz = { x: 100, y: 100, ice: 1, fizz: 20, alive: true, dashTimer: 0 };
+  const downed = { x: 174, y: 100, alive: false, rescueProgress: 0, maxIce: 4, downTimer: 3.0 };
+
+  const f1 = stepCryoBubbleRescue(rescuerFizz, downed, 0.3);
+  assert.equal(f1.rescued, false);
+  assert.equal(f1.mode, null);
+  assert.equal(f1.charging, true);
+  assert.ok(Math.abs(f1.progress - 1 / 3) < 1e-9);
+
+  downed.rescueProgress = f1.progress;
+  const f2 = stepCryoBubbleRescue(rescuerFizz, downed, 0.3);
+  assert.equal(f2.rescued, false);
+  assert.ok(Math.abs(f2.progress - 2 / 3) < 1e-9);
+
+  downed.rescueProgress = f2.progress;
+  const f3 = stepCryoBubbleRescue(rescuerFizz, downed, 0.3);
+  assert.deepEqual(f3, {
+    rescued: true,
+    mode: 'tow',
+    progress: 0,
+    charging: true,
+    fizzCost: 20,
+    revivedIce: 1,
+    quickBonus: true,
+  });
+
+  // With fizz === 0 and ice === 1 (no soft-lock!): finishes in 1.5s, costs 0 fizz, revives 1 ice
+  const rescuerEmpty = { x: 100, y: 100, ice: 1, fizz: 0, alive: true, dashTimer: 0 };
+  const downedEmpty = { x: 120, y: 100, alive: false, rescueProgress: 0, maxIce: 4, downTimer: 0 };
+
+  const e1 = stepCryoBubbleRescue(rescuerEmpty, downedEmpty, 0.9);
+  assert.equal(e1.rescued, false);
+  assert.equal(e1.charging, true);
+  assert.ok(Math.abs(e1.progress - 0.9 / 1.5) < 1e-9);
+
+  downedEmpty.rescueProgress = e1.progress;
+  const e2 = stepCryoBubbleRescue(rescuerEmpty, downedEmpty, 0.6);
+  assert.deepEqual(e2, {
+    rescued: true,
+    mode: 'tow',
+    progress: 0,
+    charging: true,
+    fizzCost: 0,
+    revivedIce: 1,
+    quickBonus: false,
+  });
+
+  // Fatigue: priorStageRescues = 2 with fizz >= 20 -> hold duration 0.9 + 0.7 = 1.6s
+  const downedFatigue = { x: 110, y: 100, alive: false, rescueProgress: 0, maxIce: 4, downTimer: 2.0 };
+  const ft1 = stepCryoBubbleRescue(rescuerFizz, downedFatigue, 1.0, 2);
+  assert.equal(ft1.rescued, false);
+  assert.ok(Math.abs(ft1.progress - 1.0 / 1.6) < 1e-9);
+
+  downedFatigue.rescueProgress = ft1.progress;
+  const ft2 = stepCryoBubbleRescue(rescuerFizz, downedFatigue, 0.6, 2);
+  assert.equal(ft2.rescued, true);
+  assert.equal(ft2.mode, 'tow');
+  assert.equal(ft2.fizzCost, 20);
+  assert.equal(ft2.revivedIce, 1);
+  assert.equal(ft2.quickBonus, true);
+});
+
+test('stepCryoBubbleRescue decays progress at COOP_RESCUE_DECAY_RATE (0.45) when invalid or out of range', () => {
+  assert.equal(COOP_RESCUE_DECAY_RATE, 0.45);
+  const baseDowned = { x: 100, y: 100, alive: false, rescueProgress: 0.5, maxIce: 4, downTimer: 4.0 };
+  const expectedDecay = 0.5 - 0.2 * COOP_RESCUE_DECAY_RATE;
+
+  // rescuer.ice === 0 cannot rescue (even if dashing)
+  const zeroIce = stepCryoBubbleRescue(
+    { x: 100, y: 100, ice: 0, fizz: 100, alive: true, dashTimer: 0.2 },
+    baseDowned,
+    0.2,
+  );
+  assert.equal(zeroIce.rescued, false);
+  assert.equal(zeroIce.mode, null);
+  assert.equal(zeroIce.charging, false);
+  assert.ok(Math.abs(zeroIce.progress - expectedDecay) < 1e-9);
+
+  // Out of range (74.1 > 74)
+  const tooFar = stepCryoBubbleRescue(
+    { x: 174.1, y: 100, ice: 3, fizz: 50, alive: true, dashTimer: 0 },
+    baseDowned,
+    0.2,
   );
   assert.equal(tooFar.rescued, false);
-  assert.ok(Math.abs(tooFar.progress - (0.4 - 0.1 * 1.2)) < 1e-9);
+  assert.equal(tooFar.charging, false);
+  assert.ok(Math.abs(tooFar.progress - expectedDecay) < 1e-9);
 
   // Rescuer downed
-  const rescuerDown = stepIceShareRescue(
-    { x: 100, y: 100, ice: 5, alive: false },
+  const rescuerDown = stepCryoBubbleRescue(
+    { x: 100, y: 100, ice: 3, fizz: 50, alive: false, dashTimer: 0 },
     baseDowned,
-    0.1,
+    0.2,
   );
   assert.equal(rescuerDown.rescued, false);
-  assert.ok(Math.abs(rescuerDown.progress - (0.4 - 0.1 * 1.2)) < 1e-9);
+  assert.ok(Math.abs(rescuerDown.progress - expectedDecay) < 1e-9);
 
   // Target already alive
-  const targetAlive = stepIceShareRescue(
-    { x: 100, y: 100, ice: 5, alive: true },
+  const targetAlive = stepCryoBubbleRescue(
+    { x: 100, y: 100, ice: 3, fizz: 50, alive: true, dashTimer: 0 },
     { ...baseDowned, alive: true },
-    0.1,
+    0.2,
   );
   assert.equal(targetAlive.rescued, false);
-  assert.ok(Math.abs(targetAlive.progress - (0.4 - 0.1 * 1.2)) < 1e-9);
+  assert.ok(Math.abs(targetAlive.progress - expectedDecay) < 1e-9);
 
-  // Progress clamps cleanly at 0 on large decay
-  const clamped = stepIceShareRescue(
-    { x: 300, y: 300, ice: 0, alive: true },
+  // Clamps cleanly to 0 on large decay
+  const clamped = stepCryoBubbleRescue(
+    { x: 300, y: 300, ice: 0, fizz: 0, alive: true, dashTimer: 0 },
     { ...baseDowned, rescueProgress: 0.05 },
     1.0,
   );
@@ -280,7 +529,7 @@ test('stepIceShareRescue fails and decays progress when ice < 3, distance > 46, 
 });
 
 // ---------------------------------------------------------------------------
-// 6. canTriggerTagSuper
+// 8. canTriggerTagSuper
 // ---------------------------------------------------------------------------
 
 test('canTriggerTagSuper requires both alive and either both full fizz or one full during graceTimer', () => {
@@ -334,7 +583,7 @@ test('canTriggerTagSuper requires both alive and either both full fizz or one fu
 });
 
 // ---------------------------------------------------------------------------
-// 7. storage.ts 'coop' and 'boss_rush_ex' leaderboards
+// 9. storage.ts 'coop' and 'boss_rush_ex' leaderboards
 // ---------------------------------------------------------------------------
 
 test('storage.ts seeds, saves, sorts, and persists coop and boss_rush_ex independently from campaign and boss_rush', () => {
@@ -448,4 +697,20 @@ test('storage.ts seeds, saves, sorts, and persists coop and boss_rush_ex indepen
     assert.deepEqual(JSON.parse(store.get(campaignKey)!), campaignSeed);
     assert.deepEqual(JSON.parse(store.get(bossRushKey)!), bossRushSeed);
   });
+});
+
+// ---------------------------------------------------------------------------
+// 10. IJKL_P2_KEY_BINDINGS & formatKeyCode
+// ---------------------------------------------------------------------------
+
+test('IJKL_P2_KEY_BINDINGS has 9 unique keys, zero conflicts with DEFAULT_KEY_BINDINGS, and formatKeyCode labels shifts', () => {
+  const conflicts = findBindingConflicts(DEFAULT_KEY_BINDINGS, IJKL_P2_KEY_BINDINGS);
+  assert.deepEqual(conflicts, []);
+
+  const values = Object.values(IJKL_P2_KEY_BINDINGS);
+  assert.equal(values.length, 9);
+  assert.equal(new Set(values).size, 9);
+
+  assert.equal(formatKeyCode('ShiftLeft'), 'Shift');
+  assert.equal(formatKeyCode('ShiftRight'), 'RShift');
 });
