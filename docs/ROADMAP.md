@@ -29,7 +29,7 @@ Post-v1.0 development roadmap for **UMIUSI GT: The Proxima Grand Tour** — evol
 | **v1.1.0** | Quality & Feel | Gamepad + rumble, mobile relative-drag touch & action dock, key rebinding + accessibility, PWA offline install, receipt PNG export | Shipped |
 | **v1.2.0** | Arcade Soul Expansion | Hidden `TEST / SERVICE` DIP menu, visual filters, Sound Test + live audio oscilloscope, Stage/Boss Practice, Boss Rush, 2-Min Caravan | Shipped |
 | **v1.5.0** | Depth & Community | Multi-flavor Cola Ice chassis, Overfizz (`100%` hold multiplier), Daily Seed Grand Tour, Stamp Trophy Wall & Gallery, PRNG replay codes | Shipped |
-| **v2.0.0** | The Return Tour | 2-ALL Return Loop (`4.24 → 0.00 LY`), True Last Boss, Stage 4 Space Drive-Thru, Night Heron & Blue-Ringed Octopus (6-to-4 crew loadout), 2P local co-op, `UGT3-` replays, new BGM & comic art ([`V2_PLAN.md`](V2_PLAN.md)) | In Progress (branch `v2.0`) |
+| **v2.0.0** | The Return Tour | 2-ALL Return Loop (`4.24 → 0.00 LY`), True Last Boss, Stage 4 Space Drive-Thru, Night Heron & Blue-Ringed Octopus (free 6-to-4 crew loadout), 2P local co-op, `UGT3-` replays, 11 BGM / 25 SFX, 19 comic arts, 24 stamps / 6 themes, pixel-art Field Guide ([`V2_PLAN.md`](V2_PLAN.md)) | **Ready (branch v2.0)** |
 
 ---
 
@@ -69,14 +69,15 @@ Post-v1.0 development roadmap for **UMIUSI GT: The Proxima Grand Tour** — evol
 - [x] **Stamp Trophy Wall & Postcard/Marine Gallery:** 16 persistent ink-stamped trophies unlocking 4 cabinet themes (`Candy`, `84 Miami Neon`, `Proxima Gold`, `Deep Abyss`), fullscreen 12-illustration comic gallery, and 6 real-prototype marine biology encyclopedia cards.
 - [x] **Deterministic PRNG Input Replays:** Separated simulation `Mulberry32` PRNG from cosmetic FX RNG, added compact `UGT1-...` RLE replay codes, replay playback tab, and personal-best Attract Demo override.
 
-### v2.0.0 — The Return Tour Expansion (In Progress — branch `v2.0`)
+### v2.0.0 — The Return Tour Expansion (Ready — branch `v2.0`)
 
 Full implementation specification: [`V2_PLAN.md`](V2_PLAN.md).
 
-- [ ] **2-ALL Return Loop (`4.24 → 0.00 LY`) & True Last Boss:** Reverse odometer return voyage with tougher patterns and a secret orbital drive-thru final fortress (`tlb-fortress`).
-- [ ] **New Stage & Marine Crewmates (6-to-4 Loadout):** Stage 4 Space Drive-Thru highway sector and two new real-prototype marine buddies — **Night Heron** (`heron`, active parry & nocturnal chill) and **Blue-Ringed Octopus** (`octopus`, piercing bio-beam & blue-ring mark debuff) — with 6-buddy roster and 4 active combat slots.
-- [ ] **2P Local Co-op:** Dual-pilot cabinet play using the `2P START` / `INSERT COIN` deck with 2+2 crew split, shared combo gauge, Fizz Tether, Ice Share Rescue, and tag-team Super Move.
-- [ ] **New Synth Soundtrack, Comic Illustrations & `UGT3-` Replays:** 4 new BGM tracks, 5 new SFX, 7 new comic illustrations (19 total), 24 trophies / 6 cabinet themes, and lossless dual-channel `UGT3-` replay codes.
+- [x] **2-ALL Return Loop (`4.24 → 0.00 LY`), Stage 4 & Stage 5 Siege:** Reverse odometer return voyage, `54 s` Stage 4 Space Drive-Thru (12 waves + 3-phase window-hopping `drive-thru-boss`), `46 s` Stage 5 Orbital Toll siege (10 waves + mid-boss + 4-phase `tlb-fortress`), and progressive 5-boss HP curve (`3600 / 7000 / 12800 / 16500 / 21500`).
+- [x] **New Marine Crewmates & Free 6-to-4 Loadout:** Added **Night Heron** (`heron`, active parry & nocturnal chill) and **Blue-Ringed Octopus** (`octopus`, piercing bio-beam & blue-ring mark debuff) with free 6-to-4 crew selection and 3 one-click presets.
+- [x] **2P Local Co-op & Cryo-Bubble Rescue:** Coral Co-Captain (`2P START` drop-in), 2+2 live crew takeover, Fizz Tether, **Cryo-Bubble Dash/Tow Rescue**, tag-team Super Move, default `Arrows + L/U/J/K/Esc` bindings (+ `IJKL` compact preset), and Keyboard/Gamepad lock (`isControlModeLockedToKeyboard`).
+- [x] **Unlimited Continues & Arcade QoL:** Unlimited continues in Campaign, Endless GT, and Practice with full Cola Ice refreeze (while `1CC`, Loop 2, and TLB conditions stay accurately tracked via `continuesUsed`), plus a unified `npm test` script.
+- [x] **Audio, Art, Field Guide, Themes & `UGT3-` Replays:** `11` BGM tracks, `25` SFX, `19` retro-comic illustrations, 22-entry pixel-art Field Guide in Gallery (`8` crew / `11` foes / `5` bosses / `6` pickups — covering the 22 combat/pickup sprite entries plus portraits), `24` Stamp Trophies, `6` cabinet themes including redesigned `drive_thru_neon` (emerald-mint) and `solar_return_gold` (pearl-ivory / crimson-gold), Boss Rush EX (8 fights), and lossless dual-channel `UGT3-` replay codes.
 
 ---
 
@@ -109,7 +110,7 @@ Full implementation specification: [`V2_PLAN.md`](V2_PLAN.md).
 | **v1.1.0** | 品质与触感版 | 原生手柄与震动、手机相对拖拽与触控按钮栏、自定义改键与无障碍选项、PWA 离线安装、快餐小票战绩图导出 | 已发布 |
 | **v1.2.0** | 街机魂进阶版 | 隐藏 `TEST / SERVICE` DIP 菜单、复古视觉滤镜、Sound Test 音乐盒 + 实时音频示波器、选关/Boss 练习、Boss Rush、2 分钟 Caravan | 已发布 |
 | **v1.5.0** | 玩法深度版 | 多口味可乐冰底盘、满气 OVERFIZZ 过载倍率、每日种子挑战、邮戳成就墙与图鉴画廊、确定性 PRNG 录像回放码 | 已发布 |
-| **v2.0.0** | 返航大更新 | 2-ALL 返航模式（`4.24 → 0.00 LY`）与隐藏真 Boss、Stage 4「太空得来速」、夜鹭与蓝环章鱼（6 选 4 编队）、2P 本地同屏双打、`UGT3-` 录像码、新 BGM 与插画（[`V2_PLAN.md`](V2_PLAN.md)） | 开发中（`v2.0` 分支） |
+| **v2.0.0** | 返航大更新 | 2-ALL 返航模式（`4.24 → 0.00 LY`）与隐藏真 Boss、Stage 4「太空得来速」与 Stage 5 突围战、夜鹭与蓝环章鱼（6 选 4 自由编队）、2P 本地同屏双打、`UGT3-` 录像码、11 BGM / 25 SFX、19 插画、24 邮戳 / 6 主题、像素图鉴（[`V2_PLAN.md`](V2_PLAN.md)） | **已完成（v2.0 分支待合并）** |
 
 ---
 
@@ -149,11 +150,12 @@ Full implementation specification: [`V2_PLAN.md`](V2_PLAN.md).
 - [x] **邮戳成就墙与明信片/生物图鉴：** 16 枚持久化邮戳解锁 4 套机台配色主题（糖果机台 / 84 迈阿密霓虹 / 比邻星鎏金 / 深海幽青）、12 张复古插画全屏预览及 6 张真实原型海洋生物志卡片。
 - [x] **确定性 PRNG 录像回放码：** 仿真层全面切换至可设种子 `Mulberry32` PRNG，支持导出紧凑 `UGT1-...` RLE 回放码、图鉴粘贴播放与「设为标题最佳待机演示」。
 
-### v2.0.0 — 返航大更新（开发中 — `v2.0` 分支）
+### v2.0.0 — 返航大更新（已完成 — `v2.0` 分支待合并）
 
 完整技术规格书见：[`V2_PLAN.md`](V2_PLAN.md)。
 
-- [ ] **2-ALL 返航模式（`4.24 → 0.00 LY`）与隐藏真 Boss：** 里程表反向倒数携金拱门杀回地球，挑战太空得来速最终要塞（`tlb-fortress`）。
-- [ ] **新关段与新海洋伙伴（6 选 4 编队）：** 太空得来速高速路以及两位真实原型新伙伴——**夜鹭**（`heron`，截弹波刃与夜露镇温）与**蓝环章鱼**（`octopus`，穿透生物光束与蓝环标记增伤），升级为 6 选 4 出战编队。
-- [ ] **2P 本地同屏双打：** 启用珊瑚粉 `2P START` 投币区双打设计，支持 2+2 编队接管、共享连击槽、碳酸羁绊线、分冰救援与合体上市大招。
-- [ ] **全新合成器原声、漫画插画与 `UGT3-` 录像码：** 新增 4 首 BGM、5 种 SFX、7 张漫画插画（总计 19 张）、24 枚邮戳成就 / 6 套机台主题与双通道无损 `UGT3-` 回放码。
+- [x] **2-ALL 返航模式（`4.24 → 0.00 LY`）、Stage 4 与 Stage 5 突围战：** 里程表反向倒数，`54 s` Stage 4「太空得来速」（12 波 + 三阶段穿窗跳跃 `drive-thru-boss`）、`46 s` Stage 5「地轨收费站 Ω」围攻（10 波 + 中场强敌 + 四阶段 `tlb-fortress`），以及递进式 5 首领血量曲线（`3600 / 7000 / 12800 / 16500 / 21500`）。
+- [x] **新海洋伙伴与 6 选 4 自由编队：** 新增**夜鹭哨兵**（`heron`，截弹波刃与夜露镇温）与**蓝环章鱼**（`octopus`，穿透生物光束与蓝环标记增伤），支持 6 选 4 自由编队与 3 组一键预设。
+- [x] **2P 本地同屏双打与冰泡救援：** 珊瑚副船长（`2P START` 随时投币加入）、2+2 编队实时接管、碳酸羁绊线、**冰泡冲刺/拖曳救援（Cryo-Bubble Dash/Tow Rescue）**、合体上市大招、默认 `Arrows + L/U/J/K/Esc` 键位（附 `IJKL` 紧凑预设）与键鼠/手柄模式锁定（`isControlModeLockedToKeyboard`）。
+- [x] **无限续关与街机品质打磨：** 战役、无限 GT 与专项练习支持无限续关并满血重冻可乐冰（`1CC`、二周目与 TLB 解锁条件仍由 `continuesUsed` 精准判定），并集成统一 `npm test` 测试脚本。
+- [x] **原声、插画、像素图鉴、主题与 `UGT3-` 录像码：** `11` 首 BGM、`25` 种 SFX、`19` 张复古漫画插画、画廊 22 条像素精灵图鉴（Field Guide，涵盖 `8` 伙伴 / `11` 敌机 / `5` 首领 / `6` 道具生态）、`24` 枚邮戳成就、`6` 套机台配色主题（含重绘的翡翠薄荷 `drive_thru_neon` 与珍珠象牙绯金 `solar_return_gold`）、Boss Rush EX（8 场连战）及双通道无损 `UGT3-` 回放码。

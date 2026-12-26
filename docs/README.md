@@ -32,8 +32,9 @@ Index of all public documentation for **UMIUSI GT: The Proxima Grand Tour**.
 | Tech Stack | Vite 6 + TypeScript 5 + HTML5 Canvas 2D + Web Audio API |
 | Runtime Dependencies | Zero (no backend, no external fonts, no CDN requests) |
 | Logical Playfield | `540 × 760 px` at fixed `60 Hz` timestep (`dt = 1/60 s`) |
-| Modes | 3-Stage Campaign (`0.00 → 4.24 LY`), Endless GT, Boss Rush, 2-Min Caravan, Daily GT, Practice |
-| Audio | Real-time Web Audio synthesizer (7 BGM tracks, 20 SFX) + Sound Test & live oscilloscope |
+| Modes | Campaign (`0.00 → 4.24 → 0.00 LY` 2-ALL Return Loop + TLB Ω), Stage 4 Space Drive-Thru, Endless GT, Boss Rush & Boss Rush EX (8 fights), 2-Min Caravan, Daily GT, Practice (ST 1–4 + TLB), 2P Local Co-op |
+| Audio | Real-time Web Audio synth (`11` BGM tracks, `25` SFX) + Sound Test & live oscilloscope |
+| Content & Collection | `19` retro-comic illustrations (`public/assets/art/manifest.json`), 6-to-4 marine crew loadout, `24` Stamp Trophies, `6` cabinet themes, Gallery Field Guide (`8` crew / `11` foes / `5` bosses / `6` pickups), lossless `UGT3-` replays, unlimited continues in Campaign/Endless/Practice |
 | Languages | English / 简体中文 (runtime toggle) |
 | Persistence | Browser `localStorage` with in-memory fallback (settings + top-8 leaderboards) |
 | License | MIT |
@@ -72,8 +73,9 @@ Index of all public documentation for **UMIUSI GT: The Proxima Grand Tour**.
 | 技术栈 | Vite 6 + TypeScript 5 + HTML5 Canvas 2D + Web Audio API |
 | 运行时依赖 | 零依赖（无后端、无外部字体、无 CDN 请求） |
 | 逻辑战区 | `540 × 760 px`，固定 `60 Hz` 物理步长（`dt = 1/60 s`） |
-| 游戏模式 | 三关远航战役（`0.00 → 4.24 LY`）、无限 GT、Boss Rush、2 分钟 Caravan、每日特快 Daily GT、专项练习 |
-| 音频系统 | 纯 Web Audio 实时合成（7 首 BGM + 20 种音效）+ 音乐盒与实时示波器 |
+| 游戏模式 | 远航战役（`0.00 → 4.24 → 0.00 LY` 2-ALL 返航二周目 + 隐藏真 Boss Ω）、Stage 4 太空得来速、无限 GT、Boss Rush 与 Boss Rush EX（8 场连战）、2 分钟 Caravan、每日特快 Daily GT、专项练习（ST 1–4 + TLB）、2P 本地同屏双打 |
+| 音频系统 | 纯 Web Audio 实时合成（`11` 首 BGM + `25` 种音效）+ 音乐盒与实时示波器 |
+| 内容与收集 | `19` 张复古漫画插画（`public/assets/art/manifest.json`）、6 选 4 海洋伙伴自由编队、`24` 枚邮戳成就、`6` 套机台主题、画廊图鉴 Field Guide（`8` 伙伴 / `11` 敌机 / `5` 首领 / `6` 道具）、无损 `UGT3-` 回放码、战役/无限/练习无限续关 |
 | 界面语言 | English / 简体中文（游戏内实时切换） |
 | 本地存档 | 浏览器 `localStorage` + 内存兜底（偏好设置 + 前 8 名高分榜） |
 | 开源协议 | MIT |

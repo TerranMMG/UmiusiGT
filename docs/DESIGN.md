@@ -14,7 +14,7 @@
 > - **Primary Logo:** `UMIUSI GT`
 > - **Genre:** Browser-based 1982–1999 retro-futuristic comic cabinet × 16-bit pixel-art vertical arcade shoot-'em-up (shmup)
 > - **Target Hosting:** GitHub Pages static site (`https://terranmmg.github.io/UmiusiGT/`, zero backend, `base: './'`)
-> - **Status:** v1.5.0 Public Release Specification
+> - **Status:** v2.0.0 Release Specification (branch `v2.0`)
 
 ---
 
@@ -42,16 +42,19 @@
 2. **Real-prototype, non-humanoid creatures:** Every character retains the recognizable silhouette of a real species (no human arms, hands, shoulders, or torsos), wearing only lightweight arcade accessories such as amber goggles, retro headsets, or space helmets.
 3. **Roster & campaign recruitment pacing:**
    - **Campaign:** Starts with **Great Sea Slug** + **The Finest Pigeon**. **Moon Jellyfish** drops from the Stage 1 mid-boss crate (`23.0 s`), **Pufferfish** from the Stage 2 mid-boss crate (`21.0 s`), and **Mantis Shrimp** from a late Stage 2 hauler (`34.8 s`) with a backup guarantee crate at the start of Stage 3 (`0.9 s`).
-   - **Endless GT:** Launches with the full 4-partner crew already deployed and `Shot Lv. 2`.
+   - **Endless GT / Free 6-to-4 Loadout:** The full marine roster now spans **6 selectable crewmates** in **4 active combat slots** (free 6-to-4 selection in the hangar & Practice mode, with 3 one-click presets: `classic`, `night_watch`, `score_attack`), plus **P2 Coral Co-Captain** for 2P local co-op.
 
 | Role | Creature | Real-Prototype Visual Traits | Weapon & Combat Role |
 | --- | --- | --- | --- |
-| Captain | **Great Sea Slug** | *Chromodoris*-style nudibranch: cobalt-blue streamlined body, coral-pink ruffled skirt, yellow spots, dual rhinophores, tail gills, amber goggles. | **Cryo-Brine Ion Stream** (`Lv. 1–5`, escalating multi-shot & ice piercing) |
+| Captain (P1) | **Great Sea Slug** | *Chromodoris*-style nudibranch: cobalt-blue streamlined body, coral-pink ruffled skirt, yellow spots, dual rhinophores, tail gills, amber goggles. | **Cryo-Brine Ion Stream** (`Lv. 1–5`, escalating multi-shot & ice piercing) |
+| Co-Captain (P2) | **P2 Coral Co-Captain** | Coral-pink nudibranch co-pilot riding a berry-pink Cola Ice raft with retro goggles and distinct palette silhouette. | Independent 2P pilot with 2+2 live crew takeover, Cryo-Bubble Rescue, and tag-team Super |
 | Crew #1 (Start) | **The Finest Pigeon** | Plump gray-white rock pigeon with iridescent teal neck feathers, 80s headset, and tiny striped scarf. | **Aero Feather Needles** (reliable forward DPS + radio comms) |
 | Crew #2 (Stage 1 Mid-Boss) | **Moon Jellyfish** | Translucent *Aurelia aurita* bell in lavender-cyan with clover gonads and trailing tentacles. | **Homing Bio-Arcs** (gentle auto-tracking to clear flank enemies) |
 | Crew #3 (Stage 2 Mid-Boss) | **Pufferfish** | Round cream-amber porcupinefish (*Diodon*) that subtly puffs up when firing. | **Frost-Spine Scatter** (wide chilled fan burst) |
 | Crew #4 (Late Stage 2 / S3 Backup) | **Mantis Shrimp** | Peacock mantis shrimp (*Odontodactylus scyllarus*) with emerald/coral carapace, stalked eyes, and folded raptorial clubs. | **Cavitation Hammer** (heavy armor/cheese-shield breaker, **BONK!**) |
-| Antagonists | **Evil Land Slugs** | Plump olive-green land slugs with eyestalks and no arms, piloting saucers or wearing red/gold capes and dome helmets. | Haul single golden arches across the three-sector defense line |
+| Crew #5 (6-to-4 Loadout) | **Night Heron** | Compact sentinel *Nycticorax* silhouette with navy crown, white chest, crimson eye, amber monocle, and head plumes. | **Moonlit Spear-Wave** (active parry cutting up to 2 bullets + **Nocturnal Chill** `-15%` heatwave rate) |
+| Crew #6 (6-to-4 Loadout) | **Blue-Ringed Octopus** | Compact *Hapalochlaena* mantle with glowing electric-blue rings, 8 curled arms, and mini headset mic. | **Oblivion Ring-Beam** (piercing bio-beam applying **Blue-Ring Mark**: `+20%` damage taken & `+1` fry drop) |
+| Antagonists | **Evil Land Slugs** | Plump olive-green land slugs with eyestalks and no arms, piloting saucers or wearing red/gold capes and dome helmets. | Haul single golden arches across the orbital defense line |
 
 ---
 
@@ -59,14 +62,14 @@
 
 The game blends a **1982–1999 retro-comic candy-cabinet shell** with a **crisp 16-bit pixel-art Canvas 2D playfield**:
 
-- **Cabinet & Illustrations:** Three-column desktop arcade layout (collapsing cleanly on narrow screens) accented with **12 comic illustrations** managed by `public/assets/art/manifest.json` (`12 / 12` ready, `2,622,152` bytes / ~2.5 MB):
+- **Cabinet & Illustrations:** Three-column desktop arcade layout (collapsing cleanly on narrow screens) accented with **19 comic illustrations** managed by `public/assets/art/manifest.json` (`19 / 19` ready, `3,278,083` bytes / ~3.1 MB):
   - `title-keyart.jpg` (`810×1080`, 3:4 key art poster)
-  - 6 square character/boss portraits (`512×512`, 1:1): `portrait-umiusi`, `portrait-pigeon`, `portrait-jellyfish`, `portrait-pufferfish`, `portrait-mantis`, `portrait-slug-boss`
-  - `cutin-ipo.jpg` (`1024×576`, 16:9 super-move cut-in banner)
-  - 3 stage travel postcards (`1024×576`, 16:9): `card-stage1`, `card-stage2`, `card-stage3`
-  - `ending-victory.jpg` (`1024×576`, 16:9 sunset beach victory illustration)
+  - 10 square character/boss portraits (`512×512`, 1:1): `portrait-umiusi`, `portrait-p2-slug`, `portrait-pigeon`, `portrait-jellyfish`, `portrait-pufferfish`, `portrait-mantis`, `portrait-heron`, `portrait-octopus`, `portrait-slug-boss`, `portrait-tlb-chairman`
+  - 2 super-move cut-in banners (`1024×576`, 16:9): `cutin-ipo.jpg`, `cutin-tag-ipo.jpg`
+  - 4 stage travel postcards (`1024×576`, 16:9): `card-stage1`, `card-stage2`, `card-stage3`, `card-stage4`
+  - 2 victory endings (`1024×576`, 16:9): `ending-victory.jpg`, `ending-true-return.jpg`
   - `src/game/render/comicFallbackArt.ts` provides matching inline SVG comic fallbacks if any image fails to load offline.
-- **16-Bit Pixel-Art Playfield:** `src/game/render/pixelSprites.ts` and `src/game/render/sprites.ts` render crisp pixel sprites, parallax backgrounds, bullet patterns, explosions, and pop-ups, with an optional **CRT scanline** overlay toggle.
+- **16-Bit Pixel-Art Playfield & Field Guide:** `src/game/render/pixelSprites.ts` and `src/game/render/sprites.ts` render crisp pixel sprites, parallax backgrounds, bullet patterns, explosions, and pop-ups (with optional **CRT scanline** / **GAMEBOY** / **HALFTONE** filters); `src/game/render/fieldGuideSprites.ts` renders pixel-art sprites for the Gallery Field Guide.
 
 #### Core Color Palette
 - **Deep Space & Ink Outlines:** `#120E24`, `#1E173A`, `#130D24`
@@ -122,36 +125,58 @@ Values below match `src/game/systems/stages.ts`:
 ```text
 src/
   main.ts                  # Application entrypoint
-  styles/main.css          # Retro-comic cabinet & CRT styling
-  ui/arcadeApp.ts          # 3-column cabinet shell, overlays, oscilloscope, name wheel
+  styles/main.css          # Retro-comic cabinet, 6 themes & CRT styling
+  ui/arcadeApp.ts          # 3-column cabinet shell, overlays, oscilloscope, Field Guide
   i18n/                    # Complete EN / ZH dictionaries and switcher
   game/
     constants.ts           # Playfield, physics, palette, and arcade tuning constants
     types.ts               # Shared entity, wave, HUD, and snapshot types
     engine.ts              # Fixed-timestep 60 Hz simulation loop
     storage.ts             # localStorage persistence with in-memory fallback
-    audio/synth.ts         # Real-time Web Audio synthesizer (6 BGM, 20 SFX)
-    systems/stages.ts      # Wave definitions, crew crate pacing, boss builders
+    audio/synth.ts         # Real-time Web Audio synthesizer (11 BGM, 25 SFX)
+    input/
+      gamepad.ts           # DualGamepadPoller with dual-rumble haptics
+      inputManager.ts      # Unified 1P/2P input mapping & keyboard lock helper
+    systems/
+      attract.ts           # Attract demo choreography
+      bosses.ts            # Mid-boss, boss, turret/horn & TLB state machines
+      chassis.ts           # Multi-flavor Cola Ice chassis definitions
+      coop.ts              # 2P tether, Cryo-Bubble Rescue & tag-team Super rules
+      crew.ts              # 6-buddy roster, free 6-to-4 loadout & presets
+      daily.ts             # UTC-seeded Daily GT & 6 modifiers
+      dip.ts               # TEST / SERVICE DIP switches & Loop 2 policy
+      enemies.ts           # Wave spawning, AI, revenge bullet sealing & drops
+      modes.ts             # Game modes & Boss Rush / Boss Rush EX rosters
+      prng.ts              # Seeded Mulberry32 PRNG separating sim from FX RNG
+      ranking.ts           # Dynamic rank & score evaluation
+      replay.ts            # UGT1-/UGT2-/UGT3- replay codecs
+      returnLoop.ts        # 2-ALL Return Loop scaling & TLB unlock checks
+      stages.ts            # Wave definitions, Stage 4/5 & boss builders
+      trophies.ts          # 24 Stamp Trophies & 6 unlockable cabinet themes
+      weapons.ts           # Player shots, Heron parry & Octopus mark resolution
     render/
       artRegistry.ts       # Manifest loader + SVG fallback resolver
       comicFallbackArt.ts  # Offline retro-comic SVG fallbacks
+      fieldGuideSprites.ts # Pixel-art Gallery Field Guide sprite renderer
       pixelSprites.ts      # 16-bit pixel-art sprite generators
+      receiptCard.ts       # Shareable retro thermal receipt PNG exporter
       sprites.ts           # Canvas 2D playfield & VFX renderer
-public/assets/art/         # manifest.json + 12 retro-comic JPG illustrations
+public/assets/art/         # manifest.json + 19 retro-comic JPG illustrations
 .github/workflows/
   deploy.yml               # Automated GitHub Pages build & deploy workflow
 ```
 
 #### Audio Engine (`src/game/audio/synth.ts`)
 - Zero external audio assets; all music and SFX are synthesized via the browser Web Audio API with soft dynamics compression.
-- **Audio Engine (`src/game/audio/synth.ts`):** 7 synthesized BGM tracks (`title`, `stage1`, `stage2`, `stage3`, `boss`, `caravan`, `victory`), 20 SFX, plus an `AnalyserNode` feeding the live Sound Test / right-bay oscilloscope.
-- **v1.5.0 Depth & Community Modules:** `src/game/systems/prng.ts` (seeded Mulberry32 PRNG separating sim from FX RNG), `chassis.ts` (`classic`/`zero`/`lemon` pixel rafts & stat perks), `daily.ts` (UTC-seeded Daily GT + 6 modifiers), `trophies.ts` (16 ink-stamped achievements + 4 unlockable cabinet themes), and `replay.ts` (`UGT1-...` binary RLE input replay codec & personal-best Attract Demo).
-- **20 SFX effects:** `shoot`, `hit`, `explode`, `graze`, `pickup`, `arch`, `powerup`, `dash`, `ipo`, `bonk`, `hurt`, `clear`, `ui`, `coin`, `warning`, `medal`, `extend`, `tally`, `stamp`, `wipe`.
+- **11 BGM tracks:** `title`, `stage1`, `stage2`, `stage3`, `stage4`, `boss`, `caravan`, `return_cruise`, `tlb`, `victory`, `true_victory` (plus an `AnalyserNode` feeding the live Sound Test / right-bay oscilloscope).
+- **25 SFX effects:** `shoot`, `hit`, `explode`, `graze`, `pickup`, `arch`, `powerup`, `dash`, `ipo`, `bonk`, `hurt`, `clear`, `ui`, `coin`, `warning`, `medal`, `extend`, `tally`, `stamp`, `wipe`, `tag_ipo`, `join_2p`, `lane_warn`, `heron_parry`, `venom_mark`.
+- **v2.0 Systems Summary:** Modular `weapons`/`enemies`/`bosses`, `crew` (6-to-4 loadout), `coop` (2P tether & Cryo-Bubble Rescue), `returnLoop` (2-ALL & TLB), `chassis`, `daily`, `dip`, `modes` (incl. Boss Rush EX 8 fights), `prng`, `ranking`, `replay` (`UGT1-`/`UGT2-`/`UGT3-`), and `trophies` (24 stamps / 6 themes).
 
 #### Persistence (`src/game/storage.ts`)
 - Uses `localStorage` with an automatic in-memory fallback for restricted/private browsing contexts:
-  - `umiusi_gt_settings_v1` — language (`zh` / `en`), control mode, CRT toggle, mute, volume.
-  - `umiusi_gt_leaderboard_campaign_v1` / `umiusi_gt_leaderboard_endless_v1` — top-8 sorted records seeded with 5 retro default initials (`UMI`, `PG1`, `JLY`, `PUF`, `MTS`).
+  - `umiusi_gt_settings_v1` — language (`zh` / `en`), control mode, CRT toggle, mute, volume, accessibility flags, plus v2.0 fields: `p2KeyBindings`, `p2Chassis`, `crewLoadout`, `loop2Policy`, `cabinetTheme`.
+  - Top-8 sorted leaderboards (seeded with retro default initials): `campaign`, `endless`, `boss_rush`, `boss_rush_ex`, `caravan`, `daily`, and `coop` (`umiusi_gt_leaderboard_<mode>_v1`).
+  - Campaign, Endless GT, and Practice allow **unlimited continues** (full Cola Ice refreeze); `1CC`, Loop 2, and TLB unlock checks remain tracked via `continuesUsed`.
 
 #### Static Deployment
 - `vite.config.ts` sets `base: './'`, and all illustration paths resolve via `import.meta.env.BASE_URL`.
@@ -174,7 +199,7 @@ public/assets/art/         # manifest.json + 12 retro-comic JPG illustrations
 > - **主标 Logo**：`UMIUSI GT`
 > - **游戏类型**：网页端 1982–1999 复古未来主义平面漫画机台 × 16-bit 像素战区 · 纵版街机弹幕射击（Shmup）
 > - **目标部署**：GitHub Pages 静态托管（`https://terranmmg.github.io/UmiusiGT/`，零后端、`base: './'`）
-> - **文档状态**：v1.5.0 公开发布定稿
+> - **文档状态**：v2.0.0 正式规格说明（`v2.0` 分支）
 
 ---
 
@@ -202,16 +227,19 @@ public/assets/art/         # manifest.json + 12 retro-comic JPG illustrations
 2. **贴近现实原型 · 非拟人化生物**：全部生物严格保留现实物种核心轮廓（无人类手臂、手掌、肩膀或躯干），仅佩戴琥珀护目镜、复古耳麦或太空头盔等轻量街机配件。
 3. **阵容与战役集结节奏**：
    - **战役模式**：开局由**伟大海蛞蝓**与**最优质的鸽子**搭档。**海月水母**由第 1 关中场强敌（`23.0 s`）掉落补给箱招募；**小河豚**由第 2 关中场强敌（`21.0 s`）掉落招募；**皮皮虾炮手**在第 2 关后段搬家拖船（`34.8 s`）掉落招募，并在第 3 关开场（`0.9 s`）提供兜底补给箱确保满编。
-   - **无限 GT 模式**：开局直接全员满编并持有 `Lv. 2` 主炮。
+   - **无限 GT / 6 选 4 自由编队**：全海洋伙伴扩展至 **6 位可选成员** 与 **4 个出战槽位**（支持机库与练习模式自由 6 选 4 及 `classic` / `night_watch` / `score_attack` 三组一键预设），另新增 **2P 珊瑚副船长** 用于本地双打。
 
 | 定位 | 生物名称 | 现实原型视觉特征 | 武器与战斗职能 |
 | --- | --- | --- | --- |
-| 船长 | **伟大海蛞蝓** | 彩纹海牛/海蛞蝓（*Chromodoris*）：钴蓝流线身躯、珊瑚粉波浪裙边、柠檬黄斑点、双触角与尾部羽状鳃、琥珀护目镜。 | **超冷盐雾离子流**（`Lv. 1–5`，逐级增加弹道与冰晶穿刺） |
+| 船长（1P） | **伟大海蛞蝓** | 彩纹海牛/海蛞蝓（*Chromodoris*）：钴蓝流线身躯、珊瑚粉波浪裙边、柠檬黄斑点、双触角与尾部羽状鳃、琥珀护目镜。 | **超冷盐雾离子流**（`Lv. 1–5`，逐级增加弹道与冰晶穿刺） |
+| 副船长（2P） | **2P 珊瑚副船长** | 珊瑚粉彩纹海蛞蝓副驾驶，搭乘莓果粉可乐冰浮台与复古护目镜。 | 独立双打操控，支持 2+2 编队实时接管、冰泡救援与合体大招 |
 | 伙伴 #1（初始） | **最优质的鸽子** | 圆润灰白岩鸽：虹彩青绿颈羽、80s 复古耳麦与条纹小围巾。 | **高速穿甲羽针**（稳定前向补刀 + 无线电播报） |
 | 伙伴 #2（第 1 关中场） | **海月水母** | 半透明海月水母（*Aurelia aurita*）：淡紫青色荧光伞盖、四叶草腺体与轻盈触手。 | **追踪荧光电弧**（温和自动索敌，清理边角杂兵） |
 | 伙伴 #3（第 2 关中场） | **小河豚** | 奶油琥珀色圆滚刺鲀（*Diodon*），开火瞬间微微鼓胀。 | **广域冰刺散弹**（宽幅冰霜扇形爆发） |
 | 伙伴 #4（第 2 关后段 / 第 3 关兜底） | **皮皮虾炮手** | 雀尾螳螂虾（*Odontodactylus scyllarus*）：翡翠绿与珊瑚橙分节虾甲、高竖复眼与收拢掠足锤。 | **破甲空化气泡炮**（专破芝士护盾，**咚!**） |
-| 反派 | **邪恶陆蛞蝓** | 胖嘟嘟橄榄绿陆生蛞蝓：长柄眼触角、无手臂，乘坐飞碟或披红金斗篷戴圆顶太空头盔。 | 拖走单金拱门招牌，构筑三关星际防线 |
+| 伙伴 #5（6 选 4 编队） | **夜鹭哨兵** | 炭藏青头背、洁白胸腹、宝石红眼、单眼琥珀单片镜与细长饰羽的圆敦哨兵轮廓。 | **夜影喙击波**（主动截弹上限 2 颗 + **夜露镇温**热浪升温 `-15%`） |
+| 伙伴 #6（6 选 4 编队） | **蓝环章鱼** | 紧凑头足纲外套膜配电光钴蓝发光环纹、8 条蜷曲腕足与迷你耳麦。 | **忘却蓝环光束**（穿透光束附加 **蓝环标记**：全来源易伤 `+20%` 与 `+1` 薯条掉落） |
+| 反派 | **邪恶陆蛞蝓** | 胖嘟嘟橄榄绿陆生蛞蝓：长柄眼触角、无手臂，乘坐飞碟或披红金斗篷戴圆顶太空头盔。 | 拖走单金拱门招牌，构筑多航段星际防线 |
 
 ---
 
@@ -219,14 +247,14 @@ public/assets/art/         # manifest.json + 12 retro-comic JPG illustrations
 
 项目采用 **1982–1999 复古漫画糖果街机壳体** 与 **锐利 16-bit 像素风 Canvas 2D 战区** 相结合的设计：
 
-- **机台框架与漫画插画**：桌面端三栏街机布局（窄屏自适应折叠），搭配由 `public/assets/art/manifest.json` 管控的 **12 张复古漫画插画**（`12 / 12` 全部就绪，总计 `2,622,152` 字节 / 约 2.5 MB）：
+- **机台框架与漫画插画**：桌面端三栏街机布局（窄屏自适应折叠），搭配由 `public/assets/art/manifest.json` 管控的 **19 张复古漫画插画**（`19 / 19` 全部就绪，总计 `3,278,083` 字节 / 约 3.1 MB）：
   - `title-keyart.jpg`（`810×1080`，3:4 主视觉海报）
-  - 6 张方形角色/首领立绘（`512×512`，1:1）：`portrait-umiusi`、`portrait-pigeon`、`portrait-jellyfish`、`portrait-pufferfish`、`portrait-mantis`、`portrait-slug-boss`
-  - `cutin-ipo.jpg`（`1024×576`，16:9 终极大招切入横幅）
-  - 3 张关间旅行明信片（`1024×576`，16:9）：`card-stage1`、`card-stage2`、`card-stage3`
-  - `ending-victory.jpg`（`1024×576`，16:9 夕阳海滩凯旋插画）
+  - 10 张方形角色/首领立绘（`512×512`，1:1）：`portrait-umiusi`、`portrait-p2-slug`、`portrait-pigeon`、`portrait-jellyfish`、`portrait-pufferfish`、`portrait-mantis`、`portrait-heron`、`portrait-octopus`、`portrait-slug-boss`、`portrait-tlb-chairman`
+  - 2 张终极大招切入横幅（`1024×576`，16:9）：`cutin-ipo.jpg`、`cutin-tag-ipo.jpg`
+  - 4 张关间旅行明信片（`1024×576`，16:9）：`card-stage1`、`card-stage2`、`card-stage3`、`card-stage4`
+  - 2 张凯旋结局插画（`1024×576`，16:9）：`ending-victory.jpg`、`ending-true-return.jpg`
   - `src/game/render/comicFallbackArt.ts` 内置同色板 SVG 漫画兜底，确保异常或离线加载失败时仍能正常显示。
-- **16-bit 像素风战区**：`src/game/render/pixelSprites.ts` 与 `src/game/render/sprites.ts` 负责渲染像素精灵、视差星域、弹幕、爆炸特效与漂浮印章，并支持 **CRT 扫描线** 开关。
+- **16-bit 像素风战区与图鉴精灵**：`src/game/render/pixelSprites.ts` 与 `src/game/render/sprites.ts` 负责渲染像素精灵、视差星域、弹幕、爆炸特效与漂浮印章（支持 `CRT` / `GAMEBOY` / `HALFTONE` 视觉滤镜）；`src/game/render/fieldGuideSprites.ts` 专责绘制画廊像素风 Field Guide 图鉴精灵。
 
 #### 核心色板
 - **深空墨底 & 轮廓线**：`#120E24`、`#1E173A`、`#130D24`
@@ -282,36 +310,58 @@ public/assets/art/         # manifest.json + 12 retro-comic JPG illustrations
 ```text
 src/
   main.ts                  # 应用入口
-  styles/main.css          # 复古漫画机台与 CRT 扫描线样式
-  ui/arcadeApp.ts          # 三栏街机壳体、弹窗、示波器、留名转盘
+  styles/main.css          # 复古漫画机台、6 套主题与 CRT 样式
+  ui/arcadeApp.ts          # 三栏街机壳体、弹窗、示波器、图鉴 Field Guide
   i18n/                    # 完整中英双语词典与切换逻辑
   game/
     constants.ts           # 战区、物理、色板与街机数值常量
     types.ts               # 实体、波次、HUD 与快照类型定义
     engine.ts              # 60 Hz 固定步长主循环
     storage.ts             # localStorage 持久化（含内存兜底）
-    audio/synth.ts         # Web Audio 实时合成器（6 首 BGM + 20 种音效）
-    systems/stages.ts      # 关卡波次、伙伴箱投放与首领构建
+    audio/synth.ts         # Web Audio 实时合成器（11 首 BGM + 25 种音效）
+    input/
+      gamepad.ts           # 双手柄轮询与双马达震动
+      inputManager.ts      # 1P/2P 统一输入映射与键鼠/手柄锁定
+    systems/
+      attract.ts           # 待机演示编排
+      bosses.ts            # 中场强敌、关底首领、部件与 TLB 状态机
+      chassis.ts           # 多口味可乐冰像素底盘定义
+      coop.ts              # 2P 羁绊线、冰泡救援与合体大招规则
+      crew.ts              # 6 伙伴名册、6 选 4 自由编队与预设
+      daily.ts             # UTC 每日特快种子与 6 种词条
+      dip.ts               # TEST / SERVICE DIP 开关与二周目策略
+      enemies.ts           # 波次刷新、AI、复仇弹封印与掉落
+      modes.ts             # 游戏模式与 Boss Rush / EX 阵容
+      prng.ts              # 确定性 Mulberry32 PRNG（分离仿真与特效随机）
+      ranking.ts           # 动态难度 Rank 与评级结算
+      replay.ts            # UGT1-/UGT2-/UGT3- 回放编解码器
+      returnLoop.ts        # 2-ALL 返航倍率与 TLB 解锁判定
+      stages.ts            # 关卡波次、Stage 4/5 与首领构建
+      trophies.ts          # 24 枚邮戳成就与 6 套机台主题
+      weapons.ts           # 主炮、夜鹭截弹与蓝环标记结算
     render/
       artRegistry.ts       # 清单加载器与 SVG 兜底解析
       comicFallbackArt.ts  # 离线复古漫画 SVG 兜底插画
+      fieldGuideSprites.ts # 画廊像素风图鉴精灵渲染
       pixelSprites.ts      # 16-bit 像素风精灵绘制
+      receiptCard.ts       # 复古快餐小票战绩图 PNG 导出
       sprites.ts           # Canvas 2D 战区与特效渲染器
-public/assets/art/         # manifest.json + 12 张复古漫画 JPG 插画
+public/assets/art/         # manifest.json + 19 张复古漫画 JPG 插画
 .github/workflows/
   deploy.yml               # GitHub Pages 自动构建部署工作流
 ```
 
 #### 音频引擎（`src/game/audio/synth.ts`）
 - 零外部音频文件，基于浏览器原生 Web Audio API 实时合成并经过软压缩限幅防爆音。
-- **音频引擎（`src/game/audio/synth.ts`）：** 7 首实时合成 BGM（`title`、`stage1`、`stage2`、`stage3`、`boss`、`caravan`、`victory`）与 20 种音效，并通过 `AnalyserNode` 驱动 Sound Test 音乐盒与右栏实时音频示波器。
-- **v1.5.0 深度与社区模块：** `src/game/systems/prng.ts`（确定性 `Mulberry32` PRNG 分离仿真与特效随机）、`chassis.ts`（三口味可乐冰像素底盘与属性差异）、`daily.ts`（UTC 日期种子每日特快与 6 种词条）、`trophies.ts`（16 枚邮戳成就与 4 套解锁机台配色主题）、`replay.ts`（`UGT1-...` 二进制 RLE 录像分享码与个人最佳待机演示）。
-- **20 种音效**：`shoot`、`hit`、`explode`、`graze`、`pickup`、`arch`、`powerup`、`dash`、`ipo`、`bonk`、`hurt`、`clear`、`ui`、`coin`、`warning`、`medal`、`extend`、`tally`、`stamp`、`wipe`。
+- **11 首实时合成 BGM：** `title`、`stage1`、`stage2`、`stage3`、`stage4`、`boss`、`caravan`、`return_cruise`、`tlb`、`victory`、`true_victory`（并通过 `AnalyserNode` 驱动 Sound Test 音乐盒与右栏实时音频示波器）。
+- **25 种音效：** `shoot`、`hit`、`explode`、`graze`、`pickup`、`arch`、`powerup`、`dash`、`ipo`、`bonk`、`hurt`、`clear`、`ui`、`coin`、`warning`、`medal`、`extend`、`tally`、`stamp`、`wipe`、`tag_ipo`、`join_2p`、`lane_warn`、`heron_parry`、`venom_mark`。
+- **v2.0 核心系统模块：** 拆分后的 `weapons`/`enemies`/`bosses`，以及 `crew`（6 选 4 编队）、`coop`（2P 羁绊与冰泡救援）、`returnLoop`（2-ALL 与 TLB）、`chassis`、`daily`、`dip`、`modes`（含 8 场 Boss Rush EX）、`prng`、`ranking`、`replay`（`UGT1-`/`UGT2-`/`UGT3-`）与 `trophies`（24 邮戳 / 6 主题）。
 
 #### 本地存储（`src/game/storage.ts`）
 - 使用 `localStorage` 并提供内存兜底，确保无痕模式或受限环境下仍不报错：
-  - `umiusi_gt_settings_v1` — 语言（`zh` / `en`）、操控模式、CRT 开关、静音与音量。
-  - `umiusi_gt_leaderboard_campaign_v1` / `umiusi_gt_leaderboard_endless_v1` — 降序前 8 名排行榜，首次运行自动写入 5 条复古默认记录（`UMI`、`PG1`、`JLY`、`PUF`、`MTS`）。
+  - `umiusi_gt_settings_v1` — 语言（`zh` / `en`）、操控模式、CRT 开关、静音、音量、无障碍项，以及 v2.0 新增字段：`p2KeyBindings`、`p2Chassis`、`crewLoadout`、`loop2Policy`、`cabinetTheme`。
+  - 降序前 8 名排行榜（内置默认复古记录）：`campaign`、`endless`、`boss_rush`、`boss_rush_ex`、`caravan`、`daily`、`coop`（键名为 `umiusi_gt_leaderboard_<mode>_v1`）。
+  - 战役、无限 GT 与专项练习模式支持**无限续关**（满血重冻可乐冰），`1CC`、二周目与 TLB 解锁仍由 `continuesUsed` 准确追踪。
 
 #### 静态部署
 - `vite.config.ts` 固定 `base: './'`，所有插画资源均通过 `import.meta.env.BASE_URL` 相对路径加载。

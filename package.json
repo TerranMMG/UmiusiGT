@@ -1,7 +1,7 @@
 {
   "name": "umiusi-gt",
   "private": true,
-  "version": "1.5.0",
+  "version": "2.0.0",
   "license": "MIT",
   "type": "module",
   "description": "UMIUSI GT: The Proxima Grand Tour — 1982–1999 retro-futuristic flat-comic vertical arcade shmup",
@@ -9,7 +9,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test tests/*.test.ts"
   },
   "devDependencies": {
     "typescript": "^5.7.2",
