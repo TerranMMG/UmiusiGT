@@ -4311,6 +4311,8 @@ export class UmiusiEngine {
       if (this.returnStageIndex === 2) {
         if (
           qualifiesForTlb({
+            difficulty: this.dip.difficulty,
+            continuesUsed: this.continuesUsed,
             loop2ContinuesUsed: this.loop2ContinuesUsed,
             arches: this.arches,
             policy: this.loop2Policy,

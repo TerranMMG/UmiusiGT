@@ -11,7 +11,7 @@ export const LOOP2_SCORE_MULT = 1.5;
 
 export const POINT_BLANK_SEAL_R = 120;
 export const TLB_ARCH_THRESHOLD = 36;
-export const LOOP2_ARCH_THRESHOLD = 18;
+export const LOOP2_ARCH_THRESHOLD = 12;
 export const LOOP2_ARCH_TALLY_BONUS = 5000;
 export const GATE_DASH_SCORE = 3000;
 export const LANE_WIDTH = 180;
@@ -92,20 +92,25 @@ export function qualifiesForLoop2(params: {
   if (params.mode !== 'campaign') return false;
   if (params.policy === 'off') return false;
   if (params.policy === 'always') return true;
-  return (
-    params.difficulty !== 'novice' &&
-    (params.continuesUsed === 0 ||
-      (params.continuesUsed <= 1 && params.arches >= LOOP2_ARCH_THRESHOLD))
-  );
+  return params.continuesUsed <= 2 || params.arches >= LOOP2_ARCH_THRESHOLD;
 }
 
 export function qualifiesForTlb(params: {
+  difficulty: Difficulty;
+  continuesUsed: number;
   loop2ContinuesUsed: number;
   arches: number;
   policy: Loop2Policy;
 }): boolean {
+  if (params.policy === 'off') return false;
   if (params.policy === 'always') return true;
-  return params.loop2ContinuesUsed === 0 || params.arches >= TLB_ARCH_THRESHOLD;
+  if (params.difficulty === 'novice') return false;
+  return (
+    params.continuesUsed === 0 ||
+    (params.loop2ContinuesUsed === 0 &&
+      params.continuesUsed <= 1 &&
+      params.arches >= TLB_ARCH_THRESHOLD)
+  );
 }
 
 export function computeReturnLy(returnIndex: number, progress: number): number {

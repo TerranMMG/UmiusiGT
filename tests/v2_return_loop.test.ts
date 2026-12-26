@@ -115,50 +115,42 @@ test('sanitizeLoop2Policy accepts valid policies and defaults invalid values to 
   assert.equal(sanitizeLoop2Policy({}), 'auto');
 });
 
-test('qualifiesForLoop2 enforces campaign mode, policy, difficulty, continues, and arch threshold', () => {
-  assert.equal(LOOP2_ARCH_THRESHOLD, 18);
+test('qualifiesForLoop2 enforces campaign mode, policy, continues, and arch threshold', () => {
+  assert.equal(LOOP2_ARCH_THRESHOLD, 12);
 
-  // Campaign 1CC on arcade/maniac qualifies under auto
-  assert.equal(
-    qualifiesForLoop2({
-      mode: 'campaign',
-      difficulty: 'arcade',
-      continuesUsed: 0,
-      arches: 0,
-      policy: 'auto',
-    }),
-    true,
-  );
-  assert.equal(
-    qualifiesForLoop2({
-      mode: 'campaign',
-      difficulty: 'maniac',
-      continuesUsed: 0,
-      arches: 0,
-      policy: 'auto',
-    }),
-    true,
-  );
+  // Campaign qualifies on novice, arcade, and maniac when continuesUsed <= 2 even with 0 arches
+  for (const difficulty of ['novice', 'arcade', 'maniac'] as const) {
+    assert.equal(
+      qualifiesForLoop2({
+        mode: 'campaign',
+        difficulty,
+        continuesUsed: 0,
+        arches: 0,
+        policy: 'auto',
+      }),
+      true,
+      `difficulty=${difficulty} with 0 continues should qualify`,
+    );
+    assert.equal(
+      qualifiesForLoop2({
+        mode: 'campaign',
+        difficulty,
+        continuesUsed: 2,
+        arches: 0,
+        policy: 'auto',
+      }),
+      true,
+      `difficulty=${difficulty} with 2 continues should qualify`,
+    );
+  }
 
-  // Novice does not qualify under auto even with 0 continues and plenty of arches
+  // 3 continues requires at least 12 arches under auto
   assert.equal(
     qualifiesForLoop2({
       mode: 'campaign',
       difficulty: 'novice',
-      continuesUsed: 0,
-      arches: 40,
-      policy: 'auto',
-    }),
-    false,
-  );
-
-  // 1 continue requires at least 18 arches under auto
-  assert.equal(
-    qualifiesForLoop2({
-      mode: 'campaign',
-      difficulty: 'arcade',
-      continuesUsed: 1,
-      arches: 18,
+      continuesUsed: 3,
+      arches: 12,
       policy: 'auto',
     }),
     true,
@@ -167,18 +159,18 @@ test('qualifiesForLoop2 enforces campaign mode, policy, difficulty, continues, a
     qualifiesForLoop2({
       mode: 'campaign',
       difficulty: 'arcade',
-      continuesUsed: 1,
-      arches: 17,
+      continuesUsed: 3,
+      arches: 12,
       policy: 'auto',
     }),
-    false,
+    true,
   );
   assert.equal(
     qualifiesForLoop2({
       mode: 'campaign',
       difficulty: 'arcade',
-      continuesUsed: 2,
-      arches: 50,
+      continuesUsed: 3,
+      arches: 11,
       policy: 'auto',
     }),
     false,
@@ -222,31 +214,104 @@ test('qualifiesForLoop2 enforces campaign mode, policy, difficulty, continues, a
   }
 });
 
-test('qualifiesForTlb enforces loop2 continues, arch threshold, and policy overrides', () => {
+test('qualifiesForTlb enforces non-novice difficulty, continues, loop2 continues, arch threshold, and policy overrides', () => {
   assert.equal(TLB_ARCH_THRESHOLD, 36);
 
+  // Novice never qualifies under auto even with 0 continues and plenty of arches
   assert.equal(
-    qualifiesForTlb({ loop2ContinuesUsed: 0, arches: 0, policy: 'auto' }),
-    true,
-  );
-  assert.equal(
-    qualifiesForTlb({ loop2ContinuesUsed: 2, arches: 36, policy: 'auto' }),
-    true,
-  );
-  assert.equal(
-    qualifiesForTlb({ loop2ContinuesUsed: 1, arches: 35, policy: 'auto' }),
+    qualifiesForTlb({
+      difficulty: 'novice',
+      continuesUsed: 0,
+      loop2ContinuesUsed: 0,
+      arches: 50,
+      policy: 'auto',
+    }),
     false,
   );
+
+  // 0 continues qualifies on arcade and maniac even with 0 arches
+  for (const difficulty of ['arcade', 'maniac'] as const) {
+    assert.equal(
+      qualifiesForTlb({
+        difficulty,
+        continuesUsed: 0,
+        loop2ContinuesUsed: 0,
+        arches: 0,
+        policy: 'auto',
+      }),
+      true,
+      `difficulty=${difficulty} 1CC should qualify for TLB`,
+    );
+
+    // 1 continue in Loop 1 only, 0 in Loop 2, and >= 36 arches qualifies
+    assert.equal(
+      qualifiesForTlb({
+        difficulty,
+        continuesUsed: 1,
+        loop2ContinuesUsed: 0,
+        arches: 36,
+        policy: 'auto',
+      }),
+      true,
+      `difficulty=${difficulty} with 1 Loop 1 continue and 36 arches should qualify for TLB`,
+    );
+  }
+
+  // Missing arch threshold when continuesUsed === 1
   assert.equal(
-    qualifiesForTlb({ loop2ContinuesUsed: 1, arches: 20, policy: 'auto' }),
+    qualifiesForTlb({
+      difficulty: 'arcade',
+      continuesUsed: 1,
+      loop2ContinuesUsed: 0,
+      arches: 35,
+      policy: 'auto',
+    }),
     false,
   );
+
+  // Any Loop 2 continue disqualifies even with 50 arches
   assert.equal(
-    qualifiesForTlb({ loop2ContinuesUsed: 3, arches: 0, policy: 'always' }),
+    qualifiesForTlb({
+      difficulty: 'arcade',
+      continuesUsed: 1,
+      loop2ContinuesUsed: 1,
+      arches: 50,
+      policy: 'auto',
+    }),
+    false,
+  );
+
+  // 2+ total continues disqualifies even with 0 Loop 2 continues and 50 arches
+  assert.equal(
+    qualifiesForTlb({
+      difficulty: 'arcade',
+      continuesUsed: 2,
+      loop2ContinuesUsed: 0,
+      arches: 50,
+      policy: 'auto',
+    }),
+    false,
+  );
+
+  // Policy overrides
+  assert.equal(
+    qualifiesForTlb({
+      difficulty: 'novice',
+      continuesUsed: 3,
+      loop2ContinuesUsed: 3,
+      arches: 0,
+      policy: 'always',
+    }),
     true,
   );
   assert.equal(
-    qualifiesForTlb({ loop2ContinuesUsed: 1, arches: 20, policy: 'off' }),
+    qualifiesForTlb({
+      difficulty: 'maniac',
+      continuesUsed: 0,
+      loop2ContinuesUsed: 0,
+      arches: 99,
+      policy: 'off',
+    }),
     false,
   );
 });
