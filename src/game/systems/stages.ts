@@ -366,7 +366,7 @@ function buildStage4Waves(): WaveEvent[] {
       time: 0.9,
       triggered: false,
       spawn: ({ endlessLoop }) => [
-        ...squadRow('order-drone', 4, -36, 16, 401, 'straight', 1.05 + endlessLoop * 0.45),
+        ...squadRow('order-drone', 5, -36, 16, 401, 'straight', 1.05 + endlessLoop * 0.45),
         {
           kind: 'delivery-van',
           x: laneCenterX(1),
@@ -378,7 +378,7 @@ function buildStage4Waves(): WaveEvent[] {
       ],
     },
     {
-      time: 4.8,
+      time: 4.6,
       triggered: false,
       spawn: ({ endlessLoop }) => [
         {
@@ -398,11 +398,11 @@ function buildStage4Waves(): WaveEvent[] {
           dropsArch: true,
           hpMult: 1.05 + endlessLoop * 0.45,
         },
-        ...swoopTrain('order-drone', 4, 'right', 402, 1.05 + endlessLoop * 0.45),
+        ...swoopTrain('order-drone', 5, 'right', 402, 1.05 + endlessLoop * 0.45),
       ],
     },
     {
-      time: 9.2,
+      time: 8.8,
       triggered: false,
       spawn: ({ endlessLoop }) => [
         {
@@ -429,10 +429,11 @@ function buildStage4Waves(): WaveEvent[] {
           motion: 'sine',
           hpMult: 1.2 + endlessLoop * 0.45,
         },
+        ...swoopTrain('order-drone', 4, 'left', 403, 1.08 + endlessLoop * 0.45),
       ],
     },
     {
-      time: 13.6,
+      time: 13.2,
       triggered: false,
       spawn: ({ endlessLoop }) => [
         {
@@ -459,11 +460,11 @@ function buildStage4Waves(): WaveEvent[] {
           dropsCrate: true,
           hpMult: 1.15 + endlessLoop * 0.45,
         },
-        ...flankPair('order-drone', 175, 403, 1.1 + endlessLoop * 0.45),
+        ...flankPair('order-drone', 175, 404, 1.1 + endlessLoop * 0.45),
       ],
     },
     {
-      time: 17.8,
+      time: 17.4,
       triggered: false,
       spawn: ({ endlessLoop }) => [
         {
@@ -488,11 +489,37 @@ function buildStage4Waves(): WaveEvent[] {
           dropsSoda: true,
           hpMult: 1.2 + endlessLoop * 0.45,
         },
+        ...squadRow('order-drone', 4, -36, 18, 405, 'straight', 1.12 + endlessLoop * 0.45),
+      ],
+    },
+    {
+      time: 21.6,
+      triggered: false,
+      spawn: ({ endlessLoop }) => [
+        {
+          kind: 'toll-barrier',
+          x: 120,
+          y: -44,
+          tollGroupId: 4103,
+          motion: 'straight',
+          hpMult: 1.15 + endlessLoop * 0.45,
+        },
+        {
+          kind: 'toll-barrier',
+          x: 360,
+          y: -44,
+          tollGroupId: 4103,
+          motion: 'straight',
+          dropsArch: true,
+          hpMult: 1.15 + endlessLoop * 0.45,
+        },
+        ...swoopTrain('cone', 4, 'left', 406, 1.15 + endlessLoop * 0.45),
+        ...swoopTrain('cone', 4, 'right', 407, 1.15 + endlessLoop * 0.45),
       ],
     },
     // Stage 4 Mid-Boss!
     {
-      time: 22.0,
+      time: 25.6,
       triggered: false,
       spawn: ({ endlessLoop }) => [
         {
@@ -507,18 +534,18 @@ function buildStage4Waves(): WaveEvent[] {
           dropsCrate: true,
           dropsSoda: true,
         },
-        ...flankPair('order-drone', 200, 404, 1.15 + endlessLoop * 0.45),
+        ...flankPair('order-drone', 200, 408, 1.15 + endlessLoop * 0.45),
       ],
     },
     {
-      time: 30.2,
+      time: 33.6,
       triggered: false,
       spawn: ({ endlessLoop }) => [
         {
           kind: 'toll-barrier',
           x: 120,
           y: -44,
-          tollGroupId: 4103,
+          tollGroupId: 4104,
           motion: 'straight',
           hpMult: 1.2 + endlessLoop * 0.45,
         },
@@ -526,7 +553,7 @@ function buildStage4Waves(): WaveEvent[] {
           kind: 'toll-barrier',
           x: 420,
           y: -44,
-          tollGroupId: 4103,
+          tollGroupId: 4104,
           motion: 'straight',
           dropsArch: true,
           hpMult: 1.2 + endlessLoop * 0.45,
@@ -540,13 +567,14 @@ function buildStage4Waves(): WaveEvent[] {
           motion: 'sine',
           hpMult: 1.3 + endlessLoop * 0.45,
         },
+        ...flankPair('ketchup', 165, 409, 1.2 + endlessLoop * 0.45),
       ],
     },
     {
-      time: 34.8,
+      time: 37.6,
       triggered: false,
       spawn: ({ endlessLoop }) => [
-        ...squadRow('order-drone', 5, -36, 18, 405, 'straight', 1.2 + endlessLoop * 0.45),
+        ...squadRow('order-drone', 5, -36, 18, 410, 'straight', 1.2 + endlessLoop * 0.45),
         {
           kind: 'delivery-van',
           x: laneCenterX(0),
@@ -562,64 +590,125 @@ function buildStage4Waves(): WaveEvent[] {
           dropsSoda: true,
           hpMult: 1.2 + endlessLoop * 0.45,
         },
-      ],
-    },
-    {
-      time: 39.2,
-      triggered: false,
-      spawn: ({ endlessLoop }) => [
         {
-          kind: 'cheese-guard',
-          x: 120,
-          y: -46,
-          dropsSoda: true,
-          hpMult: 1.25 + endlessLoop * 0.45,
-        },
-        {
-          kind: 'cheese-guard',
-          x: GAME_W - 120,
-          y: -46,
-          dropsIce: true,
-          hpMult: 1.25 + endlessLoop * 0.45,
-        },
-        {
-          kind: 'hauler',
-          x: GAME_W / 2,
-          y: -78,
+          kind: 'elite-slug',
+          x: laneCenterX(1),
+          y: -64,
           dropsArch: true,
-          motion: 'sine',
-          hpMult: 1.3 + endlessLoop * 0.45,
+          hpMult: 1.22 + endlessLoop * 0.45,
         },
       ],
     },
     {
-      time: 43.6,
+      time: 41.6,
       triggered: false,
       spawn: ({ endlessLoop }) => [
         {
           kind: 'toll-barrier',
           x: 165,
           y: -44,
-          tollGroupId: 4104,
+          tollGroupId: 4105,
           motion: 'straight',
-          hpMult: 1.25 + endlessLoop * 0.45,
+          hpMult: 1.22 + endlessLoop * 0.45,
         },
         {
           kind: 'toll-barrier',
           x: 375,
           y: -44,
-          tollGroupId: 4104,
+          tollGroupId: 4105,
           motion: 'straight',
-          dropsArch: true,
+          dropsIce: true,
+          hpMult: 1.22 + endlessLoop * 0.45,
+        },
+        {
+          kind: 'cheese-guard',
+          x: 110,
+          y: -46,
+          hpMult: 1.25 + endlessLoop * 0.45,
+        },
+        {
+          kind: 'cheese-guard',
+          x: GAME_W - 110,
+          y: -46,
+          dropsSoda: true,
+          hpMult: 1.25 + endlessLoop * 0.45,
+        },
+        ...swoopTrain('order-drone', 4, 'left', 411, 1.22 + endlessLoop * 0.45),
+      ],
+    },
+    {
+      time: 45.6,
+      triggered: false,
+      spawn: ({ endlessLoop }) => [
+        {
+          kind: 'delivery-van',
+          x: laneCenterX(0),
+          y: -48,
+          lane: 0,
           hpMult: 1.25 + endlessLoop * 0.45,
         },
         {
           kind: 'delivery-van',
           x: laneCenterX(1),
-          y: -80,
+          y: -76,
           lane: 1,
+          dropsArch: true,
+          dropsPower: true,
+          hpMult: 1.25 + endlessLoop * 0.45,
+        },
+        {
+          kind: 'delivery-van',
+          x: laneCenterX(2),
+          y: -48,
+          lane: 2,
           dropsSoda: true,
           hpMult: 1.25 + endlessLoop * 0.45,
+        },
+        ...flankPair('order-drone', 180, 412, 1.22 + endlessLoop * 0.45),
+      ],
+    },
+    {
+      time: 49.5,
+      triggered: false,
+      spawn: ({ endlessLoop }) => [
+        {
+          kind: 'toll-barrier',
+          x: 110,
+          y: -44,
+          tollGroupId: 4106,
+          motion: 'straight',
+          hpMult: 1.25 + endlessLoop * 0.45,
+        },
+        {
+          kind: 'toll-barrier',
+          x: 430,
+          y: -44,
+          tollGroupId: 4106,
+          motion: 'straight',
+          dropsArch: true,
+          hpMult: 1.25 + endlessLoop * 0.45,
+        },
+        {
+          kind: 'elite-slug',
+          x: 150,
+          y: -58,
+          hpMult: 1.28 + endlessLoop * 0.45,
+        },
+        {
+          kind: 'elite-slug',
+          x: GAME_W - 150,
+          y: -58,
+          dropsSoda: true,
+          hpMult: 1.28 + endlessLoop * 0.45,
+        },
+        {
+          kind: 'hauler',
+          x: GAME_W / 2,
+          y: -82,
+          dropsArch: true,
+          dropsIce: true,
+          motion: 'sine',
+          hpMult: 1.3 + endlessLoop * 0.45,
         },
       ],
     },
@@ -642,10 +731,11 @@ export function buildTlbSprintWaves(): WaveEvent[] {
           dropsSoda: true,
           hpMult: 1.15 + endlessLoop * 0.45,
         },
+        ...flankPair('elite-slug', 165, 452, 1.2 + endlessLoop * 0.45),
       ],
     },
     {
-      time: 3.4,
+      time: 5.2,
       triggered: false,
       spawn: ({ endlessLoop }) => [
         {
@@ -665,6 +755,7 @@ export function buildTlbSprintWaves(): WaveEvent[] {
           dropsArch: true,
           hpMult: 1.2 + endlessLoop * 0.45,
         },
+        ...swoopTrain('order-drone', 5, 'left', 453, 1.2 + endlessLoop * 0.45),
         {
           kind: 'hauler',
           x: GAME_W / 2,
@@ -677,9 +768,22 @@ export function buildTlbSprintWaves(): WaveEvent[] {
       ],
     },
     {
-      time: 6.0,
+      time: 9.6,
       triggered: false,
       spawn: ({ endlessLoop }) => [
+        {
+          kind: 'flare-mirror',
+          x: 115,
+          y: -52,
+          hpMult: 1.18 + endlessLoop * 0.45,
+        },
+        {
+          kind: 'flare-mirror',
+          x: GAME_W - 115,
+          y: -52,
+          dropsIce: true,
+          hpMult: 1.18 + endlessLoop * 0.45,
+        },
         {
           kind: 'delivery-van',
           x: laneCenterX(0),
@@ -700,13 +804,12 @@ export function buildTlbSprintWaves(): WaveEvent[] {
           kind: 'cheese-guard',
           x: laneCenterX(1),
           y: -66,
-          dropsIce: true,
           hpMult: 1.2 + endlessLoop * 0.45,
         },
       ],
     },
     {
-      time: 8.5,
+      time: 14.0,
       triggered: false,
       spawn: ({ endlessLoop }) => [
         {
@@ -726,23 +829,203 @@ export function buildTlbSprintWaves(): WaveEvent[] {
           dropsArch: true,
           hpMult: 1.25 + endlessLoop * 0.45,
         },
-        ...flankPair('order-drone', 170, 452, 1.2 + endlessLoop * 0.45),
+        ...squadRow('cone', 5, -36, 18, 454, 'straight', 1.22 + endlessLoop * 0.45),
+        ...flankPair('order-drone', 175, 455, 1.2 + endlessLoop * 0.45),
       ],
     },
     {
-      time: 10.8,
+      time: 18.0,
       triggered: false,
       spawn: ({ endlessLoop }) => [
-        ...squadRow('order-drone', 4, -36, 16, 453, 'sine', 1.25 + endlessLoop * 0.45),
+        {
+          kind: 'elite-slug',
+          x: 145,
+          y: -50,
+          hpMult: 1.25 + endlessLoop * 0.45,
+        },
+        {
+          kind: 'elite-slug',
+          x: GAME_W - 145,
+          y: -50,
+          dropsSoda: true,
+          hpMult: 1.25 + endlessLoop * 0.45,
+        },
+        {
+          kind: 'cheese-guard',
+          x: 100,
+          y: -76,
+          hpMult: 1.25 + endlessLoop * 0.45,
+        },
+        {
+          kind: 'cheese-guard',
+          x: GAME_W - 100,
+          y: -76,
+          hpMult: 1.25 + endlessLoop * 0.45,
+        },
         {
           kind: 'hauler',
           x: GAME_W / 2,
-          y: -78,
+          y: -84,
           dropsArch: true,
-          dropsSoda: true,
+          dropsPower: true,
           motion: 'sine',
           hpMult: 1.3 + endlessLoop * 0.45,
         },
+      ],
+    },
+    // Stage 5 Mid-Boss!
+    {
+      time: 21.8,
+      triggered: false,
+      spawn: ({ endlessLoop }) => [
+        {
+          kind: 'elite-slug',
+          x: GAME_W / 2,
+          y: -82,
+          isMidBoss: true,
+          motion: 'midboss',
+          hpMult: 9.8 + endlessLoop * 3.2,
+          dropsArch: true,
+          dropsPower: true,
+          dropsSoda: true,
+          dropsIce: true,
+        },
+        ...flankPair('order-drone', 205, 456, 1.22 + endlessLoop * 0.45),
+      ],
+    },
+    {
+      time: 30.0,
+      triggered: false,
+      spawn: ({ endlessLoop }) => [
+        {
+          kind: 'toll-barrier',
+          x: 120,
+          y: -44,
+          tollGroupId: 4503,
+          motion: 'straight',
+          hpMult: 1.25 + endlessLoop * 0.45,
+        },
+        {
+          kind: 'toll-barrier',
+          x: 420,
+          y: -44,
+          tollGroupId: 4503,
+          motion: 'straight',
+          dropsArch: true,
+          hpMult: 1.25 + endlessLoop * 0.45,
+        },
+        {
+          kind: 'delivery-van',
+          x: laneCenterX(0),
+          y: -62,
+          lane: 0,
+          hpMult: 1.25 + endlessLoop * 0.45,
+        },
+        {
+          kind: 'delivery-van',
+          x: laneCenterX(2),
+          y: -62,
+          lane: 2,
+          dropsSoda: true,
+          hpMult: 1.25 + endlessLoop * 0.45,
+        },
+        {
+          kind: 'flare-mirror',
+          x: GAME_W / 2,
+          y: -56,
+          hpMult: 1.25 + endlessLoop * 0.45,
+        },
+      ],
+    },
+    {
+      time: 34.2,
+      triggered: false,
+      spawn: ({ endlessLoop }) => [
+        ...swoopTrain('order-drone', 5, 'left', 457, 1.25 + endlessLoop * 0.45),
+        ...swoopTrain('order-drone', 5, 'right', 458, 1.25 + endlessLoop * 0.45),
+        {
+          kind: 'elite-slug',
+          x: 180,
+          y: -64,
+          hpMult: 1.28 + endlessLoop * 0.45,
+        },
+        {
+          kind: 'elite-slug',
+          x: GAME_W - 180,
+          y: -64,
+          dropsArch: true,
+          hpMult: 1.28 + endlessLoop * 0.45,
+        },
+      ],
+    },
+    {
+      time: 38.0,
+      triggered: false,
+      spawn: ({ endlessLoop }) => [
+        {
+          kind: 'toll-barrier',
+          x: 150,
+          y: -44,
+          tollGroupId: 4504,
+          motion: 'straight',
+          hpMult: 1.28 + endlessLoop * 0.45,
+        },
+        {
+          kind: 'toll-barrier',
+          x: 390,
+          y: -44,
+          tollGroupId: 4504,
+          motion: 'straight',
+          dropsIce: true,
+          hpMult: 1.28 + endlessLoop * 0.45,
+        },
+        {
+          kind: 'cheese-guard',
+          x: 115,
+          y: -50,
+          hpMult: 1.28 + endlessLoop * 0.45,
+        },
+        {
+          kind: 'cheese-guard',
+          x: GAME_W - 115,
+          y: -50,
+          dropsSoda: true,
+          hpMult: 1.28 + endlessLoop * 0.45,
+        },
+        {
+          kind: 'delivery-van',
+          x: laneCenterX(1),
+          y: -78,
+          lane: 1,
+          dropsArch: true,
+          hpMult: 1.28 + endlessLoop * 0.45,
+        },
+      ],
+    },
+    {
+      time: 41.6,
+      triggered: false,
+      spawn: ({ endlessLoop }) => [
+        ...squadRow('elite-slug', 3, -42, 16, 459, 'straight', 1.3 + endlessLoop * 0.45, {
+          dropsSoda: true,
+        }),
+        {
+          kind: 'hauler',
+          x: 120,
+          y: -74,
+          dropsArch: true,
+          motion: 'sine',
+          hpMult: 1.32 + endlessLoop * 0.45,
+        },
+        {
+          kind: 'hauler',
+          x: GAME_W - 120,
+          y: -74,
+          dropsIce: true,
+          motion: 'sine',
+          hpMult: 1.32 + endlessLoop * 0.45,
+        },
+        ...flankPair('flare-mirror', 165, 460, 1.25 + endlessLoop * 0.45),
       ],
     },
   ];
@@ -783,7 +1066,7 @@ export const STAGES: StageConfig[] = [
     index: 3,
     startLy: 1.85,
     endLy: 0.5,
-    durationSec: 48,
+    durationSec: 54,
     bossKind: 'drive-thru-boss',
     hasHeatwave: false,
     bgm: 'stage4',
@@ -899,8 +1182,8 @@ export function createBoss(kind: BossKind, stageIndex: number, endlessLoop: numb
     };
   }
   if (kind === 'drive-thru-boss') {
-    const maxHp = Math.round(12500 * scale);
-    const hornHp = Math.round(2400 * scale);
+    const maxHp = Math.round(16500 * scale);
+    const hornHp = Math.round(2600 * scale);
     const parts: BossPart[] = [
       {
         id: 'horn-l',
@@ -938,7 +1221,7 @@ export function createBoss(kind: BossKind, stageIndex: number, endlessLoop: numb
       hp: maxHp,
       maxHp,
       phase: 1,
-      totalPhases: 2,
+      totalPhases: 3,
       age: 0,
       patternTimer: 0.75,
       burstIndex: 0,

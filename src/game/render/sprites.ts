@@ -1464,8 +1464,35 @@ export class ComicRenderer {
         pctx.fillStyle = '#5F6C82';
         pctx.fillRect(Math.min(x, tx), ty - 2, Math.abs(x - tx), 4);
       }
+      if (Math.abs(b.x - b.targetX) > 10) {
+        const txTarget = Math.max(8, Math.min(PIX_W - 8, px(b.targetX)));
+        const tyTarget = y - 26;
+        const snapFlash = (Math.floor(time * 16) & 1) === 0;
+        const snapCol = snapFlash ? '#63F2FF' : '#FFC928';
+        const accentCol = snapFlash ? '#FFC928' : '#FFF6D6';
+        pctx.fillStyle = '#130D24';
+        pctx.fillRect(txTarget - 7, tyTarget - 4, 3, 9);
+        pctx.fillRect(txTarget + 4, tyTarget - 4, 3, 9);
+        pctx.fillRect(txTarget - 4, tyTarget - 2, 8, 5);
+        pctx.fillStyle = snapCol;
+        pctx.fillRect(txTarget - 6, tyTarget - 3, 1, 7);
+        pctx.fillRect(txTarget - 5, tyTarget - 3, 2, 1);
+        pctx.fillRect(txTarget - 5, tyTarget + 3, 2, 1);
+        pctx.fillRect(txTarget + 5, tyTarget - 3, 1, 7);
+        pctx.fillRect(txTarget + 3, tyTarget - 3, 2, 1);
+        pctx.fillRect(txTarget + 3, tyTarget + 3, 2, 1);
+        pctx.fillStyle = accentCol;
+        pctx.fillRect(txTarget - 3, tyTarget - 1, 2, 2);
+        pctx.fillRect(txTarget + 1, tyTarget - 1, 2, 2);
+        pctx.fillRect(txTarget - 1, tyTarget + 1, 2, 2);
+      }
       if (b.phase >= 2) {
         drawPxRing(pctx, x, y, 42, '#FFC928', true, Math.floor(time * 12));
+      }
+      if (b.phase >= 3) {
+        const pulse = Math.floor(time * 12) & 1;
+        drawPxRing(pctx, x, y, 46 + pulse, '#FF4D3D', false);
+        drawPxRing(pctx, x, y, 49, '#63F2FF', true, -Math.floor(time * 14));
       }
       this.drawBlit(
         pctx,

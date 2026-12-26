@@ -41,6 +41,7 @@ export interface BossStepCallbacks {
   onLaserHitTarget: (targetIndex: number, target: BossTarget) => void;
   onStageClear: () => void;
   onHeatwavePulse?: () => void;
+  onSpawnDriveThruGate?: (xLeft: number, xRight: number, groupId: number) => void;
 }
 
 export interface BossHitCallbacks {
@@ -81,6 +82,8 @@ export function nextBossPhaseFloor(b: BossState): number {
   if (b.totalPhases === 4 && b.phase === 3) return Math.ceil(b.maxHp * 0.22);
   return 0;
 }
+
+export const DRIVE_THRU_WINDOW_X = [118, 270, 422] as const;
 
 const LANE_CENTERS = [90, 270, 450] as const;
 
@@ -148,7 +151,17 @@ export function updateBossState(
     b.x = GAME_W / 2 + Math.sin(b.age * (0.85 + b.phase * 0.22)) * 138;
     b.y = b.targetY + Math.sin(b.age * 1.45) * 16;
   } else if (b.kind === 'drive-thru-boss') {
-    b.x = GAME_W / 2 + Math.sin(b.age * (0.9 + b.phase * 0.25)) * 150;
+    const seq =
+      b.phase === 1
+        ? ([1, 0, 2, 1, 2, 0] as const)
+        : b.phase === 2
+          ? ([0, 2, 1, 2, 0, 1] as const)
+          : ([0, 1, 2, 1] as const);
+    const seqIdx =
+      b.phase === 3 ? b.burstIndex % seq.length : Math.floor(b.burstIndex / 2) % seq.length;
+    b.targetX = DRIVE_THRU_WINDOW_X[seq[seqIdx]];
+    b.x += (b.targetX - b.x) * Math.min(1, dt * (b.phase === 3 ? 6.2 : 4.8));
+    b.y = b.targetY + Math.sin(b.age * 2.4) * 8;
   } else {
     b.x = GAME_W / 2 + Math.sin(b.age * (0.82 + b.phase * 0.24)) * 130;
   }
@@ -181,7 +194,7 @@ export function updateBossState(
       cb.setShakeMag(11);
       cb.setScreenFlash(0.5);
       cb.playSfx('ipo');
-      cb.speak('s3_boss_p3', 4.2);
+      cb.speak(b.kind === 'drive-thru-boss' ? 's4_boss_p3' : 's3_boss_p3', 4.2);
     }
   } else if (b.totalPhases === 4) {
     if (b.phase === 1 && ratio <= 0.75) {
@@ -223,36 +236,41 @@ export function updateBossState(
       const isEmperor = b.kind === 'emperor-boss';
       const isTlb = b.kind === 'tlb-fortress';
       const isDriveThru = b.kind === 'drive-thru-boss';
-      pt.fireTimer = isTlb
-        ? b.phase >= 3
-          ? 1.15
-          : 1.42
-        : isDriveThru
-          ? b.phase >= 2
-            ? 1.25
-            : 1.52
+      const tx = b.x + pt.offsetX;
+      const ty = b.y + pt.offsetY;
+      if (isDriveThru) {
+        pt.fireTimer = b.phase >= 3 ? 1.4 : b.phase === 2 ? 1.55 : 1.75;
+        const angles =
+          pt.id === 'horn-l'
+            ? [Math.PI * 0.5 + 0.16, Math.PI * 0.5 + 0.42]
+            : [Math.PI * 0.5 - 0.16, Math.PI * 0.5 - 0.42];
+        for (const a of angles) {
+          cb.spawnBullet('cone-shot', tx, ty + 10, Math.cos(a) * 198, Math.sin(a) * 198, 6);
+        }
+      } else {
+        pt.fireTimer = isTlb
+          ? b.phase >= 3
+            ? 1.15
+            : 1.42
           : isEmperor
             ? b.phase >= 2
               ? 1.3
               : 1.62
             : 1.5;
-      const tx = b.x + pt.offsetX;
-      const ty = b.y + pt.offsetY;
-      const target = pickNearestTarget(tx, ty, targets);
-      if (target) {
-        const a = Math.atan2(target.y - ty, target.x - tx);
-        const speed = isTlb ? 222 : isDriveThru ? 208 : isEmperor ? 204 : 192;
-        const style: BulletStyle =
-          isTlb && pt.id === 'tlb-core'
-            ? 'ketchup'
-            : isDriveThru
-              ? 'cone-shot'
+        const target = pickNearestTarget(tx, ty, targets);
+        if (target) {
+          const a = Math.atan2(target.y - ty, target.x - tx);
+          const speed = isTlb ? 222 : isEmperor ? 204 : 192;
+          const style: BulletStyle =
+            isTlb && pt.id === 'tlb-core'
+              ? 'ketchup'
               : isEmperor || isTlb
                 ? 'orb-red'
                 : 'orb-orange';
-        const spread = isTlb && b.phase >= 3 ? [-0.28, 0, 0.28] : [-0.26, 0.26];
-        for (const d of spread) {
-          cb.spawnBullet(style, tx, ty + 10, Math.cos(a + d) * speed, Math.sin(a + d) * speed, 6);
+          const spread = isTlb && b.phase >= 3 ? [-0.28, 0, 0.28] : [-0.26, 0.26];
+          for (const d of spread) {
+            cb.spawnBullet(style, tx, ty + 10, Math.cos(a + d) * speed, Math.sin(a + d) * speed, 6);
+          }
         }
       }
     }
@@ -359,43 +377,70 @@ export function updateBossState(
       }
     } else if (b.kind === 'drive-thru-boss') {
       if (b.phase === 1) {
-        b.patternTimer = 0.98;
-        for (let i = -2; i <= 2; i++) {
-          cb.spawnBullet(
-            'cone-shot',
-            b.x,
-            b.y + 22,
-            Math.cos(aim + i * 0.2) * 228,
-            Math.sin(aim + i * 0.2) * 228,
-            6,
+        // Phase 1: Menu-Receipt Curtain & Window Order Columns
+        b.patternTimer = 1.08;
+        if (b.burstIndex % 2 === 0) {
+          const safeLane = (Math.floor(b.burstIndex / 2) * 2) % 3;
+          for (let x = 34; x <= 506; x += 36) {
+            if (Math.abs(x - LANE_CENTERS[safeLane]) < 68) continue;
+            cb.spawnBullet('cheese-ring', x, b.y + 20, 0, 168, 6);
+          }
+        } else {
+          cb.spawnBullet('ketchup', b.x - 32, b.y + 22, 0, 228, 6);
+          cb.spawnBullet('ketchup', b.x, b.y + 26, 0, 252, 6);
+          cb.spawnBullet('ketchup', b.x + 32, b.y + 22, 0, 228, 6);
+          cb.spawnBullet('cone-shot', b.x - 40, b.y + 18, -68, 210, 6);
+          cb.spawnBullet('cone-shot', b.x + 40, b.y + 18, 68, 210, 6);
+        }
+        if (b.burstIndex % 3 === 0 && b.laserState === 'idle') {
+          b.laserState = 'warn';
+          b.laserTimer = 0.85;
+          b.laserX = snapToLaneCenter(b.targetX);
+        }
+      } else if (b.phase === 2) {
+        // Phase 2: Diagonal Toll-Boom Sweeps & Boss-Deployed Dashable Toll Gate
+        b.patternTimer = 0.96;
+        const dir = b.burstIndex % 2 === 0 ? 1 : -1;
+        for (let t = 0; t <= 5; t++) {
+          const x = dir > 0 ? 48 + t * 88 : GAME_W - 48 - t * 88;
+          cb.spawnBullet('cone-shot', x, b.y + 18, dir * 32, 162 + t * 18, 6);
+        }
+        if (b.burstIndex % 4 === 2) {
+          const leftGate = ((b.burstIndex - 2) / 4) % 2 === 0;
+          cb.onSpawnDriveThruGate?.(
+            leftGate ? 105 : 245,
+            leftGate ? 295 : 435,
+            9400 + b.burstIndex,
           );
+        }
+        if (b.burstIndex % 2 === 1) {
+          cb.spawnBullet('ketchup', b.x - 24, b.y + 22, 0, 236, 6);
+          cb.spawnBullet('ketchup', b.x + 24, b.y + 22, 0, 236, 6);
+        }
+        if (b.burstIndex % 3 === 0 && b.laserState === 'idle') {
+          b.laserState = 'warn';
+          b.laserTimer = 0.84;
+          b.laserX = aimTarget ? snapToLaneCenter(aimTarget.x) : LANE_CENTERS[b.burstIndex % 3];
+        }
+      } else {
+        // Phase 3: Rush-Hour 3-Lane Wave Cascade & Shifting Safe-Slot Gate Bars
+        b.patternTimer = 0.8;
+        cb.spawnBullet('ketchup', b.x - 26, b.y + 22, 0, 190, 6);
+        cb.spawnBullet('ketchup', b.x, b.y + 26, 0, 235, 6);
+        cb.spawnBullet('ketchup', b.x + 26, b.y + 22, 0, 275, 6);
+        cb.spawnBullet('cone-shot', b.x - 36, b.y + 18, -58, 205, 6);
+        cb.spawnBullet('cone-shot', b.x + 36, b.y + 18, 58, 205, 6);
+        if (b.burstIndex % 2 === 0) {
+          const safeLane = Math.floor(b.burstIndex / 2) % 3;
+          for (let x = 34; x <= 506; x += 38) {
+            if (Math.abs(x - LANE_CENTERS[safeLane]) < 62) continue;
+            cb.spawnBullet('cheese-ring', x, b.y + 20, 0, 186, 6);
+          }
         }
         if (b.burstIndex % 3 === 0 && b.laserState === 'idle') {
           b.laserState = 'warn';
           b.laserTimer = 0.82;
-          b.laserX = aimTarget ? snapToLaneCenter(aimTarget.x) : LANE_CENTERS[b.burstIndex % 3];
-        }
-      } else {
-        b.patternTimer = 0.84;
-        cb.spawnBullet('arch-boom', b.x - 48, b.y + 10, -74, 200, 11);
-        cb.spawnBullet('arch-boom', b.x + 48, b.y + 10, 74, 200, 11);
-        const count = 12;
-        const baseA = b.burstIndex * 0.25;
-        for (let i = 0; i < count; i++) {
-          const a = baseA + (i / count) * Math.PI * 2;
-          cb.spawnBullet('orb-orange', b.x, b.y + 10, Math.cos(a) * 192, Math.sin(a) * 192, 6);
-        }
-        if (b.burstIndex % 2 === 0) {
-          for (const d of [-0.2, 0, 0.2]) {
-            cb.spawnBullet(
-              'ketchup',
-              b.x,
-              b.y + 24,
-              Math.cos(aim + d) * 248,
-              Math.sin(aim + d) * 248,
-              6,
-            );
-          }
+          b.laserX = LANE_CENTERS[Math.floor(b.burstIndex / 3) % 3];
         }
       }
     } else if (b.kind === 'tlb-fortress') {
@@ -646,8 +691,12 @@ export function resolveBulletHitBoss(
     const dmgMult =
       b.kind === 'tlb-fortress' && tlbOuterAlive
         ? 0.5
-        : b.kind === 'drive-thru-boss' && aliveTurrets > 0
-          ? 0.65
+        : b.kind === 'drive-thru-boss'
+          ? aliveTurrets === 2
+            ? 0.6
+            : aliveTurrets === 1
+              ? 0.8
+              : 1
           : b.kind === 'burger-boss' && aliveTurrets > 0
             ? 0.55
             : b.kind === 'emperor-boss'

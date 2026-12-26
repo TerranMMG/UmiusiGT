@@ -642,6 +642,10 @@ export const ZH_DICT: I18nDict = {
       speaker: 'slug-boss',
       text: '请到一号窗取餐——顺便把你们的可乐冰扣下当“星际免排队套餐”！',
     },
+    s4_boss_p3: {
+      speaker: 'slug-boss',
+      text: '全窗口爆单啦！一号二号三号车道全线设卡，加急外卖弹幕全速出餐！',
+    },
     midboss_4: {
       speaker: 'pigeon',
       text: '外卖车队值班长拿招牌堵收费闸？冲刺直接穿过去，闪人，咕！',

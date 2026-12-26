@@ -99,12 +99,12 @@ export function updateEnemyMotion(
     e.x += Math.sin(e.age * 1.3 + e.id) * 28 * speedMult * dt;
   } else if (e.kind === 'order-drone') {
     const hoverY = 135 + (e.id % 3) * 44;
-    if (e.y < hoverY || e.age > 3.8) {
+    if (e.y < hoverY || e.age > 5.4) {
       e.y += e.vy * speedMult * dt;
     }
     e.x += Math.sin(e.age * 2.1 + e.id) * 42 * speedMult * dt;
   } else if (e.kind === 'delivery-van') {
-    e.y += e.vy * 1.15 * speedMult * dt;
+    e.y += e.vy * 0.96 * speedMult * dt;
   } else if (e.kind === 'toll-barrier') {
     e.y += e.vy * 0.92 * speedMult * dt;
   } else {

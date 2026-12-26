@@ -8,7 +8,12 @@ import {
   saveScore,
   saveSettings,
 } from '../src/game/storage.ts';
-import { nextBossPhaseFloor, resolveBulletHitBoss, updateBossState } from '../src/game/systems/bosses.ts';
+import {
+  DRIVE_THRU_WINDOW_X,
+  nextBossPhaseFloor,
+  resolveBulletHitBoss,
+  updateBossState,
+} from '../src/game/systems/bosses.ts';
 import { getDailyConfig } from '../src/game/systems/daily.ts';
 import { DEFAULT_DIP_SETTINGS } from '../src/game/systems/dip.ts';
 import {
@@ -38,7 +43,7 @@ import {
   buildTlbSprintWaves,
   createBoss,
 } from '../src/game/systems/stages.ts';
-import type { BossState, Bullet } from '../src/game/types.ts';
+import type { BossState, Bullet, BulletStyle, DialogueKey } from '../src/game/types.ts';
 
 function makeBullet(x: number, y: number, damage = 100): Bullet {
   return {
@@ -425,9 +430,11 @@ test('STAGES includes Stage 4 with valid metadata and ascending waves covering n
   assert.equal(stage4.index, 3);
   assert.equal(stage4.bgm, 'stage4');
   assert.equal(stage4.bossKind, 'drive-thru-boss');
+  assert.equal(stage4.durationSec, 54);
+  assert.equal(RETURN_SECTORS[2].durationSec, 54);
 
   const waves = stage4.waves();
-  assert.ok(waves.length >= 6);
+  assert.ok(waves.length >= 12, `Stage 4 wave count ${waves.length} should be >= 12`);
 
   let prevTime = -1;
   let sawOrderDrone = false;
@@ -456,23 +463,50 @@ test('STAGES includes Stage 4 with valid metadata and ascending waves covering n
   assert.equal(sawOrderDrone, true, 'Stage 4 should spawn order-drone');
   assert.equal(sawDeliveryVan, true, 'Stage 4 should spawn delivery-van');
   assert.equal(sawMidBoss, true, 'Stage 4 should include a mid-boss');
-  assert.ok(tollGroups.size > 0, 'Stage 4 should spawn toll-barrier groups');
+  assert.equal(tollGroups.size, 6, 'Stage 4 should spawn 6 paired toll-barrier groups');
   for (const [groupId, count] of tollGroups.entries()) {
     assert.equal(count, 2, `tollGroupId ${groupId} should spawn a paired toll-barrier`);
   }
 });
 
-test('buildTlbSprintWaves has ascending timestamps under 14s and non-empty waves', () => {
+test('buildTlbSprintWaves has >= 10 ascending waves under 46s covering mid-boss, paired toll barriers, and new enemies', () => {
+  assert.equal(RETURN_SECTORS[3].durationSec, 46);
+
   const waves = buildTlbSprintWaves();
-  assert.ok(waves.length > 0);
+  assert.ok(waves.length >= 10, `TLB sprint wave count ${waves.length} should be >= 10`);
 
   let prevTime = -1;
+  let sawMidBoss = false;
+  let sawFlareMirror = false;
+  let sawDeliveryVan = false;
+  let sawOrderDrone = false;
+  const tollGroups = new Map<number, number>();
+
   for (const wave of waves) {
     assert.ok(wave.time > prevTime, `TLB sprint wave time ${wave.time} should exceed ${prevTime}`);
-    assert.ok(wave.time < 14, `TLB sprint wave time ${wave.time} should be < 14`);
+    assert.ok(wave.time < 46, `TLB sprint wave time ${wave.time} should be < 46`);
     prevTime = wave.time;
     const specs = wave.spawn({ endlessLoop: 0 });
     assert.ok(specs.length > 0);
+
+    for (const spec of specs) {
+      if (spec.isMidBoss) sawMidBoss = true;
+      if (spec.kind === 'flare-mirror') sawFlareMirror = true;
+      if (spec.kind === 'delivery-van') sawDeliveryVan = true;
+      if (spec.kind === 'order-drone') sawOrderDrone = true;
+      if (spec.kind === 'toll-barrier' && spec.tollGroupId !== undefined) {
+        tollGroups.set(spec.tollGroupId, (tollGroups.get(spec.tollGroupId) ?? 0) + 1);
+      }
+    }
+  }
+
+  assert.equal(sawMidBoss, true, 'Stage 5 should include a mid-boss');
+  assert.equal(sawFlareMirror, true, 'Stage 5 should spawn flare-mirror');
+  assert.equal(sawDeliveryVan, true, 'Stage 5 should spawn delivery-van');
+  assert.equal(sawOrderDrone, true, 'Stage 5 should spawn order-drone');
+  assert.ok(tollGroups.size > 0, 'Stage 5 should spawn paired toll-barrier groups');
+  for (const [groupId, count] of tollGroups.entries()) {
+    assert.equal(count, 2, `tollGroupId ${groupId} should spawn a paired toll-barrier`);
   }
 });
 
@@ -484,17 +518,17 @@ test('ENEMY_STATS includes order-drone, delivery-van, and toll-barrier with exac
 
 test('createBoss constructs drive-thru-boss and tlb-fortress with expected HP, phases, and parts', () => {
   const driveThru = createBoss('drive-thru-boss', 3, 0);
-  assert.equal(driveThru.maxHp, 12500);
-  assert.equal(driveThru.hp, 12500);
-  assert.equal(driveThru.totalPhases, 2);
+  assert.equal(driveThru.maxHp, 16500);
+  assert.equal(driveThru.hp, 16500);
+  assert.equal(driveThru.totalPhases, 3);
   assert.equal(driveThru.parts.length, 2);
   assert.deepEqual(
     driveThru.parts.map((p) => p.id),
     ['horn-l', 'horn-r'],
   );
   for (const horn of driveThru.parts) {
-    assert.equal(horn.maxHp, 2400);
-    assert.equal(horn.hp, 2400);
+    assert.equal(horn.maxHp, 2600);
+    assert.equal(horn.hp, 2600);
   }
 
   const tlb = createBoss('tlb-fortress', 3, 0);
@@ -771,6 +805,8 @@ test('boss laser warning durations are fair (>= 0.78s) across burger, emperor, d
     { kind: 'emperor-boss', stageIndex: 2, phase: 2, hpRatio: 0.6 },
     { kind: 'emperor-boss', stageIndex: 2, phase: 3, hpRatio: 0.25 },
     { kind: 'drive-thru-boss', stageIndex: 3, phase: 1, hpRatio: 1.0 },
+    { kind: 'drive-thru-boss', stageIndex: 3, phase: 2, hpRatio: 0.55 },
+    { kind: 'drive-thru-boss', stageIndex: 3, phase: 3, hpRatio: 0.25 },
     { kind: 'tlb-fortress', stageIndex: 3, phase: 2, hpRatio: 0.7 },
     { kind: 'tlb-fortress', stageIndex: 3, phase: 3, hpRatio: 0.45 },
   ];
@@ -803,4 +839,188 @@ test('boss laser warning durations are fair (>= 0.78s) across burger, emperor, d
       `${c.kind} phase ${c.phase} should enter laserState === 'warn'`,
     );
   }
+});
+
+// ---------------------------------------------------------------------------
+// 7. Redesigned drive-thru-boss mechanics
+// ---------------------------------------------------------------------------
+
+test('drive-thru-boss snaps strictly between DRIVE_THRU_WINDOW_X positions across bursts', () => {
+  const cb = makeNoopBossStepCallbacks();
+  const targets = [{ x: 270, y: 560, iframeTimer: 0 }];
+  const boss = centerBossForTest(createBoss('drive-thru-boss', 3, 0));
+  const allowed = new Set<number>(DRIVE_THRU_WINDOW_X);
+  const visited = new Set<number>();
+
+  boss.patternTimer = 0;
+  for (let step = 0; step < 600; step++) {
+    updateBossState(boss, 0.016, targets, cb);
+    assert.equal(
+      allowed.has(boss.targetX),
+      true,
+      `drive-thru-boss targetX=${boss.targetX} should be in DRIVE_THRU_WINDOW_X`,
+    );
+    visited.add(boss.targetX);
+  }
+
+  assert.equal(visited.size, 3, 'drive-thru-boss should visit all 3 DRIVE_THRU_WINDOW_X positions');
+  for (const wx of DRIVE_THRU_WINDOW_X) {
+    assert.equal(visited.has(wx), true, `drive-thru-boss should visit window X=${wx}`);
+  }
+});
+
+test('drive-thru-boss emits zero recycled arch-boom/orb-orange bullets across all 3 phases', () => {
+  const targets = [{ x: 270, y: 560, iframeTimer: 0 }];
+  const styles = new Set<BulletStyle>();
+  const cb = {
+    ...makeNoopBossStepCallbacks(),
+    spawnBullet: (style: BulletStyle) => {
+      styles.add(style);
+    },
+  };
+
+  const phases: Array<{ phase: number; hpRatio: number }> = [
+    { phase: 1, hpRatio: 1.0 },
+    { phase: 2, hpRatio: 0.55 },
+    { phase: 3, hpRatio: 0.25 },
+  ];
+
+  for (const p of phases) {
+    const boss = centerBossForTest(createBoss('drive-thru-boss', 3, 0));
+    boss.phase = p.phase;
+    boss.hp = Math.ceil(boss.maxHp * p.hpRatio);
+    boss.patternTimer = 0;
+    boss.burstIndex = 0;
+    for (let step = 0; step < 400; step++) {
+      updateBossState(boss, 0.016, targets, cb);
+    }
+  }
+
+  assert.equal(styles.has('arch-boom'), false, 'drive-thru-boss should not emit arch-boom');
+  assert.equal(styles.has('orb-orange'), false, 'drive-thru-boss should not emit orb-orange');
+  assert.equal(styles.has('cheese-ring'), true, 'drive-thru-boss should emit cheese-ring');
+  assert.equal(styles.has('ketchup'), true, 'drive-thru-boss should emit ketchup');
+  assert.equal(styles.has('cone-shot'), true, 'drive-thru-boss should emit cone-shot');
+});
+
+test('drive-thru-boss Phase 1 menu-receipt curtain leaves a navigable gap >= 100px', () => {
+  const targets = [{ x: 270, y: 560, iframeTimer: 0 }];
+  const captureCurtain = (preBurstIndex: number): number[] => {
+    const curtainX: number[] = [];
+    const cb = {
+      ...makeNoopBossStepCallbacks(),
+      spawnBullet: (style: BulletStyle, x: number, _y: number, vx: number, vy: number) => {
+        if (style === 'cheese-ring' && vx === 0 && vy === 168) {
+          curtainX.push(x);
+        }
+      },
+    };
+    const boss = centerBossForTest(createBoss('drive-thru-boss', 3, 0));
+    boss.phase = 1;
+    boss.burstIndex = preBurstIndex;
+    boss.patternTimer = 0;
+    updateBossState(boss, 0.016, targets, cb);
+    return curtainX.sort((a, b) => a - b);
+  };
+
+  // burstIndex 3 -> 4 yields safeLane 1 (center), giving an interior gap between bullets
+  const centerCurtain = captureCurtain(3);
+  assert.ok(centerCurtain.length >= 6, 'expected Phase 1 even burst to spawn a horizontal cheese-ring curtain');
+  let maxAdjacentGap = 0;
+  for (let i = 1; i < centerCurtain.length; i++) {
+    maxAdjacentGap = Math.max(maxAdjacentGap, centerCurtain[i] - centerCurtain[i - 1]);
+  }
+  assert.ok(maxAdjacentGap >= 100, `largest adjacent horizontal gap (${maxAdjacentGap}px) should be >= 100px`);
+
+  // burstIndex 1 -> 2 (right lane) and 5 -> 6 (left lane) also leave >= 100px navigable openings within [0, 540]
+  for (const preIdx of [1, 5]) {
+    const pts = [0, ...captureCurtain(preIdx), 540];
+    let maxOpening = 0;
+    for (let i = 1; i < pts.length; i++) {
+      maxOpening = Math.max(maxOpening, pts[i] - pts[i - 1]);
+    }
+    assert.ok(maxOpening >= 100, `burst ${preIdx + 1} curtain max opening (${maxOpening}px) should be >= 100px`);
+  }
+});
+
+test('drive-thru-boss Phase 2 invokes onSpawnDriveThruGate with valid arena bounds and unique groupIds', () => {
+  const targets = [{ x: 270, y: 560, iframeTimer: 0 }];
+  const gates: Array<{ xLeft: number; xRight: number; groupId: number }> = [];
+  const cb = {
+    ...makeNoopBossStepCallbacks(),
+    onSpawnDriveThruGate: (xLeft: number, xRight: number, groupId: number) => {
+      gates.push({ xLeft, xRight, groupId });
+    },
+  };
+
+  const boss = centerBossForTest(createBoss('drive-thru-boss', 3, 0));
+  boss.phase = 2;
+  boss.hp = Math.ceil(boss.maxHp * 0.55);
+  boss.burstIndex = 0;
+  boss.patternTimer = 0;
+
+  for (let step = 0; step < 600; step++) {
+    updateBossState(boss, 0.016, targets, cb);
+  }
+
+  assert.ok(gates.length >= 2, `expected >= 2 drive-thru gate spawns in Phase 2, got ${gates.length}`);
+  const uniqueGroupIds = new Set<number>();
+  for (const g of gates) {
+    assert.ok(g.xLeft > 0 && g.xLeft < g.xRight && g.xRight < 540, `invalid gate bounds: ${JSON.stringify(g)}`);
+    assert.equal(uniqueGroupIds.has(g.groupId), false, `duplicate gate groupId ${g.groupId}`);
+    uniqueGroupIds.add(g.groupId);
+  }
+});
+
+test('drive-thru-boss Phase 2 to Phase 3 transition invokes speak(s4_boss_p3)', () => {
+  const targets = [{ x: 270, y: 560, iframeTimer: 0 }];
+  const spoken: DialogueKey[] = [];
+  const cb = {
+    ...makeNoopBossStepCallbacks(),
+    speak: (key: DialogueKey) => {
+      spoken.push(key);
+    },
+  };
+
+  const boss = centerBossForTest(createBoss('drive-thru-boss', 3, 0));
+  boss.phase = 2;
+  boss.hp = Math.ceil(boss.maxHp * 0.33) + 10;
+  boss.patternTimer = 10;
+
+  updateBossState(boss, 0.016, targets, cb);
+  assert.equal(boss.phase, 2, 'should remain in Phase 2 above 33% HP floor');
+  assert.equal(spoken.includes('s4_boss_p3'), false);
+
+  boss.hp = Math.ceil(boss.maxHp * 0.33) - 1;
+  updateBossState(boss, 0.016, targets, cb);
+  assert.equal(boss.phase, 3, 'should transition to Phase 3 at/below 33% HP');
+  assert.equal(spoken.includes('s4_boss_p3'), true, 'should invoke cb.speak("s4_boss_p3", ...)');
+});
+
+test('resolveBulletHitBoss scales drive-thru-boss hull damage by alive horn count (0.6x / 0.8x / 1.0x)', () => {
+  const cb = makeNoopBossHitCallbacks();
+  const bulletDamage = 100;
+
+  const hitHull = (boss: BossState): number => {
+    const before = boss.hp;
+    const hit = resolveBulletHitBoss(boss, makeBullet(boss.x, boss.y, bulletDamage), false, cb);
+    assert.equal(hit, true);
+    return before - boss.hp;
+  };
+
+  // Both horns alive (at x ± 78) -> 60 dmg (0.6x)
+  const twoHorns = centerBossForTest(createBoss('drive-thru-boss', 3, 0));
+  assert.equal(hitHull(twoHorns), 60);
+
+  // One horn alive -> 80 dmg (0.8x)
+  const oneHorn = centerBossForTest(createBoss('drive-thru-boss', 3, 0));
+  oneHorn.parts.find((p) => p.id === 'horn-l')!.alive = false;
+  assert.equal(hitHull(oneHorn), 80);
+
+  // Zero horns alive -> 100 dmg (1.0x)
+  const zeroHorns = centerBossForTest(createBoss('drive-thru-boss', 3, 0));
+  for (const pt of zeroHorns.parts) {
+    pt.alive = false;
+  }
+  assert.equal(hitHull(zeroHorns), 100);
 });

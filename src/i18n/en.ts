@@ -642,6 +642,10 @@ export const EN_DICT: I18nDict = {
       speaker: 'slug-boss',
       text: 'Pull forward to Window One—hand over your Cola Ice for the “VIP express combo!”',
     },
+    s4_boss_p3: {
+      speaker: 'slug-boss',
+      text: 'All three windows are swamped! Lock every lane—Rush-Hour Express Barrage, order up!',
+    },
     midboss_4: {
       speaker: 'pigeon',
       text: 'Convoy supervisor blocking the toll gate? Fizz Dash straight through—zoom zoom, coo!',

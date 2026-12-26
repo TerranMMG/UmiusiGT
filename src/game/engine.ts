@@ -3632,6 +3632,27 @@ export class UmiusiEngine {
           this.heatwaveActive = true;
           this.heatwaveTimer = 5.0;
         },
+        onSpawnDriveThruGate: (xLeft, xRight, groupId) => {
+          const activeBarriers = this.enemies.filter((e) => e.kind === 'toll-barrier').length;
+          if (activeBarriers >= 2) return;
+          this.audio.playSfx('lane_warn');
+          this.spawnEnemy({
+            kind: 'toll-barrier',
+            x: xLeft,
+            y: -32,
+            tollGroupId: groupId,
+            motion: 'straight',
+            hpMult: 0.75 + this.endlessLoop * 0.25,
+          });
+          this.spawnEnemy({
+            kind: 'toll-barrier',
+            x: xRight,
+            y: -32,
+            tollGroupId: groupId,
+            motion: 'straight',
+            hpMult: 0.75 + this.endlessLoop * 0.25,
+          });
+        },
       },
     );
   }
@@ -4153,6 +4174,13 @@ export class UmiusiEngine {
     this.hitstopTimer = 0.1;
     this.shakeMag = 15;
     this.clearEnemyBulletsToFries(b.x, b.y, 1000, true);
+    if (this.enemies.length > 0) {
+      for (const e of this.enemies) {
+        this.spawnExplosion(e.x, e.y, PALETTE.orangeHot, 6, false);
+      }
+      this.enemies = [];
+      this.formations.clear();
+    }
     const bossPts = isTlb
       ? 50000
       : b.kind === 'drive-thru-boss'

@@ -38,6 +38,7 @@ export type DialogueKey =
   | 'midboss_3'
   | 's4_start'
   | 's4_boss'
+  | 's4_boss_p3'
   | 'midboss_4'
   | 'loop2_enter'
   | 'tlb_warn'
