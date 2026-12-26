@@ -13,7 +13,8 @@ import {
   DEFAULT_KEY_BINDINGS,
   DEFAULT_P2_KEY_BINDINGS,
   KEY_ACTION_ORDER,
-  VALID_COMPANION_IDS,
+  VALID_CREW_IDS,
+  formatKeyCode,
   loadSettings,
   sanitizeCrewLoadout,
   saveSettings,
@@ -171,11 +172,23 @@ test('matchesPlayerAction and isActionHeld enforce 1P aliases, blocks, rebinds, 
   assert.equal(matchesPlayerAction('Escape', DEFAULT_KEY_BINDINGS, 'pause', false), false);
   assert.equal(isActionHeld(new Set(['ArrowUp', 'ShiftRight', 'Escape']), DEFAULT_KEY_BINDINGS, 'up', false), false);
 
+  assert.deepEqual(DEFAULT_P2_KEY_BINDINGS, {
+    up: 'ArrowUp',
+    down: 'ArrowDown',
+    left: 'ArrowLeft',
+    right: 'ArrowRight',
+    focus: 'KeyL',
+    formation: 'KeyU',
+    dash: 'KeyJ',
+    super: 'KeyK',
+    pause: 'Escape',
+  });
+
   assert.equal(matchesPlayerAction('ArrowUp', DEFAULT_P2_KEY_BINDINGS, 'up', false), true);
-  assert.equal(matchesPlayerAction('ShiftRight', DEFAULT_P2_KEY_BINDINGS, 'focus', false), true);
-  assert.equal(matchesPlayerAction('Period', DEFAULT_P2_KEY_BINDINGS, 'formation', false), true);
-  assert.equal(matchesPlayerAction('Comma', DEFAULT_P2_KEY_BINDINGS, 'dash', false), true);
-  assert.equal(matchesPlayerAction('Semicolon', DEFAULT_P2_KEY_BINDINGS, 'super', false), true);
+  assert.equal(matchesPlayerAction('KeyL', DEFAULT_P2_KEY_BINDINGS, 'focus', false), true);
+  assert.equal(matchesPlayerAction('KeyU', DEFAULT_P2_KEY_BINDINGS, 'formation', false), true);
+  assert.equal(matchesPlayerAction('KeyJ', DEFAULT_P2_KEY_BINDINGS, 'dash', false), true);
+  assert.equal(matchesPlayerAction('KeyK', DEFAULT_P2_KEY_BINDINGS, 'super', false), true);
   assert.equal(matchesPlayerAction('Escape', DEFAULT_P2_KEY_BINDINGS, 'pause', false), true);
 
   // Verify zero collision across all actions between default P1 and P2 in 2P mode
@@ -273,25 +286,36 @@ test('storage migrates v1.5 settings to v2.0, sanitizes crewLoadout, and isolate
     assert.equal(migrated.p2Chassis, 'classic');
     assert.deepEqual(migrated.crewLoadout, DEFAULT_CREW_LOADOUT);
 
-    // sanitizeCrewLoadout deduplicates, rejects 'pigeon' & invalid IDs, and pads to 3
+    // sanitizeCrewLoadout supports 4-slot free selection, legacy 3-companion migration, deduplication, and padding
+    assert.deepEqual(
+      sanitizeCrewLoadout(['heron', 'octopus', 'mantis', 'pufferfish']),
+      ['heron', 'octopus', 'mantis', 'pufferfish'],
+    );
+    assert.deepEqual(
+      sanitizeCrewLoadout(['heron', 'octopus', 'mantis']),
+      ['pigeon', 'heron', 'octopus', 'mantis'],
+    );
+
     const sanitized1 = sanitizeCrewLoadout(['pigeon', 'octopus', 'octopus', 'unknown', 123]);
-    assert.equal(sanitized1.length, 3);
-    assert.equal(new Set(sanitized1).size, 3);
-    assert.equal(sanitized1.includes('octopus'), true);
-    assert.equal((sanitized1 as readonly string[]).includes('pigeon'), false);
+    assert.equal(sanitized1.length, 4);
+    assert.equal(new Set(sanitized1).size, 4);
+    assert.equal(sanitized1[0], 'pigeon');
+    assert.equal(sanitized1[1], 'octopus');
     for (const id of sanitized1) {
-      assert.equal(VALID_COMPANION_IDS.includes(id), true);
+      assert.equal(VALID_CREW_IDS.includes(id), true);
     }
 
-    const sanitizedEmpty = sanitizeCrewLoadout(['pigeon', null, undefined]);
-    assert.deepEqual(sanitizedEmpty, DEFAULT_CREW_LOADOUT);
+    const sanitizedInvalid = sanitizeCrewLoadout(['bogus', null, undefined]);
+    assert.deepEqual(sanitizedInvalid, DEFAULT_CREW_LOADOUT);
 
     const sanitizedValidDup = sanitizeCrewLoadout(['heron', 'heron', 'mantis']);
+    assert.equal(sanitizedValidDup.length, 4);
     assert.equal(sanitizedValidDup[0], 'heron');
-    assert.equal(sanitizedValidDup[2], 'mantis');
-    assert.equal(new Set(sanitizedValidDup).size, 3);
-    assert.notEqual(sanitizedValidDup[1], 'heron');
-    assert.notEqual(sanitizedValidDup[1], 'mantis');
+    assert.equal(sanitizedValidDup[1], 'mantis');
+    assert.equal(new Set(sanitizedValidDup).size, 4);
+    for (const id of sanitizedValidDup) {
+      assert.equal(VALID_CREW_IDS.includes(id), true);
+    }
 
     // Mutating returned objects must NOT mutate defaults or subsequent loadSettings() calls
     const beforeDefaultsP2 = { ...DEFAULT_P2_KEY_BINDINGS };
@@ -307,17 +331,66 @@ test('storage migrates v1.5 settings to v2.0, sanitizes crewLoadout, and isolate
     assert.equal(reloaded.p2KeyBindings.up, DEFAULT_P2_KEY_BINDINGS.up);
     assert.deepEqual(reloaded.crewLoadout, DEFAULT_CREW_LOADOUT);
 
-    // Saving partial v2.0 field preserves migrated fields
-    const saved = saveSettings({ p2Chassis: 'lemon', crewLoadout: ['heron', 'octopus', 'mantis'] });
+    // Saving partial v2.0 field preserves migrated fields and free 4-slot squad without pigeon
+    const customSquad = ['heron', 'octopus', 'mantis', 'pufferfish'] as const;
+    const saved = saveSettings({ p2Chassis: 'lemon', crewLoadout: [...customSquad] });
     assert.equal(saved.lang, 'en');
     assert.equal(saved.chassis, 'zero');
     assert.equal(saved.p2Chassis, 'lemon');
-    assert.deepEqual(saved.crewLoadout, ['heron', 'octopus', 'mantis']);
+    assert.deepEqual(saved.crewLoadout, [...customSquad]);
 
     saved.crewLoadout[0] = 'jellyfish';
     saved.p2KeyBindings.dash = 'KeyZ';
     const afterSaveMutation = loadSettings();
-    assert.deepEqual(afterSaveMutation.crewLoadout, ['heron', 'octopus', 'mantis']);
+    assert.deepEqual(afterSaveMutation.crewLoadout, [...customSquad]);
     assert.equal(afterSaveMutation.p2KeyBindings.dash, DEFAULT_P2_KEY_BINDINGS.dash);
   });
+});
+
+test('loadSettings auto-upgrades exact legacy punctuation P2 bindings while preserving custom P2 bindings', () => {
+  withMockLocalStorage((store) => {
+    store.set(
+      'umiusi_gt_settings_v1',
+      JSON.stringify({
+        p2KeyBindings: {
+          up: 'ArrowUp',
+          down: 'ArrowDown',
+          left: 'ArrowLeft',
+          right: 'ArrowRight',
+          focus: 'ShiftRight',
+          formation: 'Period',
+          dash: 'Comma',
+          super: 'Semicolon',
+          pause: 'Escape',
+        },
+      }),
+    );
+
+    const upgraded = loadSettings();
+    assert.deepEqual(upgraded.p2KeyBindings, DEFAULT_P2_KEY_BINDINGS);
+
+    const customP2 = {
+      ...DEFAULT_P2_KEY_BINDINGS,
+      dash: 'KeyZ',
+    };
+    store.set(
+      'umiusi_gt_settings_v1',
+      JSON.stringify({
+        p2KeyBindings: customP2,
+      }),
+    );
+
+    const preserved = loadSettings();
+    assert.deepEqual(preserved.p2KeyBindings, customP2);
+  });
+});
+
+test('formatKeyCode formats Numpad keys concisely', () => {
+  assert.equal(formatKeyCode('Numpad0'), 'Num0');
+  assert.equal(formatKeyCode('NumpadEnter'), 'Num↵');
+  assert.equal(formatKeyCode('NumpadAdd'), 'Num+');
+  assert.equal(formatKeyCode('NumpadSubtract'), 'Num-');
+  assert.equal(formatKeyCode('NumpadMultiply'), 'Num*');
+  assert.equal(formatKeyCode('NumpadDivide'), 'Num/');
+  assert.equal(formatKeyCode('NumpadDecimal'), 'Num.');
 });

@@ -102,6 +102,8 @@ export interface RenderContextData {
   rescueChargingLabel?: string;
   coopQuickHint?: string;
   tetherLabelText?: string;
+  statusDownText?: string;
+  superReadyTag?: string;
 }
 
 function px(v: number): number {
@@ -2194,7 +2196,7 @@ export class ComicRenderer {
             ctx.fillText(`${Math.round(Math.min(1, pl.rescueProgress) * 100)}%`, fx + fw + 4, GAME_H - 14);
           } else {
             ctx.fillStyle = tagBlink ? PALETTE.dinerRed : '#FFA6A9';
-            ctx.fillText('DOWN', fx + fw + 4, GAME_H - 14);
+            ctx.fillText(data.statusDownText ?? 'DOWN', fx + fw + 4, GAME_H - 14);
           }
         } else {
           ctx.fillStyle =
@@ -2258,7 +2260,11 @@ export class ComicRenderer {
       ctx.font = '900 10px ui-monospace, "SF Mono", "Menlo", monospace';
       ctx.fillStyle = isOverfizz || fizzFull ? PALETTE.archYellow : PALETTE.cream;
       ctx.fillText(
-        isOverfizz ? data.overfizzLabel : fizzFull ? 'MAX [X]' : `${Math.round(data.player.fizz)}%`,
+        isOverfizz
+          ? data.overfizzLabel
+          : fizzFull
+            ? (data.superReadyTag ?? 'MAX [X]')
+            : `${Math.round(data.player.fizz)}%`,
         fx + fw + 6,
         GAME_H - 14,
       );

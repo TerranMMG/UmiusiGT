@@ -958,15 +958,44 @@ input {
 
 /* Options & Keybinds Modal (tightened to fit cleanly on desktop without scrolling) */
 .options-card {
-  max-height: 92%;
+  max-height: 96%;
   overflow-y: auto;
-  gap: 5px;
+  gap: 6px;
   padding: 10px 12px;
 }
 
 .options-card .modal-title {
-  font-size: 15.5px;
+  font-size: 15px;
   padding: 4px 8px;
+}
+
+.options-card .opt-toggle-list {
+  gap: 4px;
+}
+
+.options-card .opt-toggle-row {
+  min-height: 28px;
+  padding: 4px 9px;
+  font-size: 11.5px;
+}
+
+.options-card .keybind-grid {
+  gap: 4px;
+}
+
+.options-card .keybind-row {
+  min-height: 27px;
+  padding: 4px 7px;
+}
+
+.options-card .keybind-hint {
+  font-size: 10px;
+  padding: 4px 7px;
+}
+
+.options-card #btn-opt-close {
+  padding: 7px 12px;
+  font-size: 12.5px;
 }
 
 .opt-section-label {
@@ -2213,23 +2242,39 @@ input {
 
 /* ---------- v1.5 Chassis Selector, Hangar Modal, Daily GT, Gallery & Cabinet Themes ---------- */
 .modes-card {
-  max-width: 446px;
-  max-height: calc(100% - 16px);
+  max-width: 448px;
+  max-height: calc(100% - 10px);
   overflow-y: auto;
-  gap: 5px;
-  padding: 10px 11px;
+  gap: 3px;
+  padding: 7px 10px;
 }
 
 .modes-card .modal-title {
-  font-size: 15.5px;
-  padding: 4px 8px;
+  font-size: 14.5px;
+  padding: 3px 8px;
+}
+
+.modes-card .player-toggle-bar .arcade-seg-btn {
+  min-height: 24px;
+  padding: 2px 6px;
+}
+
+.modes-card .chassis-pill {
+  min-height: 26px;
+  padding: 4px 6px;
+}
+
+.modes-card .chassis-perk.hangar {
+  min-height: 19px;
+  padding: 2px 6px;
+  font-size: 9.5px;
 }
 
 .modes-p2-wrap {
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
 .chassis-bar {
@@ -2349,6 +2394,7 @@ input {
 }
 
 .squad-lock-badge,
+.squad-starter-badge,
 .squad-count-badge {
   display: inline-flex;
   align-items: center;
@@ -2367,9 +2413,24 @@ input {
   color: #32e6b7;
 }
 
+.squad-starter-badge {
+  background: #130d24;
+  color: #ffc928;
+}
+
 .squad-count-badge {
   background: #ffc928;
   color: var(--ink);
+}
+
+.squad-count-badge.ready {
+  background: #32e6b7;
+  color: #130d24;
+}
+
+.squad-count-badge.incomplete {
+  background: #ffc928;
+  color: #130d24;
 }
 
 .squad-preset-row {
@@ -2437,8 +2498,8 @@ input {
 .squad-pool-grid {
   width: 100%;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 5px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
 }
 
 .squad-chip {
@@ -2448,8 +2509,8 @@ input {
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
-  gap: 3px;
-  padding: 4px 3px 3px;
+  gap: 2px;
+  padding: 3px 2px 3px;
   border: 2px solid var(--ink);
   border-radius: 2px;
   background: #efe5cf;
@@ -2478,6 +2539,11 @@ input {
     0 2px 0 var(--ink);
 }
 
+.squad-chip.capped {
+  opacity: 0.48;
+  filter: grayscale(0.35);
+}
+
 .squad-slot-badge {
   position: absolute;
   top: 2px;
@@ -2496,9 +2562,15 @@ input {
   text-align: center;
 }
 
+.squad-slot-badge.starter {
+  background: linear-gradient(180deg, #ff66a6 0%, #ffc928 100%);
+  color: #130d24;
+  padding: 0 4px;
+}
+
 .squad-chip-avatar {
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border-radius: 3px;
   border: 1.5px solid var(--ink);
   object-fit: cover;
@@ -2507,14 +2579,28 @@ input {
 
 .squad-chip-name {
   width: 100%;
-  font-size: 8.5px;
+  font-size: 8px;
   font-weight: 900;
   line-height: 1.15;
-  min-height: 20px;
+  min-height: 18px;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  text-align: center;
+}
+
+.squad-hint {
+  width: 100%;
+  background: #130d24;
+  color: #ffc928;
+  border: 1.5px dashed #ff66a6;
+  border-radius: 2px;
+  padding: 3px 7px;
+  font-family: var(--font-mono), var(--font-body);
+  font-size: 9.5px;
+  font-weight: 900;
+  line-height: 1.25;
   text-align: center;
 }
 
@@ -2548,6 +2634,12 @@ input {
   opacity: 0.56;
   filter: grayscale(0.55);
   cursor: not-allowed;
+}
+
+.arcade-btn.mint.solo-only-locked {
+  color: #130d24;
+  opacity: 0.72;
+  filter: grayscale(0.45);
 }
 
 .solo-badge {
@@ -2626,16 +2718,26 @@ input {
   line-height: 1.25;
 }
 
+.modes-card .daily-banner-btn {
+  padding: 5px 8px;
+  gap: 3px;
+}
+
+.modes-card .daily-mod-pill {
+  min-height: 21px;
+  padding: 2px 5px;
+}
+
 .modes-grid {
   width: 100%;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 5px;
+  gap: 4px;
 }
 
 .modes-grid .arcade-btn.compact {
-  min-height: 31px;
-  padding: 6px 8px;
+  min-height: 28px;
+  padding: 5px 7px;
   font-size: 11px;
 }
 
@@ -2692,8 +2794,13 @@ input {
 }
 
 .modes-footer {
-  margin-top: 2px;
+  margin-top: 1px;
   grid-template-columns: 1.45fr 0.75fr;
+}
+
+.modes-footer .arcade-btn.compact {
+  min-height: 32px;
+  padding: 6px 10px;
 }
 
 .opt-key-tabs {
@@ -4132,9 +4239,14 @@ input {
   }
 
   .squad-lock-badge,
+  .squad-starter-badge,
   .squad-count-badge {
     font-size: 7.5px;
     padding: 1px 4px;
+  }
+
+  .squad-pool-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .squad-preset-label {

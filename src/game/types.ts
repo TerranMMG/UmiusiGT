@@ -471,7 +471,7 @@ export interface HudSnapshot {
   continueTimer: number;
   formation: Formation;
   crew: CrewId[];
-  crewLoadout: [CompanionCrewId, CompanionCrewId, CompanionCrewId];
+  crewLoadout: [CrewId, CrewId, CrewId, CrewId];
   heatwaveActive: boolean;
 
   medalStep: number;

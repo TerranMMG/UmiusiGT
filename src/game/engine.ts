@@ -45,6 +45,7 @@ import {
   type ControlMode,
   type KeyBindings,
   type StorageGameMode,
+  formatKeyCode,
   loadLeaderboard,
   loadSettings,
   saveSettings,
@@ -60,7 +61,6 @@ import {
   updateBossState,
 } from './systems/bosses.ts';
 import {
-  type CompanionCrewId,
   DEFAULT_CREW_LOADOUT,
   HERON_PARRY_FIZZ,
   HERON_PARRY_RADIUS,
@@ -243,7 +243,7 @@ export class UmiusiEngine {
   private chassis: ChassisId = 'classic';
   private p2Chassis: ChassisId = 'classic';
   private cabinetTheme: CabinetThemeId = 'candy';
-  private crewLoadout: [CompanionCrewId, CompanionCrewId, CompanionCrewId] = [...DEFAULT_CREW_LOADOUT];
+  private crewLoadout: [CrewId, CrewId, CrewId, CrewId] = [...DEFAULT_CREW_LOADOUT];
   private heronParryCount = 0;
   private octopusMarkedKills = 0;
   private gateDashCount = 0;
@@ -271,7 +271,7 @@ export class UmiusiEngine {
     p2Chassis: ChassisId;
     dip: DipSettings;
     crt: boolean;
-    crewLoadout: [CompanionCrewId, CompanionCrewId, CompanionCrewId];
+    crewLoadout: [CrewId, CrewId, CrewId, CrewId];
     loop2Policy: Loop2Policy;
   } | null = null;
   private lastReplayCode: string | null = null;
@@ -440,6 +440,7 @@ export class UmiusiEngine {
     this.p2Chassis = sanitizeChassisId(settings.p2Chassis);
     this.cabinetTheme = sanitizeCabinetTheme(settings.cabinetTheme);
     this.crewLoadout = sanitizeCrewLoadout(settings.crewLoadout);
+    this.unlockedCrew = [this.crewLoadout[0]];
     this.loop2Policy = sanitizeLoop2Policy(settings.loop2Policy);
     this.unlockedTrophies = loadUnlockedTrophies();
     if (!isThemeUnlocked(this.cabinetTheme, this.unlockedTrophies.length)) {
@@ -527,7 +528,7 @@ export class UmiusiEngine {
       chassis: resolvedChassis,
       heat: 0,
       weaponLv: 1,
-      crew: ['pigeon'],
+      crew: [this.crewLoadout[0]],
       formation: 'wide',
       focusing: false,
       iframeTimer: 1.2,
@@ -560,6 +561,11 @@ export class UmiusiEngine {
     return this.players
       .filter((p) => p.alive)
       .map((p) => ({ x: p.x, y: p.y, iframeTimer: p.iframeTimer }));
+  }
+
+  private getStarterCrew(coop: boolean): CrewId[] {
+    const order = buildActiveCrewOrder(this.crewLoadout);
+    return coop ? [order[0], order[1]] : [order[0]];
   }
 
   private syncCoopCrewSplit(): void {
@@ -623,8 +629,10 @@ export class UmiusiEngine {
       return;
     }
 
+    if (this.modalOpen || this.leaderboardOpen) return;
+
     if (this.state === 'title') {
-      if (this.modalOpen || this.leaderboardOpen || isPureModifierKey(e.key)) return;
+      if (isPureModifierKey(e.key)) return;
       this.attractIdleTimer = 0;
       if (code === 'Enter' || code === 'Space') {
         e.preventDefault();
@@ -656,12 +664,17 @@ export class UmiusiEngine {
         code === 'ArrowDown' ||
         code === 'ArrowLeft' ||
         code === 'ArrowRight' ||
-        code === 'Space'
+        code === 'Space' ||
+        code === 'Slash' ||
+        code === 'Quote'
       ) {
         e.preventDefault();
-        if (code === 'Space' && (e.target as HTMLElement | null)?.tagName === 'BUTTON') {
-          (e.target as HTMLElement).blur();
-        }
+      }
+      if (
+        (code === 'Space' || code === 'Enter') &&
+        (e.target as HTMLElement | null)?.tagName === 'BUTTON'
+      ) {
+        (e.target as HTMLElement).blur();
       }
     }
 
@@ -726,6 +739,13 @@ export class UmiusiEngine {
         } else if (matchesPlayerAction(code, this.p2KeyBindings, 'super', false)) {
           this.triggerIpoForPlayer(1);
         }
+      }
+    } else if (this.state === 'cutin' && this.coopActive) {
+      if (this.players[0]?.alive && matchesPlayerAction(code, this.keyBindings, 'super', false)) {
+        this.triggerIpoForPlayer(0);
+      }
+      if (this.players[1]?.alive && matchesPlayerAction(code, this.p2KeyBindings, 'super', false)) {
+        this.triggerIpoForPlayer(1);
       }
     } else if (this.state === 'continue' && (code === 'Space' || code === 'Enter')) {
       this.useContinue();
@@ -979,6 +999,12 @@ export class UmiusiEngine {
       p2.iframeTimer = 2.5;
       this.players[1] = p2;
       this.unlockedCrew = [...p1.crew];
+      if (this.unlockedCrew.length < 2) {
+        const nextStarter = buildActiveCrewOrder(this.crewLoadout).find(
+          (c) => !this.unlockedCrew.includes(c),
+        );
+        if (nextStarter) this.unlockedCrew.push(nextStarter);
+      }
       this.syncCoopCrewSplit();
       this.audio.playSfx('join_2p');
       const dict = getDict(this.lang);
@@ -1065,7 +1091,7 @@ export class UmiusiEngine {
     this.emitHud();
   }
 
-  public setCrewLoadout(loadout: readonly CompanionCrewId[]): void {
+  public setCrewLoadout(loadout: readonly CrewId[]): void {
     this.crewLoadout = sanitizeCrewLoadout(loadout);
     saveSettings({ crewLoadout: [...this.crewLoadout] });
     this.emitHud();
@@ -1180,7 +1206,7 @@ export class UmiusiEngine {
     this.tagSuperFirstIdx = null;
     this.bossCoopScaled = false;
     this.overfizzIdleTimers = [0, 0];
-    this.unlockedCrew = ['pigeon'];
+    this.unlockedCrew = this.getStarterCrew(isTwoPlayer);
     this.players = isTwoPlayer
       ? [
           this.makeInitialPlayer(0, this.chassis, GAME_W * 0.36),
@@ -1341,7 +1367,7 @@ export class UmiusiEngine {
       this.tagSuperFirstIdx = null;
       this.bossCoopScaled = false;
       this.overfizzIdleTimers = [0, 0];
-      this.unlockedCrew = ['pigeon'];
+      this.unlockedCrew = [this.crewLoadout[0]];
       this.players = [this.makeInitialPlayer(0)];
       this.dialogue = null;
       this.lastDialogueKey = null;
@@ -1542,7 +1568,7 @@ export class UmiusiEngine {
     this.spokeEnemyHint = false;
     this.spokeHeatwave = false;
     this.spokeHighGraze = false;
-    this.unlockedCrew = ['pigeon'];
+    this.unlockedCrew = this.getStarterCrew(this.coopActive);
     this.players = this.coopActive
       ? [
           this.makeInitialPlayer(0, this.chassis, GAME_W * 0.36),
@@ -1592,7 +1618,8 @@ export class UmiusiEngine {
       return;
     } else if (mode === 'daily') {
       if (this.hasDailyMod('armor_convoy')) {
-        this.unlockedCrew = ['pigeon', 'mantis'];
+        this.unlockedCrew =
+          this.crewLoadout[0] === 'mantis' ? ['mantis'] : [this.crewLoadout[0], 'mantis'];
       }
       if (this.hasDailyMod('glass_cannon')) {
         for (const p of this.players) p.ice = Math.min(2, p.maxIce);
@@ -1978,7 +2005,7 @@ export class UmiusiEngine {
     this.tagSuperFirstIdx = null;
     this.bossCoopScaled = false;
     this.overfizzIdleTimers = [0, 0];
-    this.unlockedCrew = ['pigeon'];
+    this.unlockedCrew = [this.crewLoadout[0]];
     this.players = [this.makeInitialPlayer(0)];
     this.dialogue = null;
     this.lastDialogueKey = null;
@@ -4620,6 +4647,7 @@ export class UmiusiEngine {
         else if (nextCrew === 'mantis') this.speak('recruit_mantis', 4.4);
         else if (nextCrew === 'heron') this.speak('recruit_heron', 4.4);
         else if (nextCrew === 'octopus') this.speak('recruit_octopus', 4.4);
+        else if (nextCrew === 'pigeon') this.speak('recruit_pigeon', 4.4);
         this.showSkillBanner(
           `${dict.crew[nextCrew].name} ${dict.hud.skillRecruitSuffix}`,
           dict.crew[nextCrew].weapon,
@@ -5057,6 +5085,8 @@ export class UmiusiEngine {
       tetherLabelText: dict.v20.tetherLabel,
       rescueChargingLabel: dict.v20.rescueChargingLabel,
       coopQuickHint: dict.v20.coopQuickHint,
+      statusDownText: dict.v20.statusDown,
+      superReadyTag: `MAX [${formatKeyCode(this.keyBindings.super)}]`,
     });
   }
 

@@ -30,12 +30,11 @@ import {
   VISUAL_FILTER_LIST,
 } from '../game/systems/dip.ts';
 import {
-  COMPANION_POOL,
+  ALL_CREW_V2,
   CREW_PRESETS,
   DEFAULT_CREW_LOADOUT,
   buildActiveCrewOrder,
   detectCrewPreset,
-  type CompanionCrewId,
   type CrewPresetId,
 } from '../game/systems/crew.ts';
 import {
@@ -156,6 +155,10 @@ export class ArcadeApp {
   private previewArtId: ArtId | null = null;
   private lastGallerySig = '';
   private lastModesSig = '';
+  private squadDraft: CrewId[] = [];
+  private squadHintMsg: string | null = null;
+  private squadHintTimer = 0;
+  private practiceOpenedFromModes = false;
   private oscMode: 'combo' | 'audio' = 'combo';
   private jukeboxSavedTrack: BgmTrack = 'title';
   private jukeboxMedalStep = 0;
@@ -305,8 +308,10 @@ export class ArcadeApp {
       this.engine.audio.playBgm(this.jukeboxSavedTrack);
     }
     this.practiceOpen = false;
+    this.practiceOpenedFromModes = false;
     this.galleryOpen = false;
     this.modesOpen = false;
+    this.clearSquadHint();
     this.receiptOpen = false;
     this.bindingAction = null;
     this.keyConflictMsg = null;
@@ -316,10 +321,40 @@ export class ArcadeApp {
     this.syncModalState();
   }
 
+  private showSquadHint(msg: string, ms = 2400): void {
+    this.squadHintMsg = msg;
+    window.clearTimeout(this.squadHintTimer);
+    this.squadHintTimer = window.setTimeout(() => {
+      this.squadHintMsg = null;
+      this.squadHintTimer = 0;
+      this.lastModesSig = '';
+      if (this.modesOpen && this.latestHud) this.renderModesModal(this.latestHud);
+    }, ms);
+  }
+
+  private clearSquadHint(): void {
+    this.squadHintMsg = null;
+    window.clearTimeout(this.squadHintTimer);
+    this.squadHintTimer = 0;
+  }
+
+  private ensureCompleteSquadBeforeLaunch(): boolean {
+    if (!this.modesOpen || this.squadDraft.length === 4) return true;
+    const h = this.latestHud;
+    if (!h) return true;
+    this.engine.audio.playSfx('ui');
+    this.showSquadHint(getDict(h.lang).v20.squadIncompleteHint, 2600);
+    this.lastModesSig = '';
+    this.renderModesModal(h);
+    this.q('#ui-squad-hint').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    return false;
+  }
+
   private launchMode(
     mode: 'campaign' | 'endless' | 'boss_rush' | 'caravan' | 'daily',
     opts?: { bossRushEx?: boolean },
   ): void {
+    if (!this.ensureCompleteSquadBeforeLaunch()) return;
     this.scoreSavedForRun = false;
     this.closeAllModals();
     if (
@@ -722,7 +757,7 @@ export class ArcadeApp {
                     </button>
                   </div>
                   <div class="service-rank-meter">
-                    <span>RANK</span>
+                    <span id="lbl-srv-rank-meter">RANK</span>
                     <div class="service-rank-track"><div class="service-rank-fill" id="ui-srv-rank-bar" style="width: 0%"></div></div>
                     <span id="ui-srv-rank-pct">0%</span>
                   </div>
@@ -777,8 +812,8 @@ export class ArcadeApp {
                   <div class="opt-section-label squad-label-row">
                     <span id="lbl-modes-squad">SQUAD LOADOUT</span>
                     <span class="squad-meta-badges">
-                      <span class="squad-lock-badge" id="ui-squad-pigeon-lock">PIGEON LOCK</span>
-                      <span class="squad-count-badge" id="ui-squad-count">3/3 SLOTS</span>
+                      <span class="squad-starter-badge" id="ui-squad-starter-badge">★1 LEAD</span>
+                      <span class="squad-count-badge" id="ui-squad-count">4/4 READY</span>
                     </span>
                   </div>
                   <div class="squad-preset-row">
@@ -786,6 +821,7 @@ export class ArcadeApp {
                     <div class="squad-preset-pills" id="grp-squad-presets"></div>
                   </div>
                   <div class="squad-pool-grid" id="grp-squad-pool"></div>
+                  <div class="squad-hint hidden" id="ui-squad-hint"></div>
                   <div class="opt-section-label" id="lbl-modes-daily">DAILY</div>
                   <button class="daily-banner-btn" id="btn-start-daily" type="button">
                     <div class="daily-banner-top">
@@ -879,10 +915,10 @@ export class ArcadeApp {
                     <thead>
                       <tr>
                         <th>#</th>
-                        <th>ID</th>
-                        <th>SCORE</th>
+                        <th id="th-board-id">ID</th>
+                        <th id="th-board-score">SCORE</th>
                         <th id="th-board-col4">ARCH</th>
-                        <th>RANK</th>
+                        <th id="th-board-rank">RANK</th>
                       </tr>
                     </thead>
                     <tbody id="ui-board-body"></tbody>
@@ -1350,7 +1386,10 @@ export class ArcadeApp {
       this.launchMode('boss_rush', { bossRushEx: true }),
     );
     this.q('#btn-start-caravan').addEventListener('click', () => this.launchMode('caravan'));
-    this.q('#btn-open-practice').addEventListener('click', () => this.openPracticeModal());
+    this.q('#btn-open-practice').addEventListener('click', () => {
+      this.practiceOpenedFromModes = this.modesOpen;
+      this.openPracticeModal();
+    });
     this.q('#btn-open-gallery').addEventListener('click', () => this.openGalleryModal());
     this.q('#btn-open-jukebox').addEventListener('click', () => this.openJukeboxModal());
     this.q('#btn-gal-close').addEventListener('click', () => {
@@ -1440,6 +1479,11 @@ export class ArcadeApp {
       }
     });
     this.q('#btn-prc-close').addEventListener('click', () => {
+      if (this.practiceOpenedFromModes) {
+        this.practiceOpenedFromModes = false;
+        this.openModesModal();
+        return;
+      }
       this.practiceOpen = false;
       this.syncModalState();
       this.engine.audio.playSfx('ui');
@@ -1680,7 +1724,7 @@ export class ArcadeApp {
     if (dipBtn.title !== dipTitle) dipBtn.title = dipTitle;
     const btn1p = this.q<HTMLButtonElement>('#btn-deck-start');
     const p1DownInRun = h.coopActive && !h.p1Alive && (h.state === 'playing' || h.state === 'warning');
-    const btn1pTxt = p1DownInRun ? dict.v20.revive1pBtn : '1P START';
+    const btn1pTxt = p1DownInRun ? dict.v20.revive1pBtn : dict.v20.start1pBtn;
     if (btn1p.textContent !== btn1pTxt) btn1p.textContent = btn1pTxt;
     btn1p.classList.toggle('revive-pulse', p1DownInRun);
     const btn2p = this.q<HTMLButtonElement>('#btn-deck-start-2p');
@@ -1831,7 +1875,7 @@ export class ArcadeApp {
       refs.card.classList.toggle('active', unlocked);
       refs.card.classList.toggle('locked', !unlocked);
       if (refs.ownerEl) {
-        if (isCoopDual && unlocked) {
+        if (isCoopDual && unlocked && (h.p1Alive || h.p2?.alive)) {
           const ownerTag = p2Owns ? '2P' : '1P';
           refs.ownerEl.textContent = ownerTag;
           refs.ownerEl.className = `crew-owner-pill ${p2Owns ? 'owner-2p' : 'owner-1p'}`;
@@ -2044,7 +2088,7 @@ export class ArcadeApp {
     // Pause
     this.q('#ov-pause').classList.toggle(
       'hidden',
-      h.state !== 'paused' || h.attractDemo || h.replayPlaying,
+      h.state !== 'paused' || h.attractDemo || h.replayPlaying || this.isAnyModalOpen(),
     );
     const pauseCoopBadge = this.q('#ui-pause-coop');
     pauseCoopBadge.classList.toggle('hidden', !h.coopActive);
@@ -2175,6 +2219,14 @@ export class ArcadeApp {
 
     this.q('#ov-receipt').classList.toggle('hidden', !this.receiptOpen);
     if (this.receiptOpen) {
+      if (this.pendingReceiptData && this.pendingReceiptData.lang !== h.lang) {
+        const next = this.buildCurrentReceiptData();
+        if (next) {
+          this.pendingReceiptData = next;
+          this.q<HTMLImageElement>('#img-receipt-preview').src =
+            createReceiptPreviewUrl(next).dataUrl;
+        }
+      }
       this.q('#ui-rcpt-title').textContent = dict.options.receiptModalTitle;
       this.q('#btn-rcpt-download').textContent = dict.options.receiptDownloadBtn;
       this.q('#btn-rcpt-close').textContent = dict.options.receiptBackBtn;
@@ -2210,6 +2262,9 @@ export class ArcadeApp {
 
   private openOptionsModal(): void {
     this.exitDemoIfActive();
+    if (this.latestHud && (this.latestHud.state === 'playing' || this.latestHud.state === 'warning')) {
+      this.engine.togglePause();
+    }
     this.closeAllModals();
     this.optionsOpen = true;
     this.syncModalState();
@@ -2257,14 +2312,15 @@ export class ArcadeApp {
     this.q('#lbl-srv-ice').textContent = dict.v12.startIceLabel;
     this.q('#lbl-srv-filter').textContent = dict.v12.filterLabel;
     this.q('#lbl-srv-autodash').textContent = dict.v12.autoDashLabel;
-    this.q('#val-srv-autodash').textContent = h.dip.autoDash ? 'ON' : 'OFF';
+    this.q('#val-srv-autodash').textContent = h.dip.autoDash ? dict.v20.onLabel : dict.v20.offLabel;
     this.q('#btn-srv-autodash').classList.toggle('active', h.dip.autoDash);
     this.q('#lbl-srv-hitbox').textContent = dict.v12.alwaysHitboxLabel;
-    this.q('#val-srv-hitbox').textContent = h.dip.alwaysHitbox ? 'ON' : 'OFF';
+    this.q('#val-srv-hitbox').textContent = h.dip.alwaysHitbox ? dict.v20.onLabel : dict.v20.offLabel;
     this.q('#btn-srv-hitbox').classList.toggle('active', h.dip.alwaysHitbox);
     this.q('#lbl-srv-rank').textContent = dict.v12.dynamicRankLabel;
-    this.q('#val-srv-rank').textContent = h.dip.dynamicRank ? 'ON' : 'OFF';
+    this.q('#val-srv-rank').textContent = h.dip.dynamicRank ? dict.v20.onLabel : dict.v20.offLabel;
     this.q('#btn-srv-rank').classList.toggle('active', h.dip.dynamicRank);
+    this.q('#lbl-srv-rank-meter').textContent = dict.v20.serviceRankLabel;
     const pct = Math.round(h.rankLevel * 100);
     this.q('#ui-srv-rank-bar').style.width = `${pct}%`;
     this.q('#ui-srv-rank-pct').textContent = `${pct}%`;
@@ -2372,8 +2428,9 @@ export class ArcadeApp {
       this.closeAllModals();
       this.engine.audio.playSfx('ui');
       this.renderHud(h);
-    } else {
-      this.openModesModal();
+    } else if (h.state === 'title') {
+      this.scoreSavedForRun = false;
+      this.engine.startGame('campaign');
     }
   }
 
@@ -2556,6 +2613,8 @@ export class ArcadeApp {
     this.exitDemoIfActive();
     this.closeAllModals();
     this.modesOpen = true;
+    this.squadDraft = this.latestHud ? [...this.latestHud.crewLoadout] : [...DEFAULT_CREW_LOADOUT];
+    this.clearSquadHint();
     this.lastModesSig = '';
     this.syncModalState();
     this.engine.audio.playSfx('ui');
@@ -2564,6 +2623,7 @@ export class ArcadeApp {
 
   private closeModesModal(): void {
     this.modesOpen = false;
+    this.clearSquadHint();
     this.syncModalState();
     this.engine.audio.playSfx('ui');
     if (this.latestHud) this.renderHud(this.latestHud);
@@ -2571,7 +2631,7 @@ export class ArcadeApp {
 
   private renderModesModal(h: HudSnapshot): void {
     const dailyCfg = getDailyConfig();
-    const sig = `${h.lang}:${h.preferredPlayers}:${h.chassis}:${h.p2Chassis}:${h.crewLoadout.join(',')}:${dailyCfg.dateKey}`;
+    const sig = `${h.lang}:${h.preferredPlayers}:${h.chassis}:${h.p2Chassis}:${this.squadDraft.join(',')}:${this.squadHintMsg ?? ''}:${dailyCfg.dateKey}`;
     if (this.lastModesSig === sig) return;
     this.lastModesSig = sig;
 
@@ -2590,8 +2650,18 @@ export class ArcadeApp {
       : dict.title.chassisHeading;
     this.q('#lbl-modes-p2chassis').textContent = dict.v20.p2ChassisHeading;
     this.q('#lbl-modes-squad').textContent = dict.v20.squadHeading;
-    this.q('#ui-squad-pigeon-lock').textContent = `🔒 ${dict.v20.squadLockedPigeon}`;
-    this.q('#ui-squad-count').textContent = `${h.crewLoadout.length}/3 ${dict.v20.slotCounterSuffix}`;
+    this.q('#ui-squad-starter-badge').textContent = dict.v20.squadStarterHint;
+    const countEl = this.q('#ui-squad-count');
+    if (this.squadDraft.length === 4) {
+      countEl.textContent = dict.v20.squadReadyBadge;
+      countEl.className = 'squad-count-badge ready';
+    } else {
+      countEl.textContent = `${this.squadDraft.length}/4`;
+      countEl.className = 'squad-count-badge incomplete';
+    }
+    const hintEl = this.q('#ui-squad-hint');
+    hintEl.classList.toggle('hidden', !this.squadHintMsg);
+    hintEl.textContent = this.squadHintMsg ?? '';
     this.q('#lbl-squad-presets').textContent = dict.v20.presetLabel;
     this.q('#lbl-modes-daily').textContent = dict.title.dailyHeading;
     this.q('#lbl-modes-special').textContent = dict.title.specialModesHeading;
@@ -2652,7 +2722,7 @@ export class ArcadeApp {
     });
     this.q('#ui-p2-chassis-perk').textContent = dict.v15.chassisPerks[h.p2Chassis];
 
-    const activePreset = detectCrewPreset(h.crewLoadout);
+    const activePreset = this.squadDraft.length === 4 ? detectCrewPreset(this.squadDraft) : null;
     const presetGrp = this.q('#grp-squad-presets');
     presetGrp.innerHTML = CREW_PRESET_ORDER.map(
       (pid) =>
@@ -2661,18 +2731,27 @@ export class ArcadeApp {
     presetGrp.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const pid = btn.dataset.preset as CrewPresetId;
+        this.squadDraft = [...CREW_PRESETS[pid]];
+        this.clearSquadHint();
         this.engine.audio.playSfx('ui');
-        this.lastModesSig = '';
         this.engine.setCrewLoadout([...CREW_PRESETS[pid]]);
+        this.lastModesSig = '';
+        this.renderModesModal(h);
       });
     });
 
     const poolGrp = this.q('#grp-squad-pool');
-    poolGrp.innerHTML = COMPANION_POOL.map((cid) => {
-      const slotIdx = h.crewLoadout.indexOf(cid);
+    poolGrp.innerHTML = ALL_CREW_V2.map((cid) => {
+      const slotIdx = this.squadDraft.indexOf(cid);
       const selected = slotIdx !== -1;
-      const slotBadge = selected ? `<span class="squad-slot-badge">${slotIdx + 2}</span>` : '';
-      return `<button class="squad-chip${selected ? ' active' : ''}" data-companion="${cid}" type="button" aria-pressed="${selected}">
+      const capped = !selected && this.squadDraft.length >= 4;
+      const slotBadge =
+        slotIdx === 0
+          ? `<span class="squad-slot-badge starter">★1</span>`
+          : slotIdx > 0
+            ? `<span class="squad-slot-badge">${slotIdx + 1}</span>`
+            : '';
+      return `<button class="squad-chip${selected ? ' active' : ''}${capped ? ' capped' : ''}" data-companion="${cid}" type="button" aria-pressed="${selected}">
         ${slotBadge}
         <img class="squad-chip-avatar" src="${this.art.getUrl(speakerToArtId(cid))}" alt="${cid}" />
         <span class="squad-chip-name">${dict.crew[cid].name}</span>
@@ -2680,22 +2759,38 @@ export class ArcadeApp {
     }).join('');
     poolGrp.querySelectorAll<HTMLButtonElement>('[data-companion]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const cid = btn.dataset.companion as CompanionCrewId;
-        if (h.crewLoadout.includes(cid)) {
+        const cid = btn.dataset.companion as CrewId;
+        const selected = this.squadDraft.includes(cid);
+        if (selected) {
+          this.squadDraft = this.squadDraft.filter((c) => c !== cid);
+          this.clearSquadHint();
           this.engine.audio.playSfx('ui');
-          return;
+          this.lastModesSig = '';
+          this.renderModesModal(h);
+        } else if (this.squadDraft.length < 4) {
+          this.squadDraft = [...this.squadDraft, cid];
+          this.clearSquadHint();
+          this.engine.audio.playSfx('ui');
+          if (this.squadDraft.length === 4) {
+            this.engine.setCrewLoadout(this.squadDraft as [CrewId, CrewId, CrewId, CrewId]);
+          }
+          this.lastModesSig = '';
+          this.renderModesModal(h);
+        } else {
+          this.engine.audio.playSfx('ui');
+          this.showSquadHint(dict.v20.squadFullHint, 2400);
+          this.lastModesSig = '';
+          this.renderModesModal(h);
         }
-        const nextLoadout: CompanionCrewId[] = [...h.crewLoadout.slice(1), cid];
-        this.engine.audio.playSfx('ui');
-        this.lastModesSig = '';
-        this.engine.setCrewLoadout(nextLoadout);
       });
     });
   }
 
   private openPracticeModal(): void {
+    const fromModes = this.practiceOpenedFromModes;
     this.exitDemoIfActive();
     this.closeAllModals();
+    this.practiceOpenedFromModes = fromModes;
     this.practiceOpen = true;
     this.syncModalState();
     this.engine.audio.playSfx('ui');
@@ -2739,7 +2834,9 @@ export class ArcadeApp {
     this.q('#ui-prc-crew-hint').textContent = `${dict.v20.practiceMaxCrewHint} (${this.practiceDraft.crew.length}/4)`;
     this.q('#ui-prc-note').textContent = dict.v12.practiceNoRankHint;
     this.q('#btn-prc-launch').textContent = dict.v12.practiceLaunch;
-    this.q('#btn-prc-close').textContent = dict.overlays.closeBtn;
+    this.q('#btn-prc-close').textContent = this.practiceOpenedFromModes
+      ? dict.v20.backToHangarBtn
+      : dict.overlays.closeBtn;
 
     const stGrp = this.q('#grp-prc-stage');
     const stageOptions: readonly { idx: 0 | 1 | 2 | 3 | 4; label: string }[] = [
@@ -2805,13 +2902,17 @@ export class ArcadeApp {
     this.q('#ui-opt-title').textContent = dict.options.title;
     this.q('#ui-opt-acc-heading').textContent = dict.options.accessibilityHeading;
     this.q('#lbl-opt-hc').textContent = dict.options.highContrastBullets;
-    this.q('#val-opt-hc').textContent = h.highContrastBullets ? 'ON' : 'OFF';
+    this.q('#val-opt-hc').textContent = h.highContrastBullets
+      ? dict.v20.onLabel
+      : dict.v20.offLabel;
     this.q('#btn-opt-hc').classList.toggle('active', h.highContrastBullets);
     this.q('#lbl-opt-rf').textContent = dict.options.reducedFlash;
-    this.q('#val-opt-rf').textContent = h.reducedFlash ? 'ON' : 'OFF';
+    this.q('#val-opt-rf').textContent = h.reducedFlash ? dict.v20.onLabel : dict.v20.offLabel;
     this.q('#btn-opt-rf').classList.toggle('active', h.reducedFlash);
     this.q('#lbl-opt-vib').textContent = dict.options.gamepadVibration;
-    this.q('#val-opt-vib').textContent = h.gamepadVibration ? 'ON' : 'OFF';
+    this.q('#val-opt-vib').textContent = h.gamepadVibration
+      ? dict.v20.onLabel
+      : dict.v20.offLabel;
     this.q('#btn-opt-vib').classList.toggle('active', h.gamepadVibration);
     this.q('#ui-opt-key-heading').textContent = dict.options.keybindsHeading;
     this.q('#opt-tab-p1').textContent = dict.v20.p1Tab;
@@ -2938,7 +3039,7 @@ export class ArcadeApp {
           <div class="art-preview">
             <img src="${this.art.getUrl(this.previewArtId)}" alt="${this.previewArtId}" />
             <div class="art-preview-bar">
-              <span>${this.previewArtId}</span>
+              <span>${dict.v20.artTitles[this.previewArtId] ?? this.previewArtId}</span>
               <button class="arcade-btn dark sm" id="btn-art-back" type="button">←</button>
             </div>
           </div>
@@ -3042,7 +3143,10 @@ export class ArcadeApp {
       this.q('#tab-br-std').classList.toggle('active', this.leaderboardTab === 'boss_rush');
       this.q('#tab-br-ex').classList.toggle('active', this.leaderboardTab === 'boss_rush_ex');
     }
-    this.q('#th-board-col4').textContent = isBossRushBoard ? dict.v12.timeCol : 'ARCH';
+    this.q('#th-board-id').textContent = dict.v20.boardColId;
+    this.q('#th-board-score').textContent = dict.v20.boardColScore;
+    this.q('#th-board-col4').textContent = isBossRushBoard ? dict.v12.timeCol : dict.v20.boardColArch;
+    this.q('#th-board-rank').textContent = dict.v20.boardColRank;
     this.q('#btn-board-close').textContent = dict.overlays.closeBtn;
 
     const today = getDailyConfig().dateKey;

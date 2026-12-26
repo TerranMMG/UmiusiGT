@@ -143,7 +143,7 @@ test('UGT3- roundtrips 1P v2.0 header and every tick losslessly', () => {
     rank: 'SSS',
     initials: 'V20',
     totalTicks: ticks.length,
-    crewLoadout: ['heron', 'mantis', 'octopus'],
+    crewLoadout: ['heron', 'octopus', 'mantis', 'pufferfish'],
     loop2Policy: 'always',
     bossRushEx: true,
   };
@@ -172,7 +172,7 @@ test('UGT3- roundtrips 1P v2.0 header and every tick losslessly', () => {
     totalTicks: ticks.length,
     playerCount: 1,
     p2Chassis: 'classic',
-    crewLoadout: ['heron', 'mantis', 'octopus'],
+    crewLoadout: ['heron', 'octopus', 'mantis', 'pufferfish'],
     loop2Policy: 'always',
     bossRushEx: true,
   });
@@ -236,7 +236,7 @@ test('UGT3- encodes 600+ tick 2P co-op run compactly and decodes P1 (digital + p
     totalTicks: ticks.length,
     playerCount: 2,
     p2Chassis: 'zero',
-    crewLoadout: ['jellyfish', 'heron', 'octopus'],
+    crewLoadout: ['jellyfish', 'heron', 'octopus', 'pigeon'],
     loop2Policy: 'auto',
     bossRushEx: false,
   };
@@ -253,7 +253,7 @@ test('UGT3- encodes 600+ tick 2P co-op run compactly and decodes P1 (digital + p
   assert.equal(decoded!.header.v, 3);
   assert.equal(decoded!.header.playerCount, 2);
   assert.equal(decoded!.header.p2Chassis, 'zero');
-  assert.deepEqual(decoded!.header.crewLoadout, ['jellyfish', 'heron', 'octopus']);
+  assert.deepEqual(decoded!.header.crewLoadout, ['jellyfish', 'heron', 'octopus', 'pigeon']);
   assert.equal(decoded!.header.loop2Policy, 'auto');
   assert.equal(decoded!.header.bossRushEx, false);
   assert.equal(decoded!.header.totalTicks, ticks.length);
@@ -292,7 +292,7 @@ test('UGT3- preserves dailyDate on daily replays', () => {
       totalTicks: ticks.length,
       playerCount: 2,
       p2Chassis: 'lemon',
-      crewLoadout: ['pufferfish', 'heron', 'octopus'],
+      crewLoadout: ['pufferfish', 'heron', 'octopus', 'mantis'],
       loop2Policy: 'off',
       bossRushEx: false,
     },
@@ -305,7 +305,7 @@ test('UGT3- preserves dailyDate on daily replays', () => {
   assert.equal(decoded!.header.mode, 'daily');
   assert.equal(decoded!.header.dailyDate, '2026-12-26');
   assert.equal(decoded!.header.p2Chassis, 'lemon');
-  assert.deepEqual(decoded!.header.crewLoadout, ['pufferfish', 'heron', 'octopus']);
+  assert.deepEqual(decoded!.header.crewLoadout, ['pufferfish', 'heron', 'octopus', 'mantis']);
   assert.equal(decoded!.header.loop2Policy, 'off');
   assertTicksExact(decoded!.ticks, ticks, true);
 });
@@ -331,7 +331,7 @@ test('decodeReplay safely returns null for malformed, truncated, or garbage UGT3
       totalTicks: 40,
       playerCount: 2,
       p2Chassis: 'zero',
-      crewLoadout: ['heron', 'mantis', 'octopus'],
+      crewLoadout: ['heron', 'mantis', 'octopus', 'pufferfish'],
       loop2Policy: 'always',
       bossRushEx: false,
     },
@@ -352,7 +352,7 @@ test('decodeReplay safely returns null for malformed, truncated, or garbage UGT3
     valid.slice(0, 16),
     // Daily flag set with truncated header
     'UGT3-gAAAmQAAAAAAAAAAA',
-    // Invalid crew byte >= 125
+    // Invalid crew byte >= 1296
     'UGT3-AAAAfQAAAAAAAAAAAAA',
   ];
 
@@ -361,6 +361,58 @@ test('decodeReplay safely returns null for malformed, truncated, or garbage UGT3
       assert.equal(decodeReplay(sample), null, `expected null for sample length=${sample.length}`);
     });
   }
+});
+
+test('decodeReplay rejects corrupted UGT3- packed crew bytes (>= 1296 or duplicate crew slots)', () => {
+  const valid = encodeReplay(
+    {
+      v: 3,
+      mode: 'campaign',
+      seed: 1234,
+      chassis: 'classic',
+      dip: {
+        difficulty: 'arcade',
+        startIce: 3,
+        autoDash: false,
+        alwaysHitbox: false,
+        dynamicRank: true,
+        visualFilter: 'clean',
+      },
+      score: 50000,
+      rank: 'B',
+      initials: 'CRW',
+      totalTicks: 12,
+      playerCount: 1,
+      p2Chassis: 'classic',
+      crewLoadout: ['heron', 'octopus', 'mantis', 'pufferfish'],
+      loop2Policy: 'auto',
+      bossRushEx: false,
+    },
+    Array.from({ length: 12 }, (_, i) => ({ mask: i % 2 === 0 ? INP_LEFT : INP_RIGHT })),
+  );
+
+  const patchCrewPacked = (packed: number): string => {
+    const bytes = Buffer.from(valid.slice(PREFIX_V3.length), 'base64url');
+    bytes[3] = (packed >> 8) & 0xff;
+    bytes[4] = packed & 0xff;
+    return PREFIX_V3 + bytes.toString('base64url');
+  };
+
+  // Sanity check: patching to another valid 4-unique combo decodes properly
+  const validPatched = ((1 * 6 + 2) * 6 + 3) * 6 + 5; // jellyfish, pufferfish, mantis, octopus
+  const decodedValid = decodeReplay(patchCrewPacked(validPatched));
+  assert.ok(decodedValid !== null);
+  assert.deepEqual(decodedValid!.header.crewLoadout, ['jellyfish', 'pufferfish', 'mantis', 'octopus']);
+
+  // Out-of-range packed crew (>= 1296)
+  assert.equal(decodeReplay(patchCrewPacked(1296)), null);
+  assert.equal(decodeReplay(patchCrewPacked(65535)), null);
+
+  // Duplicate crew slot indices
+  const dupFirstTwo = ((4 * 6 + 4) * 6 + 5) * 6 + 3;
+  const dupEnds = ((0 * 6 + 2) * 6 + 3) * 6 + 0;
+  assert.equal(decodeReplay(patchCrewPacked(dupFirstTwo)), null);
+  assert.equal(decodeReplay(patchCrewPacked(dupEnds)), null);
 });
 
 test('classic v1.5 1P header without v2.0 fields still encodes as UGT2-', () => {
@@ -639,6 +691,8 @@ test('buildReceiptLines renders 2P CO-OP Boss Rush EX with split scores and v2.0
     coopActive: true,
     p1Score: 123456,
     p2Score: 98765,
+    chassis: 'lemon',
+    p2Chassis: 'zero',
     bossRushEx: true,
     activeCrew: ['pigeon', 'heron', 'mantis', 'octopus'],
   };
@@ -648,6 +702,9 @@ test('buildReceiptLines renders 2P CO-OP Boss Rush EX with split scores and v2.0
     en.rows.some((r) => r.label === 'MODE' && r.value === 'BOSS RUSH EX (8) (2P CO-OP)'),
   );
   assert.ok(
+    en.rows.some((r) => r.label === 'COLA ICE' && r.value === '1P LEMON / 2P ZERO COLA'),
+  );
+  assert.ok(
     en.rows.some((r) => r.label === '2P SPLIT' && r.value === '1P 123,456 / 2P 98,765'),
   );
   assert.ok(en.rows.some((r) => r.label === 'SQUAD' && r.value === 'PIG · HRN · MTS · OCT'));
@@ -655,6 +712,9 @@ test('buildReceiptLines renders 2P CO-OP Boss Rush EX with split scores and v2.0
   const zh = buildReceiptLines({ ...base, lang: 'zh' });
   assert.ok(
     zh.rows.some((r) => r.label === '机台模式' && r.value === '首领连战 EX (8战) (2P 双打)'),
+  );
+  assert.ok(
+    zh.rows.some((r) => r.label === '可乐冰底盘' && r.value === '1P 海盐柠檬 / 2P 零度苏打'),
   );
   assert.ok(
     zh.rows.some((r) => r.label === '双打贡献' && r.value === '1P 123,456 / 2P 98,765'),

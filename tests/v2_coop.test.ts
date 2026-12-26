@@ -703,7 +703,19 @@ test('storage.ts seeds, saves, sorts, and persists coop and boss_rush_ex indepen
 // 10. IJKL_P2_KEY_BINDINGS & formatKeyCode
 // ---------------------------------------------------------------------------
 
-test('IJKL_P2_KEY_BINDINGS has 9 unique keys, zero conflicts with DEFAULT_KEY_BINDINGS, and formatKeyCode labels shifts', () => {
+test('IJKL_P2_KEY_BINDINGS has ergonomic layout, 9 unique keys, zero conflicts with DEFAULT_KEY_BINDINGS, and formatKeyCode labels shifts', () => {
+  assert.deepEqual(IJKL_P2_KEY_BINDINGS, {
+    up: 'KeyI',
+    down: 'KeyK',
+    left: 'KeyJ',
+    right: 'KeyL',
+    focus: 'ShiftRight',
+    formation: 'KeyU',
+    dash: 'KeyN',
+    super: 'KeyM',
+    pause: 'Escape',
+  });
+
   const conflicts = findBindingConflicts(DEFAULT_KEY_BINDINGS, IJKL_P2_KEY_BINDINGS);
   assert.deepEqual(conflicts, []);
 

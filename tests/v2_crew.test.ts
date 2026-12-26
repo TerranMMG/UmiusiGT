@@ -23,7 +23,6 @@ import {
   computeVenomDamage,
   detectCrewPreset,
   sanitizeCrewLoadout,
-  type CompanionCrewId,
   type CrewPresetId,
 } from '../src/game/systems/crew.ts';
 import {
@@ -95,16 +94,30 @@ function assertAllStringsNonEmpty(label: string, value: unknown): void {
   }
 }
 
-test('crew rosters and sanitizeCrewLoadout enforce pigeon lock and 3 unique companions', () => {
+test('crew rosters and sanitizeCrewLoadout support free 6-choose-4 selection and legacy migration', () => {
   assert.equal(ALL_CREW_V2.length, 6);
   assert.equal(ALL_CREW_V2[0], 'pigeon');
   assert.equal(COMPANION_POOL.length, 5);
   assert.equal((COMPANION_POOL as readonly string[]).includes('pigeon'), false);
+  assert.deepEqual(DEFAULT_CREW_LOADOUT, ['pigeon', 'jellyfish', 'pufferfish', 'mantis']);
+  assert.equal(DEFAULT_CREW_LOADOUT.length, 4);
 
-  // Deduplicates, strips 'pigeon' and invalid values, preserves valid order, pads to 3
+  // Free 4-slot selection allows squads WITHOUT 'pigeon'
+  assert.deepEqual(
+    sanitizeCrewLoadout(['heron', 'octopus', 'mantis', 'pufferfish']),
+    ['heron', 'octopus', 'mantis', 'pufferfish'],
+  );
+
+  // Legacy 3-companion arrays (unique non-'pigeon') migrate with 'pigeon' in slot 0
+  assert.deepEqual(
+    sanitizeCrewLoadout(['heron', 'octopus', 'mantis']),
+    ['pigeon', 'heron', 'octopus', 'mantis'],
+  );
+
+  // Deduplicates, strips invalid values, preserves valid order, and pads to 4 unique CrewIds
   assert.deepEqual(
     sanitizeCrewLoadout(['pigeon', 'heron', 'invalid', 'heron', 'octopus', 42, null]),
-    ['heron', 'octopus', 'jellyfish'],
+    ['pigeon', 'heron', 'octopus', 'jellyfish'],
   );
 
   // Non-array inputs fall back to default loadout
@@ -113,52 +126,63 @@ test('crew rosters and sanitizeCrewLoadout enforce pigeon lock and 3 unique comp
   assert.deepEqual(sanitizeCrewLoadout('heron'), DEFAULT_CREW_LOADOUT);
   assert.deepEqual(sanitizeCrewLoadout({}), DEFAULT_CREW_LOADOUT);
 
-  // Empty array or short list pads uniquely to 3 valid companions
+  // Empty array or short list pads uniquely to 4 valid CrewIds from ALL_CREW_V2
   const padded = sanitizeCrewLoadout(['mantis']);
-  assert.equal(padded.length, 3);
+  assert.equal(padded.length, 4);
   assert.equal(padded[0], 'mantis');
-  assert.equal(new Set(padded).size, 3);
+  assert.equal(new Set(padded).size, 4);
   for (const id of padded) {
-    assert.ok(COMPANION_POOL.includes(id));
+    assert.ok(ALL_CREW_V2.includes(id));
   }
 
-  // Over-long list truncates to 3 unique valid companions
+  const paddedEmpty = sanitizeCrewLoadout([]);
+  assert.deepEqual(paddedEmpty, DEFAULT_CREW_LOADOUT);
+
+  // Over-long list truncates to 4 unique valid CrewIds
   assert.deepEqual(
     sanitizeCrewLoadout(['octopus', 'heron', 'mantis', 'jellyfish', 'pufferfish']),
-    ['octopus', 'heron', 'mantis'],
+    ['octopus', 'heron', 'mantis', 'jellyfish'],
   );
 
-  // buildActiveCrewOrder always returns length 4 with 'pigeon' at index 0
-  const order = buildActiveCrewOrder(['heron', 'octopus', 'mantis']);
-  assert.equal(order.length, 4);
-  assert.deepEqual(order, ['pigeon', 'heron', 'octopus', 'mantis']);
+  // buildActiveCrewOrder returns [...sanitizeCrewLoadout(loadout)] with slot 0 as starter (NO forced pigeon)
+  const noPigeonOrder = buildActiveCrewOrder(['heron', 'octopus', 'mantis', 'pufferfish']);
+  assert.equal(noPigeonOrder.length, 4);
+  assert.deepEqual(noPigeonOrder, ['heron', 'octopus', 'mantis', 'pufferfish']);
+  assert.equal(noPigeonOrder.includes('pigeon'), false);
+
+  const legacyOrder = buildActiveCrewOrder(['heron', 'octopus', 'mantis']);
+  assert.equal(legacyOrder.length, 4);
+  assert.deepEqual(legacyOrder, ['pigeon', 'heron', 'octopus', 'mantis']);
 
   const orderFromDirty = buildActiveCrewOrder([
-    'pigeon' as CompanionCrewId,
-    'bogus' as CompanionCrewId,
+    'bogus' as 'heron',
+    'heron',
     'heron',
   ]);
   assert.equal(orderFromDirty.length, 4);
-  assert.equal(orderFromDirty[0], 'pigeon');
+  assert.equal(orderFromDirty[0], 'heron');
   assert.equal(new Set(orderFromDirty).size, 4);
-  assert.deepEqual(orderFromDirty, ['pigeon', 'heron', 'jellyfish', 'pufferfish']);
+  assert.deepEqual(orderFromDirty, ['heron', 'pigeon', 'jellyfish', 'pufferfish']);
 });
 
-test('CREW_PRESETS sanitize identically and detectCrewPreset ignores order', () => {
+test('CREW_PRESETS are length 4 and detectCrewPreset ignores order', () => {
   const presetIds: readonly CrewPresetId[] = ['classic', 'night_watch', 'score_attack'];
+  assert.equal(CREW_PRESETS.night_watch.includes('pigeon'), false);
+
   for (const id of presetIds) {
     const preset = CREW_PRESETS[id];
-    assert.equal(preset.length, 3);
+    assert.equal(preset.length, 4);
+    assert.equal(new Set(preset).size, 4);
     assert.deepEqual(sanitizeCrewLoadout(preset), [...preset]);
     assert.equal(detectCrewPreset(preset), id);
 
     // Reversed & rotated orderings still detect the same preset
-    assert.equal(detectCrewPreset([preset[2], preset[1], preset[0]]), id);
-    assert.equal(detectCrewPreset([preset[1], preset[2], preset[0]]), id);
+    assert.equal(detectCrewPreset([preset[3], preset[2], preset[1], preset[0]]), id);
+    assert.equal(detectCrewPreset([preset[1], preset[3], preset[0], preset[2]]), id);
   }
 
-  // Non-preset valid trio returns null
-  assert.equal(detectCrewPreset(['jellyfish', 'heron', 'mantis']), null);
+  // Non-preset valid 4-combo returns null
+  assert.equal(detectCrewPreset(['jellyfish', 'heron', 'mantis', 'pufferfish']), null);
 });
 
 test('Night Heron pure constants and cooldown / heat helpers', () => {
@@ -279,8 +303,14 @@ test('ZH and EN localization include non-empty v2.0 crew / dialogue entries and 
     assertAllStringsNonEmpty(`${lang}.v20`, dict.v20);
     assertAllStringsNonEmpty(`${lang}.v15.bioCards.heron`, dict.v15.bioCards.heron);
     assertAllStringsNonEmpty(`${lang}.v15.bioCards.octopus`, dict.v15.bioCards.octopus);
+    assertAllStringsNonEmpty(`${lang}.dialogues.recruit_pigeon`, dict.dialogues.recruit_pigeon);
     assertAllStringsNonEmpty(`${lang}.dialogues.recruit_heron`, dict.dialogues.recruit_heron);
     assertAllStringsNonEmpty(`${lang}.dialogues.recruit_octopus`, dict.dialogues.recruit_octopus);
+
+    assert.equal(Object.keys(dict.v20.artTitles).length, 19);
+    for (const artId of ALL_ART_IDS) {
+      assertAllStringsNonEmpty(`${lang}.v20.artTitles.${artId}`, dict.v20.artTitles[artId]);
+    }
 
     const serialized = JSON.stringify(dict).toLowerCase();
     for (const term of FORBIDDEN_TERMS) {

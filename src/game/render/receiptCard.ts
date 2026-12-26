@@ -131,6 +131,16 @@ function difficultyLabel(diff: string, lang: Lang): string {
   }
 }
 
+function chassisZhLabel(chassis: string): string {
+  return chassis === 'zero' ? '零度苏打' : chassis === 'lemon' ? '海盐柠檬' : '经典焦糖';
+}
+
+function chassisEnLabel(chassis: string, compact = false): string {
+  if (chassis === 'zero') return 'ZERO COLA';
+  if (chassis === 'lemon') return compact ? 'LEMON' : 'SEA-SALT LEMON';
+  return compact ? 'CLASSIC' : 'CLASSIC COLA';
+}
+
 /**
  * Pure data builder for the shareable thermal receipt card (unit-testable without DOM).
  */
@@ -186,17 +196,13 @@ export function buildReceiptLines(data: ReceiptData): ReceiptTextModel {
 
   if (data.chassis) {
     const chLabel =
-      data.chassis === 'zero'
+      data.coopActive && data.p2Chassis
         ? isZh
-          ? '零度苏打'
-          : 'ZERO COLA'
-        : data.chassis === 'lemon'
-          ? isZh
-            ? '海盐柠檬'
-            : 'SEA-SALT LEMON'
-          : isZh
-            ? '经典焦糖'
-            : 'CLASSIC COLA';
+          ? `1P ${chassisZhLabel(data.chassis)} / 2P ${chassisZhLabel(data.p2Chassis)}`
+          : `1P ${chassisEnLabel(data.chassis, true)} / 2P ${chassisEnLabel(data.p2Chassis, true)}`
+        : isZh
+          ? chassisZhLabel(data.chassis)
+          : chassisEnLabel(data.chassis);
     rows.push({
       label: isZh ? '可乐冰底盘' : 'COLA ICE',
       value: chLabel,

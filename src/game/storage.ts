@@ -1,3 +1,4 @@
+import type { CrewId } from '../i18n/types.ts';
 import { type ChassisId, sanitizeChassisId } from './systems/chassis.ts';
 import {
   DEFAULT_DIP_SETTINGS,
@@ -46,7 +47,7 @@ export const KEY_ACTION_ORDER: readonly KeyAction[] = [
 ];
 
 export type CompanionId = 'jellyfish' | 'pufferfish' | 'mantis' | 'heron' | 'octopus';
-export type CrewLoadout = [CompanionId, CompanionId, CompanionId];
+export type CrewLoadout = [CrewId, CrewId, CrewId, CrewId];
 
 export const VALID_COMPANION_IDS: readonly CompanionId[] = [
   'jellyfish',
@@ -56,7 +57,16 @@ export const VALID_COMPANION_IDS: readonly CompanionId[] = [
   'octopus',
 ];
 
-export const DEFAULT_CREW_LOADOUT: CrewLoadout = ['jellyfish', 'pufferfish', 'mantis'];
+export const VALID_CREW_IDS: readonly CrewId[] = [
+  'pigeon',
+  'jellyfish',
+  'pufferfish',
+  'mantis',
+  'heron',
+  'octopus',
+];
+
+export const DEFAULT_CREW_LOADOUT: CrewLoadout = ['pigeon', 'jellyfish', 'pufferfish', 'mantis'];
 
 export const DEFAULT_KEY_BINDINGS: KeyBindings = {
   up: 'KeyW',
@@ -75,6 +85,30 @@ export const DEFAULT_P2_KEY_BINDINGS: KeyBindings = {
   down: 'ArrowDown',
   left: 'ArrowLeft',
   right: 'ArrowRight',
+  focus: 'KeyL',
+  formation: 'KeyU',
+  dash: 'KeyJ',
+  super: 'KeyK',
+  pause: 'Escape',
+};
+
+export const IJKL_P2_KEY_BINDINGS: KeyBindings = {
+  up: 'KeyI',
+  down: 'KeyK',
+  left: 'KeyJ',
+  right: 'KeyL',
+  focus: 'ShiftRight',
+  formation: 'KeyU',
+  dash: 'KeyN',
+  super: 'KeyM',
+  pause: 'Escape',
+};
+
+const LEGACY_PUNCTUATION_P2_KEY_BINDINGS: KeyBindings = {
+  up: 'ArrowUp',
+  down: 'ArrowDown',
+  left: 'ArrowLeft',
+  right: 'ArrowRight',
   focus: 'ShiftRight',
   formation: 'Period',
   dash: 'Comma',
@@ -82,7 +116,7 @@ export const DEFAULT_P2_KEY_BINDINGS: KeyBindings = {
   pause: 'Escape',
 };
 
-export const IJKL_P2_KEY_BINDINGS: KeyBindings = {
+const LEGACY_OLD_IJKL_P2_KEY_BINDINGS: KeyBindings = {
   up: 'KeyI',
   down: 'KeyK',
   left: 'KeyJ',
@@ -93,6 +127,14 @@ export const IJKL_P2_KEY_BINDINGS: KeyBindings = {
   super: 'KeyM',
   pause: 'Escape',
 };
+
+function isLegacyPunctuationP2Bindings(kb: KeyBindings): boolean {
+  return KEY_ACTION_ORDER.every((action) => kb[action] === LEGACY_PUNCTUATION_P2_KEY_BINDINGS[action]);
+}
+
+function isLegacyOldIjklP2Bindings(kb: KeyBindings): boolean {
+  return KEY_ACTION_ORDER.every((action) => kb[action] === LEGACY_OLD_IJKL_P2_KEY_BINDINGS[action]);
+}
 
 export const ARCADE_KEY_BINDINGS: KeyBindings = {
   up: 'ArrowUp',
@@ -306,7 +348,22 @@ export function formatKeyCode(code: string): string {
   if (!code) return '?';
   if (code.startsWith('Key') && code.length === 4) return code.slice(3);
   if (code.startsWith('Digit') && code.length === 6) return code.slice(5);
+  if (code.startsWith('Numpad') && code.length === 7 && code[6] >= '0' && code[6] <= '9') {
+    return 'Num' + code[6];
+  }
   switch (code) {
+    case 'NumpadEnter':
+      return 'Num↵';
+    case 'NumpadAdd':
+      return 'Num+';
+    case 'NumpadSubtract':
+      return 'Num-';
+    case 'NumpadMultiply':
+      return 'Num*';
+    case 'NumpadDivide':
+      return 'Num/';
+    case 'NumpadDecimal':
+      return 'Num.';
     case 'ArrowUp':
       return '↑';
     case 'ArrowDown':
@@ -374,42 +431,51 @@ export function rebindKeyAction(
 }
 
 /**
- * Validates a 3-slot companion loadout, preserving valid unique entries and filling missing/invalid slots.
+ * Validates a 4-slot crew loadout, migrating legacy 3-companion loadouts with
+ * `'pigeon'` in slot 0 and preserving valid unique entries otherwise.
  */
 export function sanitizeCrewLoadout(
   raw: unknown,
   fallback: CrewLoadout = DEFAULT_CREW_LOADOUT,
 ): CrewLoadout {
-  const arr = Array.isArray(raw) ? raw : [];
-  const result: [CompanionId | null, CompanionId | null, CompanionId | null] = [null, null, null];
-  const used = new Set<CompanionId>();
+  if (
+    Array.isArray(raw) &&
+    raw.length === 3 &&
+    raw.every(
+      (item): item is CompanionId =>
+        typeof item === 'string' && (VALID_COMPANION_IDS as readonly string[]).includes(item),
+    ) &&
+    new Set(raw).size === 3
+  ) {
+    return ['pigeon', raw[0], raw[1], raw[2]];
+  }
 
-  for (let i = 0; i < 3; i++) {
-    const candidate = arr[i];
-    if (
-      typeof candidate === 'string' &&
-      (VALID_COMPANION_IDS as readonly string[]).includes(candidate) &&
-      !used.has(candidate as CompanionId)
-    ) {
-      result[i] = candidate as CompanionId;
-      used.add(candidate as CompanionId);
+  const picked: CrewId[] = [];
+  const used = new Set<CrewId>();
+
+  if (Array.isArray(raw)) {
+    for (const candidate of raw) {
+      if (
+        typeof candidate === 'string' &&
+        (VALID_CREW_IDS as readonly string[]).includes(candidate) &&
+        !used.has(candidate as CrewId)
+      ) {
+        picked.push(candidate as CrewId);
+        used.add(candidate as CrewId);
+        if (picked.length === 4) break;
+      }
     }
   }
 
-  for (let i = 0; i < 3; i++) {
-    if (result[i] !== null) continue;
-    const fb = fallback[i];
+  for (const fb of [...fallback, ...DEFAULT_CREW_LOADOUT, ...VALID_CREW_IDS]) {
+    if (picked.length === 4) break;
     if (!used.has(fb)) {
-      result[i] = fb;
+      picked.push(fb);
       used.add(fb);
-    } else {
-      const next = VALID_COMPANION_IDS.find((id) => !used.has(id)) ?? fb;
-      result[i] = next;
-      used.add(next);
     }
   }
 
-  return result as CrewLoadout;
+  return [picked[0], picked[1], picked[2], picked[3]];
 }
 
 function cloneSettings(settings: GameSettings): GameSettings {
@@ -438,6 +504,16 @@ function normalizeSettings(raw: Partial<GameSettings> | null | undefined, base: 
               : base.dip.visualFilter,
         };
   const crt = dip.visualFilter === 'crt';
+  const sanitizedP2 =
+    source.p2KeyBindings !== undefined
+      ? sanitizeKeyBindings(source.p2KeyBindings, base.p2KeyBindings)
+      : { ...base.p2KeyBindings };
+  const p2KeyBindings =
+    source.p2KeyBindings !== undefined && isLegacyPunctuationP2Bindings(sanitizedP2)
+      ? { ...DEFAULT_P2_KEY_BINDINGS }
+      : source.p2KeyBindings !== undefined && isLegacyOldIjklP2Bindings(sanitizedP2)
+        ? { ...IJKL_P2_KEY_BINDINGS }
+        : sanitizedP2;
   return {
     lang: source.lang === 'zh' || source.lang === 'en' ? source.lang : base.lang,
     controlMode: source.controlMode === 'keyboard' || source.controlMode === 'mouse' ? source.controlMode : base.controlMode,
@@ -457,10 +533,7 @@ function normalizeSettings(raw: Partial<GameSettings> | null | undefined, base: 
       source.keyBindings !== undefined
         ? sanitizeKeyBindings(source.keyBindings, base.keyBindings)
         : { ...base.keyBindings },
-    p2KeyBindings:
-      source.p2KeyBindings !== undefined
-        ? sanitizeKeyBindings(source.p2KeyBindings, base.p2KeyBindings)
-        : { ...base.p2KeyBindings },
+    p2KeyBindings,
     dip,
     chassis: source.chassis !== undefined ? sanitizeChassisId(source.chassis) : base.chassis,
     p2Chassis: source.p2Chassis !== undefined ? sanitizeChassisId(source.p2Chassis) : base.p2Chassis,

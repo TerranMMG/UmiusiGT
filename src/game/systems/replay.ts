@@ -1,8 +1,8 @@
 import { type ChassisId, sanitizeChassisId } from './chassis.ts';
 import { type DipSettings, type Difficulty, type VisualFilter, sanitizeDipSettings } from './dip.ts';
-import { COMPANION_POOL, type CompanionCrewId, sanitizeCrewLoadout } from './crew.ts';
+import { ALL_CREW_V2, sanitizeCrewLoadout } from './crew.ts';
 import { LOOP2_POLICY_LIST, type Loop2Policy, sanitizeLoop2Policy } from './returnLoop.ts';
-import type { RankGrade } from '../../i18n/types.ts';
+import type { CrewId, RankGrade } from '../../i18n/types.ts';
 
 export const INP_UP = 1;
 export const INP_DOWN = 2;
@@ -28,7 +28,7 @@ export interface ReplayHeader {
   totalTicks: number;
   playerCount?: 1 | 2;
   p2Chassis?: ChassisId;
-  crewLoadout?: [CompanionCrewId, CompanionCrewId, CompanionCrewId];
+  crewLoadout?: [CrewId, CrewId, CrewId, CrewId];
   loop2Policy?: Loop2Policy;
   bossRushEx?: boolean;
 }
@@ -743,7 +743,7 @@ function decodeChannel2(
 
 /**
  * Lossless `UGT3-` v2.0 dual-channel encoder: compact packed binary header
- * (1P/2P, P2 chassis, 3-slot companion crew loadout, Loop 2 policy, Boss Rush EX)
+ * (1P/2P, P2 chassis, 4-slot crew loadout, Loop 2 policy, Boss Rush EX)
  * plus arithmetic-coded P1 and optional P2 input streams.
  */
 export function encodeReplayV3(header: ReplayHeader, ticks: readonly ReplayTickInput[]): string {
@@ -811,9 +811,11 @@ export function encodeReplayV3(header: ReplayHeader, ticks: readonly ReplayTickI
   const startIceIdx = START_ICES.indexOf(safeDip.startIce);
   const filterIdx = FILTERS.indexOf(safeDip.visualFilter);
   const loop2PolicyIdx = LOOP2_POLICY_LIST.indexOf(safeLoop2Policy);
-  const c0 = COMPANION_POOL.indexOf(safeCrew[0]);
-  const c1 = COMPANION_POOL.indexOf(safeCrew[1]);
-  const c2 = COMPANION_POOL.indexOf(safeCrew[2]);
+  const c0 = ALL_CREW_V2.indexOf(safeCrew[0]);
+  const c1 = ALL_CREW_V2.indexOf(safeCrew[1]);
+  const c2 = ALL_CREW_V2.indexOf(safeCrew[2]);
+  const c3 = ALL_CREW_V2.indexOf(safeCrew[3]);
+  const packedCrew = ((c0 * 6 + c1) * 6 + c2) * 6 + c3;
   const initPacked = packInitials(safeInitials);
 
   const hdr: number[] = [];
@@ -830,7 +832,7 @@ export function encodeReplayV3(header: ReplayHeader, ticks: readonly ReplayTickI
       (bossRushEx ? 0x20 : 0) |
       (safeDip.alwaysHitbox ? 0x40 : 0),
   );
-  hdr.push(c0 * 25 + c1 * 5 + c2);
+  hdr.push((packedCrew >> 8) & 0xff, packedCrew & 0xff);
   hdr.push((safeSeed >>> 24) & 0xff, (safeSeed >>> 16) & 0xff, (safeSeed >>> 8) & 0xff, safeSeed & 0xff);
   hdr.push((initPacked >> 8) & 0xff, initPacked & 0xff);
   writeVarint(hdr, safeScore);
@@ -913,7 +915,7 @@ export function encodeReplay(header: ReplayHeader, ticks: readonly ReplayTickInp
 
 function decodeReplayV3(encoded: string): DecodedReplay | null {
   const payload = base64UrlToBytes(encoded);
-  if (!payload || payload.length < 13 || payload.length > MAX_STREAM_BYTES_V3 + 256) return null;
+  if (!payload || payload.length < 14 || payload.length > MAX_STREAM_BYTES_V3 + 256) return null;
 
   const b0 = payload[0];
   const hasDailyDate = (b0 & 0x80) !== 0;
@@ -943,25 +945,29 @@ function decodeReplayV3(encoded: string): DecodedReplay | null {
   const bossRushEx = (b2 & 0x20) !== 0;
   const alwaysHitbox = (b2 & 0x40) !== 0;
 
-  const b3 = payload[3];
-  if (b3 >= 125) return null;
-  const c2 = b3 % 5;
-  const rem3 = (b3 - c2) / 5;
-  const c1 = rem3 % 5;
-  const c0 = (rem3 - c1) / 5;
-  const crewLoadout: [CompanionCrewId, CompanionCrewId, CompanionCrewId] = [
-    COMPANION_POOL[c0],
-    COMPANION_POOL[c1],
-    COMPANION_POOL[c2],
+  const packedCrew = (payload[3] << 8) | payload[4];
+  if (packedCrew >= 1296) return null;
+  const c3 = packedCrew % 6;
+  const remC3 = (packedCrew - c3) / 6;
+  const c2 = remC3 % 6;
+  const remC2 = (remC3 - c2) / 6;
+  const c1 = remC2 % 6;
+  const c0 = (remC2 - c1) / 6;
+  if (new Set([c0, c1, c2, c3]).size !== 4) return null;
+  const crewLoadout: [CrewId, CrewId, CrewId, CrewId] = [
+    ALL_CREW_V2[c0],
+    ALL_CREW_V2[c1],
+    ALL_CREW_V2[c2],
+    ALL_CREW_V2[c3],
   ];
 
   const seed =
-    (((payload[4] << 24) | (payload[5] << 16) | (payload[6] << 8) | payload[7]) >>> 0) ||
+    (((payload[5] << 24) | (payload[6] << 16) | (payload[7] << 8) | payload[8]) >>> 0) ||
     19940819;
-  const initials = unpackInitials((payload[8] << 8) | payload[9]);
+  const initials = unpackInitials((payload[9] << 8) | payload[10]);
   if (!initials) return null;
 
-  const scoreRes = readVarint(payload, 10);
+  const scoreRes = readVarint(payload, 11);
   if (!scoreRes) return null;
   const ticksRes = readVarint(payload, scoreRes.next);
   if (!ticksRes) return null;

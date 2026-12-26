@@ -20,6 +20,7 @@ export type DialogueKey =
   | 's1_boss'
   | 's1_clear'
   | 'midboss_1'
+  | 'recruit_pigeon'
   | 'recruit_jellyfish'
   | 'recruit_pufferfish'
   | 'recruit_mantis'
@@ -435,6 +436,20 @@ export interface I18nDict {
     stageRevivePopup: string;
     rescueChargingLabel: string;
     coopQuickHint: string;
+    start1pBtn: string;
+    squadStarterHint: string;
+    squadReadyBadge: string;
+    squadFullHint: string;
+    squadIncompleteHint: string;
+    onLabel: string;
+    offLabel: string;
+    serviceRankLabel: string;
+    boardColId: string;
+    boardColScore: string;
+    boardColArch: string;
+    boardColRank: string;
+    backToHangarBtn: string;
+    artTitles: Record<string, string>;
   };
   dialogues: Record<DialogueKey, DialogueLine>;
 }
