@@ -386,13 +386,13 @@ export const ZH_DICT: I18nDict = {
     },
     bioCards: {
       umiusi: { species: 'Chromodoris · 彩纹海蛞蝓', fact: '头顶双嗅角堪称深空炸薯条雷达，尾羽其实是外露的鳃——一边用尾巴优雅呼吸，一边脚踩可乐冰跨星系追汉堡！' },
+      'p2-slug': { species: 'Hypselodoris · 珊瑚粉海蛞蝓', fact: '海蛞蝓的体色来自吃下去的食材，这身樱粉金环配薄荷裙边堪称把霓虹海鲜自助穿在身上——最拿手踩着碳酸波滑步捞队友、双钟齐鸣合体上市！' },
       pigeon: { species: 'Columba livia · 原鸽', fact: '内置地球磁场导航，飞出 4.24 光年都不迷路、不掉线——“最优质”无线电勋章据说是它自己颁的。' },
       jellyfish: { species: 'Aurelia aurita · 海月水母', fact: '身体 95% 以上是水，零大脑、零烦恼；伞盖里的四叶草其实是生殖腺，空空脑袋反倒锁定贼准。' },
       pufferfish: { species: 'Diodon · 刺鲀 / 小河豚', fact: '受惊会秒吞海水涨成带刺急冻安全气囊！友情提示：千万别当面说薯条卖完了。' },
       mantis: { species: 'Odontodactylus scyllarus · 雀尾螳螂虾', fact: '出拳瞬间水温沸腾爆出空化闪光，16 种色觉通道全用来挑最脆的芝士盾——一记重拳直接敲成薯泥！' },
       heron: { species: 'Nycticorax nycticorax · 夜鹭', fact: '站岗时把脖子缩成一颗绯红眼夜行土豆，看着像打瞌睡，抬手就把迎面弹幕当夜宵叼没了。' },
       octopus: { species: 'Hapalochlaena · 蓝环章鱼', fact: '遇敌会闪现虹彩蓝环，解谜智商拉满；坐镇星际夜班客服岗，总能从容微笑着劝捣蛋鬼忘掉烦恼、乖乖退场。' },
-      'slug-boss': { species: 'Terrestrial Gastropod · 陆蛞蝓', fact: '没壳也没手，却执念拉满——一心想在比邻星开全银河最气派的 VIP 太空快餐厅，干脆连夜把地球的单金拱门全扛走了！' },
     },
     copyReplayBtn: '复制录像码',
     copiedReplayMsg: '录像码已复制！',
@@ -626,6 +626,12 @@ export const ZH_DICT: I18nDict = {
         },
       },
       bosses: {
+        'slug-boss': {
+          name: '邪恶陆蛞蝓大帝',
+          tag: '幕后主脑 · 大帝',
+          spec: 'Terrestrial Gastropod · 陆蛞蝓',
+          fact: '没壳也没手，却执念拉满——一心想在比邻星开全银河最气派的 VIP 太空快餐厅，干脆连夜把地球的单金拱门全扛走了！',
+        },
         'hauler-boss': {
           name: '贪嘴拖船长 · 拖船号',
           tag: 'ST-1 · 2 阶段',
@@ -639,16 +645,22 @@ export const ZH_DICT: I18nDict = {
           fact: '由巨型芝麻汉堡改装的移动堡垒，两侧配双芝麻炮塔，先拆炮塔就能大幅削弱舰体芝士厚甲。',
         },
         'emperor-boss': {
-          name: '陆蛞蝓大帝 · 比邻星旗舰',
+          name: '比邻星行宫 · 大帝旗舰',
           tag: 'ST-3 · 3 阶段',
-          spec: '旗舰 03 · 红矮星行宫',
-          fact: '身披浮夸红金披风的太空快餐发烧友，坐镇红矮星耀斑区挥洒太阳花弹幕——据说王座下藏满冰可乐。',
+          spec: '旗舰 03 · 红矮星王座舰',
+          fact: '大帝亲驾的红金耀斑旗舰，自带太阳花弹幕礼炮与双拱门能量塔——据说王座坐垫底下偷偷藏满冰可乐。',
         },
         'drive-thru-boss': {
           name: '得来速经理 · 巨型出餐窗',
           tag: 'ST-4 · 3 阶段',
           spec: '旗舰 04 · 三窗口出餐舰',
           fact: '在一二三号取餐窗之间闪电横跳的超级大堂经理，靠双声道扩音喇叭催单，还会现场空投可冲刺收费闸！',
+        },
+        'tlb-chairman': {
+          name: '得来速总董事长',
+          tag: '返航真首领 · 总董',
+          spec: 'Terrestrial Gastropod · VIP 至尊陆蛞蝓',
+          fact: '头顶天线金盔、身披大红披风的星际快餐大亨，把单金拱门当自家大门框供着，坚称过路返航必须先打卡交天价通行费！',
         },
         'tlb-fortress': {
           name: '终极要塞 Ω · 总董事长旗舰',

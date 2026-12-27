@@ -3,6 +3,13 @@ import type { BossKind, EnemyKind, PickupKind } from '../types.ts';
 
 export type FieldGuideCategory = 'crew' | 'enemies' | 'bosses' | 'pickups';
 
+export type FieldGuideBossPortraitId = 'slug-boss' | 'tlb-chairman';
+export type FieldGuideBossId = FieldGuideBossPortraitId | BossKind;
+
+export function isBossPortraitId(id: FieldGuideBossId): id is FieldGuideBossPortraitId {
+  return id === 'slug-boss' || id === 'tlb-chairman';
+}
+
 export const FIELD_GUIDE_ENEMY_ORDER: readonly EnemyKind[] = [
   'snail',
   'ketchup',
@@ -17,11 +24,13 @@ export const FIELD_GUIDE_ENEMY_ORDER: readonly EnemyKind[] = [
   'toll-barrier',
 ];
 
-export const FIELD_GUIDE_BOSS_ORDER: readonly BossKind[] = [
+export const FIELD_GUIDE_BOSS_ORDER: readonly FieldGuideBossId[] = [
+  'slug-boss',
   'hauler-boss',
   'burger-boss',
   'emperor-boss',
   'drive-thru-boss',
+  'tlb-chairman',
   'tlb-fortress',
 ];
 
@@ -88,12 +97,6 @@ function blitScaled(
 
 function renderKindUrl(kind: EnemyKind | BossKind | PickupKind): string {
   const b = getBank();
-
-  // Bosses (128x80 tile, cx = 64, cy = 40, scale = 1 native pixel art)
-  const bossW = 128;
-  const bossH = 80;
-  const bcx = 64;
-  const bcy = 40;
 
   switch (kind) {
     // Enemies (56x56 tile, cx = 28, cy = 28)
@@ -192,46 +195,50 @@ function renderKindUrl(kind: EnemyKind | BossKind | PickupKind): string {
       });
     }
 
-    // Bosses
+    // Bosses (tight 1:1 square tiles sized to composite width, native 1:1 pixel scale)
     case 'hauler-boss':
-      return renderTile(bossW, bossH, (ctx) => {
-        blitScaled(ctx, b.haulerBoss, bcx, bcy, 1);
+      return renderTile(78, 78, (ctx) => {
+        blitScaled(ctx, b.haulerBoss, 39, 39, 1);
       });
 
     case 'burger-boss':
-      return renderTile(bossW, bossH, (ctx) => {
-        blitScaled(ctx, b.burgerBoss, bcx, bcy, 1);
-        blitScaled(ctx, b.burgerTurret, bcx - 36, bcy + 6, 1);
-        blitScaled(ctx, b.burgerTurret, bcx + 36, bcy + 6, 1);
+      return renderTile(98, 98, (ctx) => {
+        const c = 49;
+        blitScaled(ctx, b.burgerBoss, c, c, 1);
+        blitScaled(ctx, b.burgerTurret, c - 36, c + 6, 1);
+        blitScaled(ctx, b.burgerTurret, c + 36, c + 6, 1);
       });
 
     case 'emperor-boss':
-      return renderTile(bossW, bossH, (ctx) => {
+      return renderTile(118, 118, (ctx) => {
+        const c = 59;
         ctx.fillStyle = '#FFC928';
-        ctx.fillRect(bcx - 46, bcy - 4, 92, 3);
-        blitScaled(ctx, b.archTowerAlive, bcx - 46, bcy - 6, 1);
-        blitScaled(ctx, b.archTowerAlive, bcx + 46, bcy - 6, 1);
-        blitScaled(ctx, b.emperorBoss, bcx, bcy, 1);
+        ctx.fillRect(c - 46, c - 4, 92, 3);
+        blitScaled(ctx, b.archTowerAlive, c - 46, c - 6, 1);
+        blitScaled(ctx, b.archTowerAlive, c + 46, c - 6, 1);
+        blitScaled(ctx, b.emperorBoss, c, c, 1);
       });
 
     case 'drive-thru-boss':
-      return renderTile(bossW, bossH, (ctx) => {
+      return renderTile(106, 106, (ctx) => {
+        const c = 53;
         ctx.fillStyle = '#5F6C82';
-        ctx.fillRect(bcx - 39, bcy + 2, 78, 4);
-        blitScaled(ctx, b.driveThruBoss, bcx, bcy, 1);
-        blitScaled(ctx, b.driveThruHorn, bcx - 39, bcy + 4, 1);
-        blitScaled(ctx, b.driveThruHorn, bcx + 39, bcy + 4, 1);
+        ctx.fillRect(c - 39, c + 2, 78, 4);
+        blitScaled(ctx, b.driveThruBoss, c, c, 1);
+        blitScaled(ctx, b.driveThruHorn, c - 39, c + 4, 1);
+        blitScaled(ctx, b.driveThruHorn, c + 39, c + 4, 1);
       });
 
     case 'tlb-fortress':
-      return renderTile(bossW, bossH, (ctx) => {
+      return renderTile(120, 120, (ctx) => {
+        const c = 60;
         ctx.fillStyle = '#FFC928';
-        ctx.fillRect(bcx - 37, bcy - 4, 74, 3);
-        ctx.fillRect(bcx - 2, bcy, 4, 14);
-        blitScaled(ctx, b.tlbFortress, bcx, bcy, 1);
-        blitScaled(ctx, b.tlbModule, bcx - 37, bcy - 3, 1);
-        blitScaled(ctx, b.tlbModule, bcx + 37, bcy - 3, 1);
-        blitScaled(ctx, b.tlbModule, bcx, bcy + 14, 1);
+        ctx.fillRect(c - 37, c - 4, 74, 3);
+        ctx.fillRect(c - 2, c, 4, 14);
+        blitScaled(ctx, b.tlbFortress, c, c, 1);
+        blitScaled(ctx, b.tlbModule, c - 37, c - 3, 1);
+        blitScaled(ctx, b.tlbModule, c + 37, c - 3, 1);
+        blitScaled(ctx, b.tlbModule, c, c + 14, 1);
       });
   }
 }

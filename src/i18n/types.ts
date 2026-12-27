@@ -367,7 +367,7 @@ export interface I18nDict {
       string
     >;
     bioCards: Record<
-      'umiusi' | 'pigeon' | 'jellyfish' | 'pufferfish' | 'mantis' | 'heron' | 'octopus' | 'slug-boss',
+      'umiusi' | 'p2-slug' | 'pigeon' | 'jellyfish' | 'pufferfish' | 'mantis' | 'heron' | 'octopus',
       { species: string; fact: string }
     >;
     copyReplayBtn: string;
@@ -491,7 +491,13 @@ export interface I18nDict {
         FieldGuideEntry
       >;
       bosses: Record<
-        'hauler-boss' | 'burger-boss' | 'emperor-boss' | 'drive-thru-boss' | 'tlb-fortress',
+        | 'slug-boss'
+        | 'hauler-boss'
+        | 'burger-boss'
+        | 'emperor-boss'
+        | 'drive-thru-boss'
+        | 'tlb-chairman'
+        | 'tlb-fortress',
         FieldGuideEntry
       >;
       pickups: Record<'fries' | 'arch' | 'ice' | 'soda' | 'power' | 'crate', FieldGuideEntry>;

@@ -386,13 +386,13 @@ export const EN_DICT: I18nDict = {
     },
     bioCards: {
       umiusi: { species: 'Chromodoris · Nudibranch', fact: 'Twin rhinophores double as deep-space fry radar, and that tail plume is an exposed gill—gracefully breathing through its backside while surfing Cola Ice for burgers!' },
+      'p2-slug': { species: 'Hypselodoris · Coral Nudibranch', fact: 'Nudibranchs wear the colors of what they eat—rocking coral-pink gold rings and mint frills like a living neon snack buffet, always ready to dash-rescue 1P and ring the Tag-Team Super bell!' },
       pigeon: { species: 'Columba livia · Rock Pigeon', fact: 'Built-in magnetoreception never loses direction—or signal for deadpan snark. Its “Finest” comms badge was definitely self-awarded.' },
       jellyfish: { species: 'Aurelia aurita · Moon Jelly', fact: 'Over 95% water, zero brain, zero worries. That glowing four-leaf clover is real anatomy—and an empty head makes homing locks effortless.' },
       pufferfish: { species: 'Diodon · Porcupinefish', fact: 'Gulps seawater in a blink to puff into a prickly cryo-airbag. Pro tip: never tell it the fries are sold out.' },
       mantis: { species: 'Odontodactylus scyllarus · Mantis Shrimp', fact: 'Punches fast enough to boil water into cavitation flashes, using all 16 color channels strictly to pick the crunchiest cheese shield to smash!' },
       heron: { species: 'Nycticorax nycticorax · Night Heron', fact: 'Folds its neck into a silent ruby-eyed night potato. Looks half asleep on watch right up until it plucks incoming bullets out of thin air.' },
       octopus: { species: 'Hapalochlaena · Blue-Ringed Octopus', fact: 'Flashes iridescent blue rings and solves puzzles at lightning speed; runs the cosmic night desk with icy composure, inviting troublemakers to forget past troubles.' },
-      'slug-boss': { species: 'Terrestrial Gastropod · Land Slug', fact: 'No shell, no arms, maximum stubbornness—determined to open the galaxy’s swankiest VIP space diner on Proxima, so it hauled off every single Golden Arch from Earth!' },
     },
     copyReplayBtn: 'COPY REPLAY',
     copiedReplayMsg: 'Replay code copied!',
@@ -626,6 +626,12 @@ export const EN_DICT: I18nDict = {
         },
       },
       bosses: {
+        'slug-boss': {
+          name: 'Emperor Land Slug',
+          tag: 'MASTERMIND · EMPEROR',
+          spec: 'Terrestrial Gastropod · Land Slug',
+          fact: 'No shell, no arms, maximum stubbornness—determined to open the galaxy’s swankiest VIP space diner on Proxima, so it hauled off every single Golden Arch from Earth!',
+        },
         'hauler-boss': {
           name: 'Cap’n Hauler · Orbital Tug',
           tag: 'ST-1 · 2 PHASES',
@@ -639,10 +645,10 @@ export const EN_DICT: I18nDict = {
           fact: 'A giant sesame burger retrofitted into a flying fortress—smash both bun turrets first to crack its thick cheddar armor wide open.',
         },
         'emperor-boss': {
-          name: 'Emperor Land Slug',
+          name: 'Proxima Palace · Flagship',
           tag: 'ST-3 · 3 PHASES',
-          spec: 'FLAGSHIP 03 · Proxima Flare Palace',
-          fact: 'Caped fast-food fanatic raining sunflower barrages from a red-dwarf throne—rumor says the cushion hides a stash of ice-cold cola.',
+          spec: 'FLAGSHIP 03 · Red-Dwarf Throne Ship',
+          fact: 'The Emperor’s gilded red-dwarf cruiser, raining sunflower barrages between twin arch towers—rumor says the throne cushion hides a stash of ice-cold cola.',
         },
         'drive-thru-boss': {
           name: 'Manager Slug · Mega-Window',
@@ -650,8 +656,14 @@ export const EN_DICT: I18nDict = {
           spec: 'FLAGSHIP 04 · 3-Window Cruiser',
           fact: 'Zips between windows one through three barking orders over dual megaphones while air-dropping dashable toll barriers mid-fight!',
         },
+        'tlb-chairman': {
+          name: 'Grand Chairman Ω',
+          tag: 'TRUE BOSS · CHAIRMAN',
+          spec: 'Terrestrial Gastropod · VIP Tycoon Slug',
+          fact: 'Crowned in a twin-antenna gold helmet and crimson cape, framing himself inside a giant Golden Arch plinth while insisting every Earthbound traveler pays his sky-high VIP toll!',
+        },
         'tlb-fortress': {
-          name: 'Fortress Ω · Grand Chairman',
+          name: 'Fortress Ω · Flagship',
           tag: 'TLB · 4 PHASES',
           spec: 'ULTIMATE Ω · Orbital Super-Toll',
           fact: 'The True Last Boss awaiting your Loop 2 return—bust both outer towers first to break its guard, then survive four golden-bell phases!',

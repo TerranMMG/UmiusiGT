@@ -3266,13 +3266,8 @@ input {
   object-fit: contain;
 }
 
-.bio-card.boss-card {
-  grid-template-columns: 88px 1fr;
-}
-
-.bio-card.boss-card img {
-  width: 88px;
-  height: 56px;
+.bio-card.boss-portrait-card {
+  background: linear-gradient(180deg, #fffdf4 0%, #fff4db 100%);
 }
 
 .bio-name-row {

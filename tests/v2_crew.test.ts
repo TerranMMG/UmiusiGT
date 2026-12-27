@@ -11,6 +11,7 @@ import {
   FIELD_GUIDE_ENEMY_ORDER,
   FIELD_GUIDE_PICKUP_ORDER,
   getFieldGuideSpriteUrl,
+  isBossPortraitId,
 } from '../src/game/render/fieldGuideSprites.ts';
 import {
   ALL_CREW_V2,
@@ -343,8 +344,10 @@ test('ZH and EN localization include non-empty v2.0 crew / dialogue entries and 
       assert.ok(dict.v20[key].trim().length > 0, `${lang}.v20.${key} should be non-empty`);
     }
 
-    // Verify all 8 v15.bioCards and all dialogues entries are non-empty strings
+    // Verify all 8 allied v15.bioCards (including p2-slug, slug-boss moved to bosses) and all dialogues entries are non-empty strings
     assert.equal(Object.keys(dict.v15.bioCards).length, 8, `${lang}.v15.bioCards should have 8 entries`);
+    assert.equal('p2-slug' in dict.v15.bioCards, true, `${lang}.v15.bioCards should include p2-slug`);
+    assert.equal('slug-boss' in dict.v15.bioCards, false, `${lang}.v15.bioCards should not include slug-boss`);
     assertAllStringsNonEmpty(`${lang}.v15.bioCards`, dict.v15.bioCards);
     assertAllStringsNonEmpty(`${lang}.dialogues`, dict.dialogues);
 
@@ -367,8 +370,13 @@ test('ZH and EN localization include non-empty v2.0 crew / dialogue entries and 
 test('Gallery Field Guide orders, headless sprite helper, ZH/EN completeness, and content guardrails', () => {
   assert.equal(FIELD_GUIDE_ENEMY_ORDER.length, 11);
   assert.equal(new Set(FIELD_GUIDE_ENEMY_ORDER).size, 11);
-  assert.equal(FIELD_GUIDE_BOSS_ORDER.length, 5);
-  assert.equal(new Set(FIELD_GUIDE_BOSS_ORDER).size, 5);
+  assert.equal(FIELD_GUIDE_BOSS_ORDER.length, 7);
+  assert.equal(new Set(FIELD_GUIDE_BOSS_ORDER).size, 7);
+  assert.equal(FIELD_GUIDE_BOSS_ORDER[0], 'slug-boss');
+  assert.equal(FIELD_GUIDE_BOSS_ORDER.includes('tlb-chairman'), true);
+  assert.equal(isBossPortraitId('slug-boss'), true);
+  assert.equal(isBossPortraitId('tlb-chairman'), true);
+  assert.equal(isBossPortraitId('tlb-fortress'), false);
   assert.equal(FIELD_GUIDE_PICKUP_ORDER.length, 6);
   assert.equal(new Set(FIELD_GUIDE_PICKUP_ORDER).size, 6);
 
@@ -399,7 +407,7 @@ test('Gallery Field Guide orders, headless sprite helper, ZH/EN completeness, an
       }
     }
 
-    assert.equal(Object.keys(fg.bosses).length, 5, `${lang}.v20.fieldGuide.bosses should have 5 entries`);
+    assert.equal(Object.keys(fg.bosses).length, 7, `${lang}.v20.fieldGuide.bosses should have 7 entries`);
     for (const id of FIELD_GUIDE_BOSS_ORDER) {
       const entry = fg.bosses[id];
       assert.ok(entry, `${lang}.v20.fieldGuide.bosses.${id} should exist`);

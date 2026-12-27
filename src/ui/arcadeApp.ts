@@ -6,6 +6,7 @@ import {
   FIELD_GUIDE_ENEMY_ORDER,
   FIELD_GUIDE_PICKUP_ORDER,
   getFieldGuideSpriteUrl,
+  isBossPortraitId,
   type FieldGuideCategory,
 } from '../game/render/fieldGuideSprites.ts';
 import {
@@ -82,15 +83,15 @@ const ALL_ART_IDS: readonly ArtId[] = [
   'ending-victory',
   'ending-true-return',
 ];
-const BIO_IDS: readonly (CrewId | 'umiusi' | 'slug-boss')[] = [
+const BIO_IDS: readonly (CrewId | 'umiusi' | 'p2-slug')[] = [
   'umiusi',
+  'p2-slug',
   'pigeon',
   'jellyfish',
   'pufferfish',
   'mantis',
   'heron',
   'octopus',
-  'slug-boss',
 ];
 const CREW_PRESET_ORDER: readonly CrewPresetId[] = ['classic', 'night_watch', 'score_attack'];
 const WHEEL_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -3278,15 +3279,13 @@ export class ArcadeApp {
       let cardsHtml = '';
       if (this.bioCategory === 'crew') {
         cardsHtml = BIO_IDS.map((sid) => {
-          const profile =
-            sid === 'slug-boss'
-              ? { name: dict.stages[2].bossName }
-              : dict.crew[sid];
+          const displayName =
+            sid === 'p2-slug' ? dict.v20.artTitles['portrait-p2-slug'] : dict.crew[sid].name;
           const bio = dict.v15.bioCards[sid];
           return `<div class="bio-card">
             <img src="${this.art.getUrl(speakerToArtId(sid))}" alt="${sid}" />
             <div>
-              <div class="bio-name">${profile.name}</div>
+              <div class="bio-name">${displayName}</div>
               <div class="bio-species">${bio.species}</div>
               <div class="bio-fact">${bio.fact}</div>
             </div>
@@ -3310,8 +3309,15 @@ export class ArcadeApp {
       } else if (this.bioCategory === 'bosses') {
         cardsHtml = FIELD_GUIDE_BOSS_ORDER.map((id) => {
           const entry = fg.bosses[id];
-          return `<div class="bio-card pixel-card boss-card">
-            <img src="${getFieldGuideSpriteUrl(id)}" alt="${id}" />
+          const isPortrait = isBossPortraitId(id);
+          const imgSrc = isPortrait
+            ? this.art.getUrl(speakerToArtId(id))
+            : getFieldGuideSpriteUrl(id);
+          const cardClass = isPortrait
+            ? 'bio-card boss-portrait-card'
+            : 'bio-card pixel-card boss-card';
+          return `<div class="${cardClass}">
+            <img src="${imgSrc}" alt="${id}" />
             <div>
               <div class="bio-name-row">
                 <span class="bio-name">${entry.name}</span>
